@@ -1,7 +1,7 @@
 // Willow Woods's tests: `Longshot.exe mod test` runs them over Longshot's fake game (no game run). Map names are made up.
 import type { Tests } from "longshot/testing";
 import { LIMIT, skipsFor } from "../src/skips.ts";
-import { byArea } from "../src/checklist.tsx";
+import { byArea, chestFlag } from "../src/checklist.tsx";
 
 export default {
   "gives the seed's starting items once, and not one Link holds": { fake: true, run: async (game, assert) => {
@@ -61,6 +61,11 @@ export default {
   "checks are grouped by area, in the seed's order": async (_game, assert) => {
     const a = byArea([{ area: "B", name: "1", id: "1" }, { area: "A", name: "2", id: "2" }, { area: "B", name: "3", id: "3" }]);
     assert.deepEqual(a.map((x) => [x.name, x.checks.map((c) => c.name)]), [["B", ["1", "3"]], ["A", ["2"]]]);
+  },
+
+  "a chest's done flag is IsTreasureBoxOpen and its hash in decimal; a heart has none": async (_game, assert) => {
+    assert.equal(chestFlag({ area: "A", name: "Big chest (Lens of Truth)", id: "e721a50e0511d8be" }), "IsTreasureBoxOpen.16654774376625985726");
+    assert.equal(chestFlag({ area: "A", name: "Piece of Heart", id: "00000000000000b1" }), null);
   },
 
   "the Checks page lists the areas and their counts (the fake game has no placement flags to mark one done)": { fake: true, run: async (game, assert) => {

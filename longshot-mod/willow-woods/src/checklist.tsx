@@ -1,11 +1,13 @@
 // The Checks page: the seed's checks by area and which are done, the mod's page in the Mods tab (stage 2's simple
-// checklist; Willow Woods's Tracker tab is the later, whole one). What is done is the save's own record (game.flags'
-// placement: a chest opened, a heart taken), so checks done before the mod was on count too. Never what a check gives.
+// checklist; Willow Woods's Tracker tab is the later, whole one). What is done is the save's own record, so checks done
+// before the mod was on count too: a chest's flag IsTreasureBoxOpen.<its hash in decimal> (host/hos_main.c, bug 70:
+// the game keeps no placement flag for a chest), anything else its placement flag (a heart taken). Never what a check
+// gives.
 
 import { flags, update } from "longshot/game";
 import { checked } from "longshot/items";
 import { mount, useGame } from "longshot/ui";
-import { Fact, Note, Page, PageBody, Progress, Section } from "longshot/ui/kit";
+import { Column, Fact, Note, Progress, Section } from "longshot/ui/kit";
 
 export interface Check { area: string; name: string; id: string }
 export interface Area { name: string; checks: Check[] }
@@ -22,17 +24,36 @@ export function byArea(checks: readonly Check[]): Area[] {
   return out;
 }
 
-let areas: Area[] = [];
-let done = new Set<string>();
-let version = 0;
+/** The flag the game sets when a chest opens: IsTreasureBoxOpen.<the chest's hash in decimal>; null for another check. */
+export function chestFlag(c: Check): string | null {
+  return /chest/i.test(c.name) ? `IsTreasureBoxOpen.${BigInt("0x" + c.id).toString()}` : null;
+}
 
-// (read again every half second and at each check: about a hundred reads of one entry each)
-function refresh(): void {
-  const now = new Set<string>();
-  for (const a of areas)
-    for (const c of a.checks)
-      if (flags.placement(c.id) === true) now.add(c.id);
-  if (now.size !== done.size || [...now].some((id) => !done.has(id))) { done = now; version++; }
+let areas: Area[] = [];
+let all: Check[] = [];
+const done = new Set<string>();
+let version = 0;
+let next = 0;
+const PER_FRAME = 8;   // (a read is about 20 microseconds: all of them at once took 2 ms of a frame)
+
+function isDone(c: Check): boolean {
+  const flag = chestFlag(c);
+  if (flag !== null) {
+    try { if (flags.has(flag)) return flags.get(flag) === 1; } catch { /* (no game data yet) */ }
+  }
+  try { return flags.placement(c.id) === true; } catch { return false; }
+}
+
+function look(c: Check): void {
+  const now = isDone(c);
+  if (now === done.has(c.id)) return;
+  if (now) done.add(c.id); else done.delete(c.id);
+  version++;
+}
+
+// (a few each frame, round the list: every check read again about every 13 frames; a save loaded changes them all)
+function step(): void {
+  for (let k = 0; k < PER_FRAME && all.length > 0; k++, next = (next + 1) % all.length) look(all[next]);
 }
 
 function AreaSection({ area }: { area: Area }) {
@@ -48,26 +69,24 @@ function Checks() {
   useGame(() => version);
   const total = areas.reduce((n, a) => n + a.checks.length, 0);
   if (total === 0)
-    return <Page><PageBody><Note tone="muted">This seed lists no checks (data/seed.json has none).</Note></PageBody></Page>;
+    return <Note tone="muted">This seed lists no checks (data/seed.json has none).</Note>;
+  // (no Page of its own: in the Mods tab it is a part of the mod's page, which scrolls)
   return (
-    <Page>
-      <PageBody page="checks">
-        <Section title="The whole game" collapsible={false} value={`${done.size} / ${total}`}>
-          <Fact label="Checks done" value={`${done.size} of ${total}`} />
-          <Progress value={done.size} max={total} />
-        </Section>
-        {areas.map((a) => <AreaSection key={a.name} area={a} />)}
-      </PageBody>
-    </Page>
+    <Column>
+      <Section title="The whole game" collapsible={false} value={`${done.size} / ${total}`}>
+        <Fact label="Checks done" value={`${done.size} of ${total}`} />
+        <Progress value={done.size} max={total} />
+      </Section>
+      {areas.map((a) => <AreaSection key={a.name} area={a} />)}
+    </Column>
   );
 }
 
 /** Shows the page for these checks (once, when the seed's file is read). */
 export function startChecklist(checks: readonly Check[]): void {
   areas = byArea(checks);
-  refresh();
-  let frames = 0;
-  update.on(() => { if (++frames % 30 === 0) refresh(); });
-  checked.on(() => refresh());
+  all = areas.flatMap((a) => a.checks);
+  update.on(step);
+  checked.on((e) => { for (const c of all) if (c.id === e.id) look(c); });
   mount(<Checks />, { surface: "settings" });
 }
