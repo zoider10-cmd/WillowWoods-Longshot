@@ -2,7 +2,7 @@
 into the mod's data/seed.json: the seed's id, its starting items, the flags a setting keeps set, and its checks (area, name,
 placement id, map folder, ages and where Go there puts Link, its rule's letters, what the story holds it back for and
 the dungeon key it gives, from checks.txt, check_after.txt and dungeon_items.txt, for the Checks page: never what a check
-gives, but whether it holds a Triforce Piece, which the count needs), Triforce Hunt's two numbers (triforce.txt), the
+gives, but whether it holds a Triforce Piece, which the count needs, or with Progressive items an upgrade), Triforce Hunt's two numbers (triforce.txt), the
 Gossip Stones' places and hints (rando_hints.txt) and the doors and boss rooms shuffled (entrances.txt, boss_doors.txt).
 
   python -I tools/seed_to_mod.py <the seed's folder> <the willow-woods mod folder> [--open-door] [--open-deku] [--open-forest]
@@ -24,6 +24,14 @@ OPEN_DEKU = ("KokiriForest_Npc_Kokiri_Mido_Child_Blocker",)
 OPEN_FOREST = ("KokiriForest_Npc_Kokiri_007_Child_Blocker_00",)
 # (tools/rando/rando_seed.py TRIFORCE_ITEM: the piece, as checks.txt names what a check gives)
 TRIFORCE_ITEM = "Item_TriforcePiece"
+# (Progressive items: the families' tiers, every spelling (willow-woods/src/progressive.ts FAMILIES): a check holding one
+# keeps its item, for the mod to give the family's next in its place; no other check's item is copied)
+UPGRADES = {"Item_BombBag_Small", "Item_BombBag_Medium", "Item_BombBag_Large", "Item_Range_Bow", "Weapon_Range_Bow",
+            "Item_Quiver_Medium", "Item_Quiver_Large", "Item_Range_SlingShot", "Weapon_Range_SlingShot", "Item_BulletBag_Medium",
+            "Item_BulletBag_Large", "Item_Hookshot", "Item_Longshot", "Item_Gauntlet_Goron", "Armor_Child_Gauntlet_Goron",
+            "Item_Gauntlet_Silver", "Armor_Adult_Gauntlet_Silver", "Item_Gauntlet_Gold", "Armor_Adult_Gauntlet_Gold",
+            "Item_Scale_Silver", "Item_Scale_Gold", "Item_Wallet_Medium", "Item_Wallet_Large", "Item_StickBag_Small",
+            "Item_StickBag_Medium", "Item_StickBag_Large", "Item_NutBag_Small", "Item_NutBag_Medium", "Item_NutBag_Large"}
 
 
 SMALL_KEY, BOSS_KEY = "Item_Dungeon_SmallKey", "Item_Dungeon_BossKey"   # (dungeon_items.txt's item column)
@@ -68,6 +76,8 @@ def read_seed(folder):
                 check["at"], check["face"] = put, place   # (where Link is put, and the check itself, which he faces)
                 if len(parts) > 7 and parts[7] == TRIFORCE_ITEM:
                     check["piece"] = True
+                if len(parts) > 7 and parts[7] in UPGRADES:
+                    check["upgrade"] = parts[7]
                 check["rule"] = parts[5]   # (the Tracker's letters: ways apart by "/", items by ","; "-" none, "?" not known)
                 checks.append(check)
     by_id = {c["id"]: c for c in checks}
@@ -83,6 +93,11 @@ def read_seed(folder):
         if len(parts) >= 3 and parts[0] in by_id and parts[2] in (SMALL_KEY, BOSS_KEY):
             by_id[parts[0]]["key"] = {"dungeon": parts[1], "boss": parts[2] == BOSS_KEY}
     out = {"seed": m.group(1) if m else stamp, "stamp": stamp, "startItems": start, "checks": checks}
+    if re.search(r"\bprogressive 1\b", stamp):   # (rando_progressive: the stamp's words, tools/rando/rando_seed.py)
+        out["progressive"] = True
+    else:
+        for c in checks:
+            c.pop("upgrade", None)
     # (the Gossip Stones: rando_hints.txt, "<the stone's name>|<its map folder>|<x y z>|<what it says>"; none with the
     # hints off, its header alone)
     hints = []

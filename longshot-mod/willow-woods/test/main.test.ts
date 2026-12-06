@@ -8,6 +8,7 @@ import { startWin, WON_FLAG } from "../src/win.ts";
 import { shown } from "../src/junk.ts";
 import { bossesFoundIn, doorLine, doorsFoundIn, inBossRoom, type Door } from "../src/doors.ts";
 import { fit, mapChecks, markShape, pictureRect, picturesFor, spread, type MapCheck, type Picture } from "../src/areamap.tsx";
+import { familyOf, level, nextOf } from "../src/progressive.ts";
 import { areaHint, hintArea, HEARD_FLAG, nearestStone, type Hint } from "../src/hints.ts";
 
 export default {
@@ -381,5 +382,28 @@ export default {
     assert.ok(ops.some((o) => o.op === "text" && o.text === "Link"), "Link is in this map: " + JSON.stringify(ops).slice(0, 600));
     assert.ok(ops.some((o) => o.op === "text" && String(o.text) === "1"), "the first check's number: " + JSON.stringify(ops).slice(0, 600));
     assert.ok(game.ui.text().includes("1. Chest by the tree"), game.ui.text());
+  } },
+  "an upgrade gives the next of its family Link has not": async (_game, assert) => {
+    const have = (m: Record<string, number>) => (item: string) => m[item] ?? 0;
+    const g = familyOf("Item_Gauntlet_Gold");
+    assert.equal(g, familyOf("Armor_Adult_Gauntlet_Silver"), "either spelling, one family");
+    assert.equal(familyOf("Item_Bomb"), -1);
+    assert.equal(nextOf(g, have({})), "Item_Gauntlet_Goron", "none yet: the first");
+    assert.equal(nextOf(g, have({ Armor_Child_Gauntlet_Goron: 1 })), "Item_Gauntlet_Silver", "the pouch's spelling counts");
+    assert.equal(level(g, have({ Armor_Adult_Gauntlet_Gold: 1 })), 3, "the biggest held: the whole family");
+    assert.equal(nextOf(g, have({ Armor_Adult_Gauntlet_Gold: 1 })), "Item_Gauntlet_Gold", "whole: its last, as it was");
+    const bow = familyOf("Item_Quiver_Large");
+    assert.equal(nextOf(bow, have({ Weapon_Range_Bow: 1 })), "Item_Quiver_Medium");
+    assert.equal(nextOf(familyOf("Item_Longshot"), have({ Item_Hookshot: 1 })), "Item_Longshot");
+  },
+
+  "with Progressive items the upgrade's chest gives the next one, and changes when Link gets it": { fake: true, run: async (game, assert) => {
+    game.enterMap("test-field").setPlayer({ life: 12, maxLife: 12 });
+    await game.waitFor(() => game.rewards["00000000000000a2"] !== undefined, 600);
+    assert.equal(game.rewards["00000000000000a2"], "Item_Gauntlet_Goron", JSON.stringify(game.rewards));
+    game.setHeld("Armor_Child_Gauntlet_Goron", 1);
+    await game.frames(30);
+    assert.equal(game.rewards["00000000000000a2"], "Item_Gauntlet_Silver", "the next, once the first is held");
+    assert.ok(game.logs.some((l) => l.text.startsWith("progressive: on, 1 checks")), game.logs.map((l) => l.text).join(" | "));
   } },
 } satisfies Tests;
