@@ -14,10 +14,12 @@
 //   (items.granted), so the net watches the upgrade's check open (items.checked) and, once its scene is over, grants
 //   the next when the family's level did not go up.
 
-import { state, update } from "longshot/game";
+import { flags, state, update } from "longshot/game";
 import { checked, grant, granted, held } from "longshot/items";
 import { rewards } from "longshot/rules";
 import log from "longshot/log";
+import { chestFlag } from "./checklist.tsx";
+import { inFolder } from "./goto.ts";
 
 /** The families, smallest first; a tier may have a second spelling (the pouch's name of the same thing). The first is
  *  the item's own actor, what a chest drops and a reward gives (host/hos_main.c oot_families, without magic: its tiers
@@ -56,7 +58,7 @@ export function nextOf(family: number, count: (item: string) => number): string 
 }
 
 /** A check holding an upgrade: its placement id, and the item the seed put there. */
-export interface Upgrade { id: string; item: string }
+export interface Upgrade { id: string; item: string; name?: string; folder?: string }
 
 let upgrades: readonly Upgrade[] = [];
 const counts = new Map<string, number>();
@@ -72,6 +74,8 @@ const WAIT_MAX = 30 * 60;   // (frames: an opened chest's scene not over by then
 const AFTER = 30;           // (frames in play after the scene before the pouch is read)
 const NO_SCENE = 5 * 60;    // (frames: a check opened with no scene seen is read after this, in play)
 let inPlaySince = 0;
+// (each upgrade chest's open flag at the last read, while in play or a scene; null when not known: a load, the title)
+const chestOpen = new Map<string, boolean | null>();
 const EVERY = 20;   // (frames between two reads of what Link has: an upgrade got shows within a third of a second)
 
 function count(item: string): number { return counts.get(item) ?? 0; }
@@ -119,9 +123,30 @@ export function netGives(family: number, before: number, after: number): string 
   return f[before][0];
 }
 
+/** A chest opened just now, in play: its flag read open where the last read in play or a scene had it shut, Link in
+ *  its map (a load's flags are not an opening). */
+export function chestOpened(was: boolean | null, now: boolean, mode: string | null, map: string | null, folder: string | undefined): boolean {
+  return was === false && now && (mode === "play" || mode === "movie") && (!folder || inFolder(map, folder));
+}
+
+function watchChests(): void {
+  let mode: string | null = null, map: string | null = null;
+  try { const s = state(); mode = s.mode; map = s.map; } catch { /* (no game yet) */ }
+  for (const u of upgrades) {
+    const flag = chestFlag({ name: u.name ?? "", id: u.id } as Parameters<typeof chestFlag>[0]);
+    if (!flag) continue;
+    if (mode !== "play" && mode !== "movie") { chestOpen.set(u.id, null); continue; }
+    let now = false;
+    try { now = flags.has(flag) && flags.get(flag) === 1; } catch { now = false; }
+    if (chestOpened(chestOpen.get(u.id) ?? null, now, mode, map, u.folder)) onChecked({ id: u.id });
+    chestOpen.set(u.id, now);
+  }
+}
+
 function onChecked(e: { id: string }): void {
   const u = upgrades.find((x) => x.id === e.id);
   if (!u) return;
+  if (opened.some((o) => o.id === e.id)) return;
   const f = familyOf(u.item);
   if (f < 0) return;
   // (the lowest of the last 3 s: the pouch may take the item a little before the chest's flag is set)
@@ -154,6 +179,7 @@ function settle(): void {
 function step(): void {
   frame++;
   settle();
+  if (frame % 10 === 0) watchChests();
   if (frame % EVERY) return;
   const changed = read();
   history.push(FAMILIES.map((_, i) => level(i, count)));

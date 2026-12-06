@@ -8,7 +8,7 @@ import { startWin, WON_FLAG } from "../src/win.ts";
 import { shown } from "../src/junk.ts";
 import { bossesFoundIn, doorLine, doorsFoundIn, inBossRoom, type Door } from "../src/doors.ts";
 import { checkOfLabel, fit, mapChecks, markShape, pictureRect, picturesFor, spread, type MapCheck, type Picture } from "../src/areamap.tsx";
-import { familyOf, level, netGives, nextOf } from "../src/progressive.ts";
+import { chestOpened, familyOf, level, netGives, nextOf } from "../src/progressive.ts";
 import { areaHint, hintArea, HEARD_FLAG, nearestStone, type Hint } from "../src/hints.ts";
 
 export default {
@@ -448,23 +448,27 @@ export default {
     const g = familyOf("Item_Gauntlet_Gold");
     assert.equal(netGives(g, 1, 1), "Item_Gauntlet_Silver");
     assert.equal(netGives(g, 0, 0), "Item_Gauntlet_Goron");
+    assert.ok(chestOpened(false, true, "movie", "ZoraRiver_Child", "ZoraRiver"), "opened in its map, in its scene");
+    assert.ok(!chestOpened(null, true, "play", "ZoraRiver_Child", "ZoraRiver"), "not known before: a load");
+    assert.ok(!chestOpened(false, true, "play", "KokiriForest_Child", "ZoraRiver"), "another map: not an opening here");
+    assert.ok(!chestOpened(true, true, "play", "ZoraRiver_Child", "ZoraRiver"), "open already");
   },
 
-  "an upgrade's check opened with nothing new got is followed by the next (the owner's order, 2026-12-06)": { fake: true, timeout: 1200, run: async (game, assert) => {
-    game.enterMap("test-field").setPlayer({ life: 12, maxLife: 12 });
+  "an upgrade's chest opened with nothing new got is followed by the next (the owner's order, 2026-12-06)": { fake: true, timeout: 1200, run: async (game, assert) => {
+    game.enterMap("test-forest").setPlayer({ life: 12, maxLife: 12 });
     game.setHeld("Armor_Child_Gauntlet_Goron", 1);
     await game.frames(90);
-    game.checkPlace("00000000000000a2");
+    game.setFlag(`IsTreasureBoxOpen.${BigInt("0x00000000000000a2")}`, 1);
     await game.frames(420);
     const items = game.grants.map((g) => g.item);
     assert.ok(items.includes("Item_Gauntlet_Silver"), `granted: ${items.join(", ")} | ${game.logs.map((l) => l.text).join(" | ")}`);
   } },
 
-  "an upgrade's check that brought the next is left as it is": { fake: true, timeout: 1200, run: async (game, assert) => {
-    game.enterMap("test-field").setPlayer({ life: 12, maxLife: 12 });
+  "an upgrade's chest that brought the next is left as it is": { fake: true, timeout: 1200, run: async (game, assert) => {
+    game.enterMap("test-forest").setPlayer({ life: 12, maxLife: 12 });
     await game.frames(90);
     const before = game.grants.length;
-    game.checkPlace("00000000000000a2");
+    game.setFlag(`IsTreasureBoxOpen.${BigInt("0x00000000000000a2")}`, 1);
     await game.frames(30);
     game.setHeld("Armor_Child_Gauntlet_Goron", 1);
     await game.frames(420);
