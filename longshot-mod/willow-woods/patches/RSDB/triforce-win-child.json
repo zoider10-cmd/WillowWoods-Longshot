@@ -1,0 +1,11 @@
+{
+  "target": "RSDB/GameAnalyzedEventInfo.Product.111.rstbl.byml.zs",
+  "description": "Triforce Hunt's win: the plain arrival (Dm_SY_BancChangeArrive) may go on to WillowTriforceWin, its one child event",
+  "$why": "Each arrival's row lists the events it goes on to (ChildEventList: InsideTheDekuTree_Arrive's Dm_Deku_0000); the plain arrival's lists none, and 2026-12-06's try cleared the flag but loaded no WillowTriforceWin. A row's set changes only paths it has, so the row is made again from a copy with the list added (add's set adds what the copy lacks), then the copy taken out",
+  "rows": [
+    { "op": "add", "key": "WillowArriveCopy", "from": "Dm_SY_BancChangeArrive", "set": { "ChildEventList": ["WillowTriforceWin"] } },
+    { "op": "remove", "key": "Dm_SY_BancChangeArrive" },
+    { "op": "add", "key": "Dm_SY_BancChangeArrive", "from": "WillowArriveCopy" },
+    { "op": "remove", "key": "WillowArriveCopy" }
+  ]
+}
