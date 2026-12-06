@@ -2,6 +2,7 @@
 import type { Tests } from "longshot/testing";
 import { LIMIT, skipsFor } from "../src/skips.ts";
 import { byArea, chestFlag, marksOf } from "../src/checklist.tsx";
+import { inFolder, mapFor } from "../src/goto.ts";
 
 export default {
   "gives the seed's starting items once, and not one Link holds": { fake: true, run: async (game, assert) => {
@@ -84,5 +85,42 @@ export default {
     assert.ok(text.includes("0 of 3") && text.includes("0 / 2") && text.includes("0 / 1"), text);
     assert.deepEqual(game.ui.reachable().missed.map((n) => n.props?.focusKey ?? n.kind), [], "every area reached by the pad");
     assert.deepEqual(game.faults, [], "no fault");
+  } },
+
+  "Go there picks the folder's map for Link's age": async (_game, assert) => {
+    const d = [{ child: "KokiriForest_Child", adult: "KokiriForest_Adult" }, { child: "InsideTheDekuTree", adult: "InsideTheDekuTree" },
+      { child: null, adult: "GerudoFortress_Adult" }, { child: "GanonCastle", adult: "GanonCastle" }];
+    assert.equal(mapFor("KokiriForest", "adult", d), "KokiriForest_Adult");
+    assert.equal(mapFor("InsideTheDekuTree", "child", d), "InsideTheDekuTree");
+    assert.equal(mapFor("GerudoFortress", "child", d), null, "no child map");
+    assert.equal(mapFor("InsideGanonCastle", "child", d), null, "not GanonCastle's");
+    assert.ok(inFolder("HyruleField_Child", "HyruleField") && !inFolder("InsideGanonCastle", "GanonCastle"));
+  },
+
+  "Go there in Link's own map asks to put him at the check's place (the fake game moves no Link while a page is open)": { fake: true, run: async (game, assert) => {
+    game.enterMap("test-forest_Child", { age: "child" }).setPlayer({ life: 12, maxLife: 12, position: { x: 0, y: 0, z: 0 } });
+    game.ui.host("willowwoods/willow-woods");
+    await game.waitFor(() => game.ui.query({ label: "Test Forest" }) !== null, 600);
+    game.ui.activate(game.ui.find({ label: "Test Forest" }));
+    await game.frames(40);
+    assert.ok(game.ui.query({ focusKey: "check:00000000000000a1" }) !== null, game.ui.text() + " || " + JSON.stringify(game.ui.findAll({ kind: "Link" }).map((n) => n.props)).slice(0, 600));
+    game.ui.activate(game.ui.find({ focusKey: "check:00000000000000a1" }));
+    await game.frames(5);
+    assert.ok(game.logs.some((l) => l.text.includes("go there: Going to Chest by the tree")), game.logs.map((l) => l.text).join(" | "));
+    assert.deepEqual(game.faults, [], "no fault");
+  } },
+
+  "Go there says when Link is the wrong age for a check": { fake: true, run: async (game, assert) => {
+    game.enterMap("test-forest_Adult", { age: "adult" }).setPlayer({ life: 12, maxLife: 12 });
+    game.ui.host("willowwoods/willow-woods");
+    await game.waitFor(() => game.ui.query({ label: "Test Forest" }) !== null, 600);
+    await game.frames(5);
+    // (a section's open or shut is kept for the session: the test before may have opened it)
+    if (game.ui.query({ focusKey: "check:00000000000000a2" }) === null) game.ui.activate(game.ui.find({ label: "Test Forest" }));
+    await game.frames(60);
+    assert.ok(game.ui.query({ focusKey: "check:00000000000000a2" }) !== null, game.ui.text());
+    game.ui.activate(game.ui.find({ focusKey: "check:00000000000000a2" }));
+    await game.frames(5);
+    assert.ok(game.logs.some((l) => l.text.includes("not there for adult Link")), game.logs.map((l) => l.text).join(" | "));
   } },
 } satisfies Tests;

@@ -7,9 +7,10 @@
 import { flags, update } from "longshot/game";
 import { checked } from "longshot/items";
 import { mount, useGame } from "longshot/ui";
-import { Column, Fact, Note, Progress, Section } from "longshot/ui/kit";
+import { Column, Fact, Link, Note, Progress, Section } from "longshot/ui/kit";
+import { goThere, startGoThere, type Place } from "./goto.ts";
 
-export interface Check { area: string; name: string; id: string }
+export interface Check extends Partial<Omit<Place, "name">> { area: string; name: string; id: string }
 export interface Area { name: string; checks: Check[] }
 
 /** The checks by area, the areas in the seed's order (checks.txt's, by name). */
@@ -62,7 +63,15 @@ function AreaSection({ area, marks }: { area: Area; marks: string }) {
   const n = [...marks].filter((m) => m === "1").length;
   return (
     <Section title={area.name} id={`area:${area.name}`} shut value={`${n} / ${area.checks.length}`}>
-      {area.checks.map((c, i) => <Fact key={c.id} label={c.name} value={marks[i] === "1" ? "Done" : "-"} />)}
+      {area.checks.map((c, i) => {
+        const value = marks[i] === "1" ? "Done" : "-";
+        // (a check the seed gives a place for is a row that takes Link there; one with none only says it)
+        return c.folder && c.ages && c.at
+          ? <Link key={c.id} label={c.name} value={value} focusKey={`check:${c.id}`}
+              help="Takes Link to this check: to its map first when he is elsewhere (close the menu to go)."
+              onPress={() => goThere({ name: c.name, folder: c.folder!, ages: c.ages!, at: c.at! })} />
+          : <Fact key={c.id} label={c.name} value={value} />;
+      })}
     </Section>
   );
 }
@@ -80,7 +89,7 @@ function Checks() {
   // (no Page of its own: in the Mods tab it is a part of the mod's page, which scrolls)
   return (
     <Column>
-      <Section title="The whole game" collapsible={false} value={`${done.size} / ${total}`}>
+      <Section title="The whole game" collapsible={false} hints={[{ action: "confirm", label: "Go there" }]} value={`${done.size} / ${total}`}>
         <Fact label="Checks done" value={`${done.size} of ${total}`} />
         <Progress value={done.size} max={total} />
       </Section>
@@ -94,6 +103,7 @@ export function startChecklist(checks: readonly Check[]): void {
   areas = byArea(checks);
   all = areas.flatMap((a) => a.checks);
   update.on(step);
+  startGoThere();
   checked.on((e) => { for (const c of all) if (c.id === e.id) look(c); });
   mount(<Checks />, { surface: "settings" });
 }

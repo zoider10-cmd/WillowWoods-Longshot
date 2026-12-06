@@ -29,17 +29,38 @@
     {
       "area": "Test Forest",
       "name": "Chest by the tree",
-      "id": "00000000000000a1"
+      "id": "00000000000000a1",
+      "folder": "test-forest",
+      "ages": "CA",
+      "at": [
+        1.0,
+        2.0,
+        3.0
+      ]
     },
     {
       "area": "Test Forest",
       "name": "Big chest",
-      "id": "00000000000000a2"
+      "id": "00000000000000a2",
+      "folder": "test-forest",
+      "ages": "C",
+      "at": [
+        1.0,
+        2.0,
+        3.0
+      ]
     },
     {
       "area": "Test Field",
       "name": "Heart piece",
-      "id": "00000000000000b1"
+      "id": "00000000000000b1",
+      "folder": "test-field",
+      "ages": "CA",
+      "at": [
+        1.0,
+        2.0,
+        3.0
+      ]
     }
   ]
 }

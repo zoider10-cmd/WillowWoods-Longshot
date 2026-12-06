@@ -1,6 +1,7 @@
 """Copies what Willow Woods's script mod needs from a seed (the folder tools/rando/rando_seed.py writes, mods/rando-seed)
-into the mod's data/seed.json: the seed's id, its starting items, the flags a setting keeps set, and its checks (area, name
-and placement id, from checks.txt, for the Checks page: never what a check gives).
+into the mod's data/seed.json: the seed's id, its starting items, the flags a setting keeps set, and its checks (area, name,
+placement id, map folder, ages and where Go there puts Link, from checks.txt, for the Checks page: never what a check
+gives).
 
   python -I tools/seed_to_mod.py <the seed's folder> <the willow-woods mod folder> [--open-door] [--open-deku] [--open-forest]
 
@@ -45,7 +46,11 @@ def read_seed(folder):
                 parts = line.rstrip("\r\n").split("|")
                 if line.startswith("#") or len(parts) < 7 or not re.fullmatch(r"[0-9a-f]{16}", parts[6]):
                     continue
-                checks.append({"area": parts[0], "name": parts[1], "id": parts[6]})
+                check = {"area": parts[0], "name": parts[1], "id": parts[6], "folder": parts[2], "ages": parts[3]}
+                place = [float(v) for v in parts[4].split()]
+                put = [float(v) for v in parts[8].split()] if len(parts) > 8 and parts[8].strip() else place
+                check["at"], check["face"] = put, place   # (where Link is put, and the check itself, which he faces)
+                checks.append(check)
     return {"seed": m.group(1) if m else stamp, "stamp": stamp, "startItems": start, "checks": checks}
 
 
