@@ -1,7 +1,7 @@
 """Copies what Willow Woods's script mod needs from a seed (the folder tools/rando/rando_seed.py writes, mods/rando-seed)
 into the mod's data/seed.json: the seed's id, its starting items, the flags a setting keeps set, and its checks (area, name,
 placement id, map folder, ages and where Go there puts Link, from checks.txt, for the Checks page: never what a check
-gives).
+gives, but whether it holds a Triforce Piece, which the count needs), and Triforce Hunt's two numbers (triforce.txt).
 
   python -I tools/seed_to_mod.py <the seed's folder> <the willow-woods mod folder> [--open-door] [--open-deku] [--open-forest]
 
@@ -20,6 +20,8 @@ OPEN_DOOR = ("Market_Child_TimeTempleDoor_Opened", "HavePlayedEvent.Dm_TimeTempl
 # before by the script)
 OPEN_DEKU = ("KokiriForest_Npc_Kokiri_Mido_Child_Blocker",)
 OPEN_FOREST = ("KokiriForest_Npc_Kokiri_007_Child_Blocker_00",)
+# (tools/rando/rando_seed.py TRIFORCE_ITEM: the piece, as checks.txt names what a check gives)
+TRIFORCE_ITEM = "Item_TriforcePiece"
 
 
 def read_seed(folder):
@@ -50,8 +52,17 @@ def read_seed(folder):
                 place = [float(v) for v in parts[4].split()]
                 put = [float(v) for v in parts[8].split()] if len(parts) > 8 and parts[8].strip() else place
                 check["at"], check["face"] = put, place   # (where Link is put, and the check itself, which he faces)
+                if len(parts) > 7 and parts[7] == TRIFORCE_ITEM:
+                    check["piece"] = True
                 checks.append(check)
-    return {"seed": m.group(1) if m else stamp, "stamp": stamp, "startItems": start, "checks": checks}
+    out = {"seed": m.group(1) if m else stamp, "stamp": stamp, "startItems": start, "checks": checks}
+    path = os.path.join(folder, "triforce.txt")   # ("<required> <in the seed>": tools/rando/rando_seed.py TRIFORCE_FILE)
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            need, total = (int(v) for v in f.read().split()[:2])
+        if total > 0:
+            out["triforce"] = {"need": need, "total": total}
+    return out
 
 
 def main():

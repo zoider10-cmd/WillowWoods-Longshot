@@ -1,7 +1,7 @@
 // Willow Woods's tests: `Longshot.exe mod test` runs them over Longshot's fake game (no game run). Map names are made up.
 import type { Tests } from "longshot/testing";
 import { LIMIT, skipsFor } from "../src/skips.ts";
-import { byArea, chestFlag, marksOf } from "../src/checklist.tsx";
+import { byArea, chestFlag, marksOf, pieceWords, piecesHeld } from "../src/checklist.tsx";
 import { inFolder, mapFor } from "../src/goto.ts";
 
 export default {
@@ -123,4 +123,15 @@ export default {
     await game.frames(5);
     assert.ok(game.logs.some((l) => l.text.includes("not there for adult Link")), game.logs.map((l) => l.text).join(" | "));
   } },
+
+  "Triforce Hunt counts the done checks holding a piece, and says each new one and the win": async (_game, assert) => {
+    const checks = [{ area: "A", name: "1", id: "1", piece: true }, { area: "A", name: "2", id: "2" }, { area: "A", name: "3", id: "3", piece: true }];
+    assert.equal(piecesHeld(checks, (id) => id !== "3"), 1);
+    assert.equal(piecesHeld(checks, () => true), 2);
+    const t = { need: 2, total: 3 };
+    assert.equal(pieceWords(0, 1, t), "Triforce Piece 1 of 2");
+    assert.ok(pieceWords(1, 2, t)!.includes("you found them all"));
+    assert.equal(pieceWords(2, 2, t), null, "no news");
+    assert.equal(pieceWords(2, 1, t), null, "a load of an older save");
+  },
 } satisfies Tests;
