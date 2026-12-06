@@ -1,7 +1,8 @@
 // Willow Woods's tests: `Longshot.exe mod test` runs them over Longshot's fake game (no game run). Map names are made up.
 import type { Tests } from "longshot/testing";
 import { LIMIT, skipsFor } from "../src/skips.ts";
-import { byArea, chestFlag, marksOf, pieceWords, piecesHeld } from "../src/checklist.tsx";
+import { areaMarks, byArea, chestFlag, pieceWords, piecesHeld } from "../src/checklist.tsx";
+import { afterWords, inLogic, missingWords, wayHeld, type Have } from "../src/logic.ts";
 import { inFolder, mapFor } from "../src/goto.ts";
 import { startWin, WON_FLAG } from "../src/win.ts";
 
@@ -70,10 +71,30 @@ export default {
     assert.equal(chestFlag({ area: "A", name: "Piece of Heart", id: "00000000000000b1" }), null);
   },
 
-  "an area's marks change when one of its checks is done": async (_game, assert) => {
-    const [a] = byArea([{ area: "A", name: "1", id: "1" }, { area: "A", name: "2", id: "2" }]);
-    assert.equal(marksOf(a, () => false), "00");
-    assert.equal(marksOf(a, (id) => id === "2"), "01");
+  "an area's marks say done, in logic, after temples or not, and the words of each not done": async (_game, assert) => {
+    const [a] = byArea([{ area: "A", name: "1", id: "1" }, { area: "A", name: "2", id: "2" }, { area: "A", name: "3", id: "3" }]);
+    const l = { "1": { state: "in", words: "In logic" }, "2": { state: "after", words: "In logic after the Forest Temple" },
+      "3": { state: "out", words: "Still asked for: Bomb Bag" } } as const;
+    const m = areaMarks(a, (id) => id === "1", (id) => l[id as "1"]);
+    assert.equal(m.marks, "1A0");
+    assert.equal(m.words, "|In logic after the Forest Temple|Still asked for: Bomb Bag");
+    assert.equal(areaMarks(a, () => false, (id) => l[id as "1"]).marks, "LA0");
+  },
+
+  "a rule is in logic when one of its ways is held; a bigger bag or the Longshot stand in": async (_game, assert) => {
+    const items = new Map<string, number>([["Item_BombBag_Medium", 1], ["Item_Longshot", 1], ["Item_Token_Gold", 12]]);
+    const have: Have = { count: (i) => items.get(i) ?? 0, keys: () => ({ got: 1, all: 2 }) };
+    const none = new Set<string>();
+    assert.equal(inLogic("-", undefined, have, none).state, "in");
+    assert.equal(inLogic("BB,HS", undefined, have, none).state, "in", "Big Bomb Bag and Longshot");
+    assert.equal(inLogic("?", undefined, have, none).state, "unknown");
+    assert.equal(inLogic("LT/BM", undefined, have, none).words, "Still asked for: one of Lens of Truth or Boomerang");
+    assert.equal(inLogic("BB,LT,BW/HM,IB", undefined, have, none).words, "Still asked for: Lens of Truth, Fairy Bow; or Megaton Hammer, Iron Boots");
+    assert.equal(inLogic("BB", ["ForestTemple", "FireTemple"], have, new Set(["FireTemple"])).words, "In logic after the Forest Temple");
+    assert.ok(wayHeld("T10", have).held && !wayHeld("T20", have).held);
+    assert.deepEqual(wayHeld("K4", have).missing, ["the Forest Temple's small keys (1 of 2)"]);
+    assert.equal(afterWords(["ForestTemple", "FireTemple", "WaterTemple"], new Set()), "the Forest, Fire and Water Temples");
+    assert.equal(missingWords(["A", "B", "C", "D", "E", "F", "G", "H"]), "one of A, B, C, D, E, F or 2 others");
   },
 
   "the Checks page lists the areas and their counts (the fake game has no placement flags to mark one done)": { fake: true, run: async (game, assert) => {
@@ -84,6 +105,7 @@ export default {
     const text = game.ui.text();
     assert.ok(text.includes("Test Forest") && text.includes("Test Field"), text);
     assert.ok(text.includes("0 of 3") && text.includes("0 / 2") && text.includes("0 / 1"), text);
+    assert.ok(text.includes("In logic now") && text.includes("0 / 2, 1 in logic"), text);   // (a1's rule "-", a2's the Megaton Hammer)
     assert.deepEqual(game.ui.reachable().missed.map((n) => n.props?.focusKey ?? n.kind), [], "every area reached by the pad");
     assert.deepEqual(game.faults, [], "no fault");
   } },

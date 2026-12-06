@@ -6,14 +6,18 @@
 // host/hos_main.c oot_triforce_hunt: the piece is no item the pouch keeps), on the page and on the screen at each one.
 
 import { flags, state, update } from "longshot/game";
-import { checked } from "longshot/items";
+import { checked, held } from "longshot/items";
 import { mount, notify, useGame } from "longshot/ui";
 import log from "longshot/log";
 import { Column, Fact, Link, Note, Progress, Section } from "longshot/ui/kit";
 import { goThere, startGoThere, type Place } from "./goto.ts";
 import { startWin } from "./win.ts";
+import { inLogic, LOGIC_ITEMS, STORY_TEMPLES, TEMPLE_SCENES, type Have, type Logic } from "./logic.ts";
 
-export interface Check extends Partial<Omit<Place, "name">> { area: string; name: string; id: string; piece?: boolean }
+export interface Check extends Partial<Omit<Place, "name">> {
+  area: string; name: string; id: string; piece?: boolean;
+  rule?: string; after?: string[]; key?: { dungeon: string; boss: boolean };   // (the Tracker's logic: logic.ts)
+}
 export interface Triforce { need: number; total: number }
 export interface Area { name: string; checks: Check[] }
 
@@ -58,6 +62,50 @@ let version = 0;
 let next = 0;
 const PER_FRAME = 8;   // (a read is about 20 microseconds: all of them at once took 2 ms of a frame)
 
+// (the Tracker's logic: the items the rules read, a few each frame as the checks; the temples done; each check's answer,
+// worked out again only when one of them or a check's done changes)
+const counts = new Map<string, number>();
+let nextItem = 0;
+const templesDone = new Set<string>();
+const logic = new Map<string, Logic>();
+let logicFor = -1;     // (the version the answers are of)
+let inputs = 0;        // (bumped when an item's count or a temple changes)
+
+function readItems(): void {
+  for (let k = 0; k < PER_FRAME; k++, nextItem = (nextItem + 1) % LOGIC_ITEMS.length) {
+    const item = LOGIC_ITEMS[nextItem];
+    let n = 0;
+    try { n = held(item) ?? 0; } catch { n = 0; }
+    if ((counts.get(item) ?? 0) !== n) { counts.set(item, n); inputs++; }
+  }
+  if (nextItem < PER_FRAME) {   // (once a round: the temples)
+    STORY_TEMPLES.forEach((t, i) => {
+      let done = false;
+      try { done = flags.has(TEMPLE_SCENES[i]) && flags.get(TEMPLE_SCENES[i]) === 1; } catch { done = false; }
+      if (done !== templesDone.has(t)) { if (done) templesDone.add(t); else templesDone.delete(t); inputs++; }
+    });
+  }
+}
+
+const have: Have = {
+  count: (item) => counts.get(item) ?? 0,
+  keys: (dungeon, boss) => {
+    let got = 0, n = 0;
+    for (const c of all) if (c.key && c.key.dungeon === dungeon && c.key.boss === boss) { n++; if (done.has(c.id)) got++; }
+    return { got, all: n };
+  },
+};
+
+/** Each check's logic, worked out again when what it reads changed. */
+function logicNow(): Map<string, Logic> {
+  const v = version * 100003 + inputs;
+  if (v !== logicFor) {
+    logicFor = v;
+    for (const c of all) logic.set(c.id, inLogic(c.rule, c.after, have, templesDone));
+  }
+  return logic;
+}
+
 function isDone(c: Check): boolean {
   const flag = chestFlag(c);
   if (flag !== null) {
@@ -78,6 +126,9 @@ function step(): void {
   const map = state().map;
   if (map !== lastMap) { lastMap = map; counted = -1; roundAt = next; }   // (a load: its count is no news)
   for (let k = 0; k < PER_FRAME && all.length > 0; k++, next = (next + 1) % all.length) look(all[next]);
+  const before = inputs;
+  readItems();
+  if (inputs !== before) version++;   // (the page draws again: what is in logic may have changed)
   if (!triforce) return;
   pieces = piecesHeld(all, (id) => done.has(id));
   if (counted < 0) {
@@ -98,16 +149,19 @@ function step(): void {
 
 // (what it shows comes in its props: a part whose props did not change is not drawn again, seen 2026-12-06: the total
 // went to 4 while Kokiri Forest's rows stayed at 0)
-function AreaSection({ area, marks }: { area: Area; marks: string }) {
+function AreaSection({ area, marks, words }: { area: Area; marks: string; words: string }) {
   const n = [...marks].filter((m) => m === "1").length;
+  const now = [...marks].filter((m) => m === "L").length;
+  const why = words.split("|");
   return (
-    <Section title={area.name} id={`area:${area.name}`} shut value={`${n} / ${area.checks.length}`}>
+    <Section title={area.name} id={`area:${area.name}`} shut value={`${n} / ${area.checks.length}${now ? `, ${now} in logic` : ""}`}>
       {area.checks.map((c, i) => {
-        const value = marks[i] === "1" ? "Done" : "-";
+        const value = MARK_WORDS[marks[i]] ?? "-";
+        const help = why[i] || undefined;
         // (a check the seed gives a place for is a row that takes Link there; one with none only says it)
         return c.folder && c.ages && c.at
           ? <Link key={c.id} label={c.name} value={value} focusKey={`check:${c.id}`}
-              help="Takes Link to this check: to its map first when he is elsewhere (close the menu to go)."
+              help={`${help ? help + ". " : ""}Takes Link to this check: to its map first when he is elsewhere (close the menu to go).`}
               onPress={() => goThere({ name: c.name, folder: c.folder!, ages: c.ages!, at: c.at! })} />
           : <Fact key={c.id} label={c.name} value={value} />;
       })}
@@ -115,14 +169,27 @@ function AreaSection({ area, marks }: { area: Area; marks: string }) {
   );
 }
 
-/** An area's checks done, one character each ("1" done, "0" not), in its order. */
-export function marksOf(area: Area, isDone: (id: string) => boolean): string {
-  return area.checks.map((c) => (isDone(c.id) ? "1" : "0")).join("");
+// (a check's mark: done, in logic, held but the story holds it back, out of logic or not known)
+const MARK_WORDS: Record<string, string> = { "1": "Done", L: "In logic", A: "After temples", "0": "-" };
+
+/** An area's marks, one character a check in its order ("1" done, "L" in logic, "A" held but waiting for temples, "0"
+ *  else), and what each not done says (its logic's words, apart by "|"). */
+export function areaMarks(area: Area, isDone: (id: string) => boolean, logicOf: (id: string) => Logic | undefined): { marks: string; words: string } {
+  let marks = "";
+  const words: string[] = [];
+  for (const c of area.checks) {
+    const l = logicOf(c.id);
+    marks += isDone(c.id) ? "1" : l?.state === "in" ? "L" : l?.state === "after" ? "A" : "0";
+    words.push(isDone(c.id) || !l ? "" : l.words);
+  }
+  return { marks, words: words.join("|") };
 }
 
 function Checks() {
   useGame(() => version);
   const total = areas.reduce((n, a) => n + a.checks.length, 0);
+  const l = logicNow();
+  const now = all.filter((c) => !done.has(c.id) && l.get(c.id)?.state === "in").length;
   if (total === 0)
     return <Note tone="muted">This seed lists no checks (data/seed.json has none).</Note>;
   // (no Page of its own: in the Mods tab it is a part of the mod's page, which scrolls)
@@ -131,10 +198,14 @@ function Checks() {
       <Section title="The whole game" collapsible={false} hints={[{ action: "confirm", label: "Go there" }]} value={`${done.size} / ${total}`}>
         <Fact label="Checks done" value={`${done.size} of ${total}`} />
         <Progress value={done.size} max={total} />
+        <Fact label="In logic now" value={`${now}`} />
         {triforce ? <Fact label="Triforce Pieces" value={`${pieces} of ${triforce.need}${triforce.total > triforce.need ? ` (${triforce.total} in the seed)` : ""}`} /> : null}
         {triforce && pieces >= triforce.need ? <Note>Every piece needed is found: the seed is won.</Note> : null}
       </Section>
-      {areas.map((a) => <AreaSection key={a.name} area={a} marks={marksOf(a, (id) => done.has(id))} />)}
+      {areas.map((a) => {
+        const m = areaMarks(a, (id) => done.has(id), (id) => l.get(id));
+        return <AreaSection key={a.name} area={a} marks={m.marks} words={m.words} />;
+      })}
     </Column>
   );
 }

@@ -1,6 +1,7 @@
 """Copies what Willow Woods's script mod needs from a seed (the folder tools/rando/rando_seed.py writes, mods/rando-seed)
 into the mod's data/seed.json: the seed's id, its starting items, the flags a setting keeps set, and its checks (area, name,
-placement id, map folder, ages and where Go there puts Link, from checks.txt, for the Checks page: never what a check
+placement id, map folder, ages and where Go there puts Link, its rule's letters, what the story holds it back for and
+the dungeon key it gives, from checks.txt, check_after.txt and dungeon_items.txt, for the Checks page: never what a check
 gives, but whether it holds a Triforce Piece, which the count needs), and Triforce Hunt's two numbers (triforce.txt).
 
   python -I tools/seed_to_mod.py <the seed's folder> <the willow-woods mod folder> [--open-door] [--open-deku] [--open-forest]
@@ -22,6 +23,18 @@ OPEN_DEKU = ("KokiriForest_Npc_Kokiri_Mido_Child_Blocker",)
 OPEN_FOREST = ("KokiriForest_Npc_Kokiri_007_Child_Blocker_00",)
 # (tools/rando/rando_seed.py TRIFORCE_ITEM: the piece, as checks.txt names what a check gives)
 TRIFORCE_ITEM = "Item_TriforcePiece"
+
+
+SMALL_KEY, BOSS_KEY = "Item_Dungeon_SmallKey", "Item_Dungeon_BossKey"   # (dungeon_items.txt's item column)
+
+
+def read_lines(folder, name):
+    """a seed file's lines, its comments and blank lines left out; none when it is not there"""
+    path = os.path.join(folder, name)
+    if not os.path.exists(path):
+        return []
+    with open(path, encoding="utf-8") as f:
+        return [l.rstrip("\r\n") for l in f if l.strip() and not l.startswith("#")]
 
 
 def read_seed(folder):
@@ -54,7 +67,20 @@ def read_seed(folder):
                 check["at"], check["face"] = put, place   # (where Link is put, and the check itself, which he faces)
                 if len(parts) > 7 and parts[7] == TRIFORCE_ITEM:
                     check["piece"] = True
+                check["rule"] = parts[5]   # (the Tracker's letters: ways apart by "/", items by ","; "-" none, "?" not known)
                 checks.append(check)
+    by_id = {c["id"]: c for c in checks}
+    # (what the story holds a check back for: check_after.txt, "<hash>|<the temples' folders, by commas>")
+    for line in read_lines(folder, "check_after.txt"):
+        h, _, temples = line.partition("|")
+        if h in by_id and temples:
+            by_id[h]["after"] = [t for t in temples.split(",") if t]
+    # (the keys a check gives: dungeon_items.txt, "<hash>|<dungeon>|<item>"; a rule's K<n>/B<n> is every such check of
+    # that dungeon done, gpu/vk/vk_menu.cpp tracker_key_held)
+    for line in read_lines(folder, "dungeon_items.txt"):
+        parts = line.split("|")
+        if len(parts) >= 3 and parts[0] in by_id and parts[2] in (SMALL_KEY, BOSS_KEY):
+            by_id[parts[0]]["key"] = {"dungeon": parts[1], "boss": parts[2] == BOSS_KEY}
     out = {"seed": m.group(1) if m else stamp, "stamp": stamp, "startItems": start, "checks": checks}
     path = os.path.join(folder, "triforce.txt")   # ("<required> <in the seed>": tools/rando/rando_seed.py TRIFORCE_FILE)
     if os.path.exists(path):
