@@ -3,7 +3,7 @@ import type { Tests } from "longshot/testing";
 import { LIMIT, skipsFor } from "../src/skips.ts";
 import { areaMarks, byArea, chestFlag, pieceWords, piecesHeld } from "../src/checklist.tsx";
 import { afterWords, inLogic, missingWords, wayHeld, type Have } from "../src/logic.ts";
-import { inFolder, mapFor } from "../src/goto.ts";
+import { inFolder, mapFor, SETTLE_SAME, SETTLE_TRAVEL } from "../src/goto.ts";
 import { startWin, WON_FLAG } from "../src/win.ts";
 import { shown } from "../src/junk.ts";
 import { bossesFoundIn, doorLine, doorsFoundIn, inBossRoom, type Door } from "../src/doors.ts";
@@ -135,6 +135,23 @@ export default {
     game.ui.activate(game.ui.find({ focusKey: "check:00000000000000a1" }));
     await game.frames(5);
     assert.ok(game.logs.some((l) => l.text.includes("go there: Going to Chest by the tree")), game.logs.map((l) => l.text).join(" | "));
+    assert.deepEqual(game.faults, [], "no fault");
+  } },
+
+  "Go there waits a second and a half in Link's own map before it puts him (longer after a map change)": { fake: true, run: async (game, assert) => {
+    game.enterMap("test-forest_Child", { age: "child" }).setPlayer({ life: 12, maxLife: 12, position: { x: 0, y: 0, z: 0 } });
+    game.ui.host("willowwoods/willow-woods");
+    await game.waitFor(() => game.ui.query({ label: "Test Forest" }) !== null, 600);
+    game.ui.activate(game.ui.find({ label: "Test Forest" }));
+    await game.frames(40);
+    game.ui.activate(game.ui.find({ focusKey: "check:00000000000000a1" }));
+    game.ui.host(null);   // (the page closed: Link may be moved)
+    // (the fake game takes no move while a page has been open: the try is what is seen)
+    const put = () => game.logs.some((l) => l.text.includes("go there: Chest by the tree: in play 1.5 s, putting Link"));
+    await game.frames(60);
+    assert.ok(!put(), "not within a second");
+    await game.waitFor(put, 120).catch(() => assert.fail(game.logs.map((l) => l.text).join(" | ")));
+    assert.ok(SETTLE_TRAVEL > SETTLE_SAME, "a map change waits longer");
     assert.deepEqual(game.faults, [], "no fault");
   } },
 

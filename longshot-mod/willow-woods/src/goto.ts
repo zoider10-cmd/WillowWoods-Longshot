@@ -4,7 +4,7 @@
 // is in that map in play with no load for a moment.
 
 import { state, update } from "longshot/game";
-import { setPosition } from "longshot/player";
+import player, { setPosition } from "longshot/player";
 import { destinations, travel } from "longshot/world";
 import { notify } from "longshot/ui";
 import log from "longshot/log";
@@ -29,11 +29,19 @@ export function mapFor(folder: string, age: "child" | "adult",
   return null;
 }
 
-const SETTLE = 45;          // (frames in the map, in play, with no load, before he is put: Willow Woods waited 1.5 s)
-const GIVE_UP = 60 * 60;    // (frames: a travel not done in about a minute is said and dropped)
+// (seconds in the map, in play, with no load, before he is put. In his own map: Willow Woods's second and a half. After
+// a map change: five, as Willow Woods waited for a boss room, so a map's own first scene has begun and ended first: a
+// dungeon's (Dodongo's Cavern's Dm_DodongoCave_0000, asked by a trigger past its door) began after the arrival, and
+// Link put away from it at 0.75 s left the screen black in play (the owner, 2026-12-06). Any event meanwhile starts
+// the count again: state().mode is "movie" while one plays.)
+export const SETTLE_SAME = 1.5;
+export const SETTLE_TRAVEL = 5;
+const GIVE_UP = 60;         // (seconds: a travel not done in about a minute is said and dropped)
+const TRACE = 6;            // (seconds after he is put that the log follows him, twice a second)
 
-let going: { place: Place; asked: number; settled: number } | null = null;
-let frame = 0;
+let going: { place: Place; asked: number; settled: number; travelled: boolean; trying?: boolean } | null = null;
+let trace: { name: string; until: number; next: number } | null = null;
+let now = 0;                // (seconds of real time since the start, from the frames' dt)
 
 function say(text: string): void {
   log.info(`go there: ${text}`);
@@ -49,10 +57,11 @@ export function goThere(place: Place): void {
     say(`${place.name}: not there for ${age === "child" ? "young" : "adult"} Link. Change age first.`);
     return;
   }
-  going = { place, asked: frame, settled: 0 };
+  going = { place, asked: now, settled: 0, travelled: false };
   if (inFolder(st.map, place.folder)) { say(`Going to ${place.name}: close the menu.`); return; }
   const map = mapFor(place.folder, age, destinations());
   if (!map) { going = null; say(`${place.name}: no way to travel to ${place.folder}.`); return; }
+  going.travelled = true;
   say(`Going to ${place.name}: close the menu.`);
   travel(map).then((r) => {
     if (!r.done && going?.place === place) { going = null; say(`Could not travel: ${r.why ?? "the game said no"}.`); }
@@ -64,16 +73,31 @@ export function startGoThere(): void {
   update.on(step);
 }
 
-function step(): void {
-  frame++;
+function step(f: { dt: number }): void {
+  now += f.dt;
+  if (trace && now >= trace.next) {
+    const st = state();
+    const p = player.state()?.position;
+    log.info(`go there: after ${trace.name}: ${st.mode}${st.loading ? ", loading" : ""} in ${st.map}, Link at ${p ? `${p.x.toFixed(1)} ${p.y.toFixed(1)} ${p.z.toFixed(1)}` : "?"}`);
+    trace.next = now + 0.5;
+    if (now >= trace.until) trace = null;
+  }
   if (!going) return;
-  if (frame - going.asked > GIVE_UP) { say(`${going.place.name}: Link did not get there (was the menu closed?).`); going = null; return; }
+  if (now - going.asked > GIVE_UP) { say(`${going.place.name}: Link did not get there (was the menu closed?).`); going = null; return; }
   const st = state();
   if (st.mode !== "play" || st.loading || !inFolder(st.map, going.place.folder)) { going.settled = 0; return; }
-  if (!going.settled) { going.settled = frame; return; }
-  if (frame - going.settled < SETTLE) return;
+  if (!going.settled) { going.settled = now; return; }
+  if (now - going.settled < (going.travelled ? SETTLE_TRAVEL : SETTLE_SAME)) return;
   const [x, y, z] = going.place.at;
+  if (!going.trying) {   // (once: when the wait ended, against when he was taken, in the log)
+    going.trying = true;
+    log.info(`go there: ${going.place.name}: in play ${(now - going.settled).toFixed(1)} s, putting Link`);
+  }
   // (refused while the menu is open, his controller not the game's: asked again each frame until it is closed, up to
   // GIVE_UP from the press)
-  if (setPosition({ x, y, z })) { log.info(`go there: ${going.place.name} at ${x} ${y} ${z}`); going = null; }
+  if (setPosition({ x, y, z })) {
+    log.info(`go there: ${going.place.name} at ${x} ${y} ${z}`);
+    trace = { name: going.place.name, until: now + TRACE, next: now + 0.5 };
+    going = null;
+  }
 }
