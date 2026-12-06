@@ -184,10 +184,13 @@ function doorRows(rows: { key: string; label: string; value: string | null }[], 
   if (rows.length === 0) return null;
   return (
     <Column>
-      <Box style={{ flexDirection: "row", padding: { left: 14, right: 14, top: 8 } }}>
-        <Text style={{ flexGrow: 1, color: "$muted", fontSize: "$text.small" }}>{from}</Text>
-        <Text style={{ color: "$muted", fontSize: "$text.small" }}>{to}</Text>
+      {/* (each table's heading in the accent's colour, a line under it and room above: "make them stand out more so it's
+          obvious it's 2 different sections", the owner, 2026-12-06) */}
+      <Box style={{ flexDirection: "row", padding: { left: 14, right: 14, top: 18, bottom: 4 } }}>
+        <Text style={{ flexGrow: 1, color: "$accent" }}>{from}</Text>
+        <Text style={{ color: "$accent" }}>{to}</Text>
       </Box>
+      <Box style={{ size: { height: 2 }, margin: { left: 14, right: 14, bottom: 4 }, background: "$accent" }} />
       {rows.map((r, i) => (
         <Box key={r.key} style={{ flexDirection: "row", gap: 12, padding: { left: 14, right: 14, top: 3, bottom: 3 },
                                   borderRadius: "$radius.small", ...(i % 2 ? { background: "$surfaceSunken" } : {}) }}>
