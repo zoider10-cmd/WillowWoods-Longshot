@@ -56,13 +56,20 @@ function step(): void {
   for (let k = 0; k < PER_FRAME && all.length > 0; k++, next = (next + 1) % all.length) look(all[next]);
 }
 
-function AreaSection({ area }: { area: Area }) {
-  const n = area.checks.filter((c) => done.has(c.id)).length;
+// (what it shows comes in its props: a part whose props did not change is not drawn again, seen 2026-12-06: the total
+// went to 4 while Kokiri Forest's rows stayed at 0)
+function AreaSection({ area, marks }: { area: Area; marks: string }) {
+  const n = [...marks].filter((m) => m === "1").length;
   return (
     <Section title={area.name} id={`area:${area.name}`} shut value={`${n} / ${area.checks.length}`}>
-      {area.checks.map((c) => <Fact key={c.id} label={c.name} value={done.has(c.id) ? "Done" : "-"} />)}
+      {area.checks.map((c, i) => <Fact key={c.id} label={c.name} value={marks[i] === "1" ? "Done" : "-"} />)}
     </Section>
   );
+}
+
+/** An area's checks done, one character each ("1" done, "0" not), in its order. */
+export function marksOf(area: Area, isDone: (id: string) => boolean): string {
+  return area.checks.map((c) => (isDone(c.id) ? "1" : "0")).join("");
 }
 
 function Checks() {
@@ -77,7 +84,7 @@ function Checks() {
         <Fact label="Checks done" value={`${done.size} of ${total}`} />
         <Progress value={done.size} max={total} />
       </Section>
-      {areas.map((a) => <AreaSection key={a.name} area={a} />)}
+      {areas.map((a) => <AreaSection key={a.name} area={a} marks={marksOf(a, (id) => done.has(id))} />)}
     </Column>
   );
 }
