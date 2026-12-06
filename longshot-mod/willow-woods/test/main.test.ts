@@ -6,6 +6,7 @@ import { afterWords, inLogic, missingWords, wayHeld, type Have } from "../src/lo
 import { inFolder, mapFor } from "../src/goto.ts";
 import { startWin, WON_FLAG } from "../src/win.ts";
 import { shown } from "../src/junk.ts";
+import { bossesFoundIn, doorLine, doorsFoundIn, inBossRoom, type Door } from "../src/doors.ts";
 import { areaHint, hintArea, HEARD_FLAG, nearestStone, type Hint } from "../src/hints.ts";
 
 export default {
@@ -283,5 +284,44 @@ export default {
     if (!game.ui.text().includes("Test Field.")) game.ui.activate(game.ui.find({ label: "Gossip Stones" }));
     await game.frames(30);
     assert.ok(game.ui.text().includes("They say that the Fairy Bow can be found in Test Field."), game.ui.text());
+  } },
+  "a door is found in the dungeon behind it; a boss room in the boss's room, come from the room's dungeon": async (_game, assert) => {
+    const doors: Door[] = [
+      { from: "FireTemple", to: "WaterTemple", fromName: "Fire Temple", toName: "Water Temple" },
+      { from: "ForestTemple", to: "ForestTemple", fromName: "Forest Temple", toName: "Forest Temple" }];
+    assert.deepEqual(doorsFoundIn(doors, "WaterTemple").map((d) => d.from), ["FireTemple"]);
+    assert.deepEqual(doorsFoundIn(doors, "FireTemple").map((d) => d.from), [], "the Fire Temple's own map says nothing of its door");
+    assert.deepEqual(doorsFoundIn(doors, null), []);
+    assert.equal(doorLine(doors[0], false, false), null);
+    assert.equal(doorLine(doors[0], true, false), "Water Temple");
+    assert.equal(doorLine(doors[1], true, false), "its own dungeon");
+    assert.equal(doorLine(doors[1], true, true), "its own boss");
+    const room = { x: -4.5, y: 131.4, z: -70 };   // (by the Water Temple's boss's room's start)
+    assert.ok(inBossRoom("WaterTemple", room));
+    assert.ok(!inBossRoom("WaterTemple", { x: 200, y: 0, z: 0 }));
+    const bosses: Door[] = [
+      { from: "FireTemple", to: "WaterTemple", fromName: "Fire Temple", toName: "Water Temple" },
+      { from: "WaterTemple", to: "WaterTemple", fromName: "Water Temple", toName: "Water Temple" }];
+    assert.deepEqual(bossesFoundIn(bosses, "WaterTemple", room, "FireTemple").map((b) => b.from), ["FireTemple", "WaterTemple"]);
+    assert.deepEqual(bossesFoundIn(bosses, "WaterTemple", room, "LakeHylia").map((b) => b.from), ["WaterTemple"],
+      "come from elsewhere: only the room that keeps its own boss");
+    assert.deepEqual(bossesFoundIn(bosses, "WaterTemple", { x: 200, y: 0, z: 0 }, "FireTemple"), [], "not in the boss's room");
+    assert.deepEqual(bossesFoundIn(bosses, "WaterTemple", null, "FireTemple"), []);
+  },
+
+  "the Checks page fills in a door once Link has stood behind it": { fake: true, run: async (game, assert) => {
+    game.enterMap("test-field").setPlayer({ life: 12, maxLife: 12 });
+    await game.frames(30);
+    game.enterMap("test-temple").setPlayer({ life: 12, maxLife: 12 });
+    await game.waitFor(() => game.logs.some((l) => l.text.startsWith("doors: test-cave's door")), 300);
+    assert.ok(game.logs.some((l) => l.text === "doors: test-cave's door found to lead to test-temple"), game.logs.map((l) => l.text).join(" | "));
+    game.ui.host("willowwoods/willow-woods");
+    await game.waitFor(() => game.ui.query({ label: "Doors and bosses" }) !== null, 600);
+    assert.ok(game.ui.text().includes("1 of 2 doors, 0 of 1 boss rooms found"), game.ui.text());
+    if (!game.ui.text().includes("Test Cave's door")) game.ui.activate(game.ui.find({ label: "Doors and bosses" }));
+    await game.frames(30);
+    const t = game.ui.text();
+    assert.ok(t.includes("Test Cave's door") && t.includes("Test Temple"), t);
+    assert.ok(t.includes("Fire Temple's boss room"), t);
   } },
 } satisfies Tests;

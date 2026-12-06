@@ -14,6 +14,7 @@ import { goThere, startGoThere, type Place } from "./goto.ts";
 import { startWin } from "./win.ts";
 import { FILTERS, isJunk, junkVersion, shown, startJunk, toggleJunk } from "./junk.ts";
 import { areaHint, heardLines, hintsVersion, hintTotal, startHints, type Hint } from "./hints.ts";
+import { doorLines, doorsSays, doorsVersion, startDoors, type Door } from "./doors.ts";
 import { inLogic, LOGIC_ITEMS, STORY_TEMPLES, TEMPLE_SCENES, type Have, type Logic } from "./logic.ts";
 
 export interface Check extends Partial<Omit<Place, "name">> {
@@ -204,7 +205,7 @@ let filter = 0;
 let junkMode = false;
 
 function Checks() {
-  useGame(() => version * 1000003 + junkVersion() * 1009 + hintsVersion());
+  useGame(() => version * 1000003 + junkVersion() * 1009 + hintsVersion() * 31 + doorsVersion());
   const [, setTick] = useState(0);
   const redraw = () => setTick((n) => n + 1);
   const total = areas.reduce((n, a) => n + a.checks.length, 0);
@@ -251,6 +252,12 @@ function Checks() {
           {lines.map((l, i) => <Note key={`hint:${i}`}>{l}</Note>)}
         </Section>
       ) : null}
+      {doorsSays() !== null ? (
+        <Section title="Doors and bosses" id="doors" shut value={doorsSays()!}>
+          <Note tone="muted">Where a dungeon's door leads, and whose boss a boss room has, shows once Link has been through it.</Note>
+          {doorLines().map((d) => <Fact key={d.key} label={d.label} value={d.value} />)}
+        </Section>
+      ) : null}
       {areas.map((a) => {
         const m = areaMarks(a, (id) => done.has(id), (id) => l.get(id), isJunk);
         // (a shorter list leaves out an area with nothing in it)
@@ -263,7 +270,8 @@ function Checks() {
 }
 
 /** Shows the page for these checks (once, when the seed's file is read). */
-export function startChecklist(checks: readonly Check[], hunt: Triforce | null = null, hints: readonly Hint[] = []): void {
+export function startChecklist(checks: readonly Check[], hunt: Triforce | null = null, hints: readonly Hint[] = [],
+                               doors: readonly Door[] = [], bosses: readonly Door[] = []): void {
   triforce = hunt;
   areas = byArea(checks);
   all = areas.flatMap((a) => a.checks);
@@ -271,6 +279,7 @@ export function startChecklist(checks: readonly Check[], hunt: Triforce | null =
   startGoThere();
   startJunk();
   startHints(hints);
+  startDoors(doors, bosses);
   checked.on((e) => { for (const c of all) if (c.id === e.id) look(c); });
   mount(<Checks />, { surface: "settings" });
 }

@@ -97,5 +97,27 @@
       ],
       "says": "They say that the Fairy Bow can be found in Test Field."
     }
+  ],
+  "doors": [
+    {
+      "from": "test-cave",
+      "to": "test-temple",
+      "fromName": "Test Cave",
+      "toName": "Test Temple"
+    },
+    {
+      "from": "test-temple",
+      "to": "test-cave",
+      "fromName": "Test Temple",
+      "toName": "Test Cave"
+    }
+  ],
+  "bosses": [
+    {
+      "from": "FireTemple",
+      "to": "WaterTemple",
+      "fromName": "Fire Temple",
+      "toName": "Water Temple"
+    }
   ]
 }
