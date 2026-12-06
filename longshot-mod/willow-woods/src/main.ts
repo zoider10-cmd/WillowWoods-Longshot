@@ -3,7 +3,8 @@
 // Willow Woods's own build did in its host code, through Longshot's mod API (by the MagicBeanDev team and Longshot's
 // contributors, GPL-3.0-or-later):
 // - the seed's starting items, given once to a save that lacks them (host/hos_main.c oot_start_items);
-// - the flags a setting keeps set in a save made before it (Open Door of Time: oot_time_door).
+// - the flags a setting keeps set in a save made before it (Open Door of Time: oot_time_door);
+// - the cutscenes skipped (oot_skip_cutscene_locked), by name, the list of the map Link is in (src/skips.ts).
 // The R item wheel's fix (bug 57) is no script: exefs/ holds it as a code patch (tools/make_wheel_patch.py).
 // What the seed asks for is data/seed.json, written by tools/seed_to_mod.py from the seed's folder.
 
@@ -11,15 +12,22 @@ import { update, state, flags } from "longshot/game";
 import { grant, held } from "longshot/items";
 import { json } from "longshot/files";
 import log from "longshot/log";
+import { skips } from "longshot/rules";
+import { skipsFor } from "./skips.ts";
 
 export interface StartItem { item: string; ammo?: string; count?: number }
-export interface Seed { seed: string; startItems: StartItem[]; flags: Record<string, number> }
+export interface Seed {
+  seed: string; startItems: StartItem[]; flags: Record<string, number>;
+  skips?: Record<string, string[]>;      // (map name's start -> the events skipped there: tools/skip_table.py)
+}
 
 let seed: Seed | null = null;
 const asked = new Set<string>();    // (this session's grants, so a frame doesn't ask twice before the item arrives)
 let flagsDone = false;              // (set again at each load: a save loaded may lack them)
 let lastMap: string | null = null;
 const missing = new Set<string>();   // (flags this game lacks, said once)
+let armed: { key: string | null; rules: { remove(): boolean }[] } = { key: null, rules: [] };
+const unlisted = new Set<string>();  // (maps with no list, said once)
 
 // An item counts as held when Link has it, or a bigger one of its family (as oot_start_held).
 export function holds(name: string, have: (n: string) => number | null): boolean | null {
@@ -63,6 +71,25 @@ function setFlags(s: Seed): void {
   flagsDone = true;
 }
 
+// The skips of the map Link is in; the last map's are kept while a map with no list (a load, the title) is up.
+function armSkips(s: Seed, map: string | null): void {
+  if (!s.skips || !map) return;
+  const want = skipsFor(map, s.skips);
+  if (!want) {
+    if (!unlisted.has(map)) { unlisted.add(map); log.info(`skips: no list for map ${map}`); }
+    return;
+  }
+  if (want.key === armed.key) return;
+  for (const r of armed.rules) r.remove();
+  const rules: { remove(): boolean }[] = [];
+  for (const event of want.events) {
+    try { rules.push(skips.add({ event })); }
+    catch (e) { log.warn(`skips: ${event}: ${e}`); }
+  }
+  armed = { key: want.key, rules };
+  log.info(`skips: map ${map}: ${rules.length} cutscenes (${want.key}'s list)`);
+}
+
 json("data/seed.json").then((v) => {
   seed = v as unknown as Seed;
   log.info(`seed ${seed.seed}: ${seed.startItems.length} starting items, ${Object.keys(seed.flags).length} flags`);
@@ -71,7 +98,7 @@ json("data/seed.json").then((v) => {
 update.on(() => {
   if (!seed) return;
   const st = state();
-  if (st.map !== lastMap) { lastMap = st.map; flagsDone = false; asked.clear(); }
+  if (st.map !== lastMap) { lastMap = st.map; flagsDone = false; asked.clear(); armSkips(seed, st.map); }
   if (st.mode !== "play") return;
   if (!flagsDone) setFlags(seed);
   giveStartItems(seed);

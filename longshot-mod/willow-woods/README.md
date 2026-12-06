@@ -9,7 +9,10 @@ profile. This mod then gives:
 - **the R item wheel opening with one usable item** (bug 57): `exefs/<main's build id>.ips`, one instruction, made by
   `../tools/make_wheel_patch.py`. Longshot builds it into the game once the player accepts the mod in the Mods tab;
 - **the seed's starting items**, once to a save that lacks them;
-- **the flags a setting keeps set** in a save made before it (Open Door of Time).
+- **the flags a setting keeps set** in a save made before it (Open Door of Time);
+- **the cutscenes skipped**, by name (`src/skips.ts`): Longshot lets a mod skip 64 at once, so `data/seed.json` holds a
+  list per map, written by `../tools/skip_table.py <the game's romfs> <this folder>`, and the list of the map Link is in
+  is on. That file is then made from the game: it stays on the PC.
 
 `data/seed.json` is what the script reads; `../tools/seed_to_mod.py <seed folder> <this folder> [--open-door]` writes it
 from a seed. The one here is the tests' own.

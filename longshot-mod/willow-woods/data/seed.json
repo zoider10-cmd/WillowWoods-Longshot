@@ -15,5 +15,14 @@
   ],
   "flags": {
     "Market_Child_TimeTempleDoor_Opened": 1
+  },
+  "skips": {
+    "test-forest": [
+      "Dm_Test_0010",
+      "Dm_Test_0020"
+    ],
+    "test-forest-temple": [
+      "Dm_TestTemple_0010"
+    ]
   }
 }
