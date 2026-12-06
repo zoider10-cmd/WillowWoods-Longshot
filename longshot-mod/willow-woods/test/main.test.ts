@@ -7,7 +7,7 @@ import { inFolder, mapFor } from "../src/goto.ts";
 import { startWin, WON_FLAG } from "../src/win.ts";
 import { shown } from "../src/junk.ts";
 import { bossesFoundIn, doorLine, doorsFoundIn, inBossRoom, type Door } from "../src/doors.ts";
-import { fit, mapChecks, markShape, type MapCheck } from "../src/areamap.tsx";
+import { fit, mapChecks, markShape, spread, type MapCheck } from "../src/areamap.tsx";
 import { areaHint, hintArea, HEARD_FLAG, nearestStone, type Hint } from "../src/hints.ts";
 
 export default {
@@ -345,6 +345,12 @@ export default {
       assert.ok(px >= 0 && px <= 300 && py >= 0 && py <= 200, `${x},${z} -> ${px},${py}`);
     }
     assert.ok(at(100, 0)[0] > at(0, 0)[0] && at(0, 50)[1] > at(0, 0)[1], "east to the right, south down");
+    const apart = spread([[50, 50], [51, 50], [50, 52], [200, 50]], 20);
+    for (let i = 0; i < apart.length; i++)
+      for (let j = 0; j < i; j++)
+        assert.ok(Math.hypot(apart[i][0] - apart[j][0], apart[i][1] - apart[j][1]) >= 19.9, `${i} and ${j} apart: ${JSON.stringify(apart)}`);
+    assert.deepEqual(apart[0], [50, 50], "the first stays");
+    assert.deepEqual(apart[3], [200, 50], "one with room stays");
   },
 
   "an area opened shows its map, a mark for each check of Link's age, and Link": { fake: true, run: async (game, assert) => {
@@ -359,5 +365,7 @@ export default {
     const ops = game.ui.canvas(canvas) as { op: string; text?: string }[];
     assert.ok(ops.some((o) => o.op === "rect"), JSON.stringify(ops).slice(0, 400));
     assert.ok(ops.some((o) => o.op === "text" && o.text === "Link"), "Link is in this map: " + JSON.stringify(ops).slice(0, 600));
+    assert.ok(ops.some((o) => o.op === "text" && String(o.text) === "1"), "the first check's number: " + JSON.stringify(ops).slice(0, 600));
+    assert.ok(game.ui.text().includes("1. Chest by the tree"), game.ui.text());
   } },
 } satisfies Tests;

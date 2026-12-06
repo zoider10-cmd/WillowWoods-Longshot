@@ -5,6 +5,7 @@
 // game, so here the marks stand alone. In a dungeon, with Link there, the checks of another floor are drawn faint.
 
 import { Canvas, useState } from "longshot/ui";
+import { Column, Note } from "longshot/ui/kit";
 import { inFolder } from "./goto.ts";
 
 export interface MapCheck { id: string; name: string; folder?: string; ages?: string; face?: [number, number, number] }
@@ -51,49 +52,81 @@ export function fit(points: readonly [number, number][], w: number, h: number): 
   return (x, z) => [w / 2 + (x - cx) * scale, h / 2 + (z - cz) * scale];
 }
 
-/** `link`: Link when he is in one of the area's maps, else null; `age`: his age ("child", "adult"; null not known). */
+/** Marks moved apart where they would cover each other (two chests side by side): each stays where it is when it can,
+ *  else goes to the nearest free place round it, a step a ring. */
+export function spread(points: readonly [number, number][], gap: number): [number, number][] {
+  const out: [number, number][] = [];
+  for (const [x, y] of points) {
+    let p: [number, number] = [x, y];
+    for (let k = 0; out.some(([ox, oy]) => Math.hypot(ox - p[0], oy - p[1]) < gap) && k < 60; k++) {
+      const ring = 1 + Math.floor(k / 6), angle = (k % 6) * Math.PI / 3 + ring * 0.5;
+      p = [x + Math.cos(angle) * gap * ring, y + Math.sin(angle) * gap * ring];
+    }
+    out.push(p);
+  }
+  return out;
+}
+
+const R = 12;   // (a mark's half size: the check's number fits in it)
+
+/** `link`: Link when he is in one of the area's maps, else null; `age`: his age ("child", "adult"; null not known).
+ *  Each mark carries its check's number, the same as its row's. */
 export function AreaMap({ checks, marks, link, age }: { checks: readonly MapCheck[]; marks: string; link: LinkPlace | null; age: string | null }) {
   const [width, setWidth] = useState(600);
-  const { folder, shown } = mapChecks(checks, link, age);
+  const { folder, shown, elsewhere } = mapChecks(checks, link, age);
   if (!folder || shown.length === 0) return null;
   const here = link && inFolder(link.map, folder) ? link : null;
   const markOf = new Map(checks.map((c, i) => [c.id, marks[i] ?? "0"]));
+  const numberOf = new Map(checks.map((c, i) => [c.id, i + 1]));
   const pts: [number, number][] = shown.map((c) => [c.face![0], c.face![2]]);
   if (here) pts.push([here.x, here.z]);
+  // (as tall as the marks' spread asks, between a short strip and HEIGHT)
+  let zs = 0, xs = 0;
+  if (pts.length > 1) {
+    xs = Math.max(...pts.map((p) => p[0])) - Math.min(...pts.map((p) => p[0]));
+    zs = Math.max(...pts.map((p) => p[1])) - Math.min(...pts.map((p) => p[1]));
+  }
+  const height = Math.round(Math.max(140, Math.min(HEIGHT, xs > 0 ? (width - 2 * PAD) * zs / xs + 2 * PAD + 2 * R : HEIGHT)));
   const draw = (d: Parameters<NonNullable<Parameters<typeof Canvas>[0]["onDraw"]>>[0]) => {
-    const at = fit(pts, width, HEIGHT);
-    d.rect({ x: 0, y: 0, w: width, h: HEIGHT, radius: 6, fill: "$surfaceSunken" });
-    for (const c of shown) {
+    const at = fit(pts, width - 2 * R, height - 2 * R);
+    const placed = spread(shown.map((c) => at(c.face![0], c.face![2])).map(([x, y]) => [x + R, y + R] as [number, number]), 2 * R + 3);
+    d.rect({ x: 0, y: 0, w: width, h: height, radius: 6, fill: "$surfaceSunken" });
+    if (here) {
+      const [lx, ly] = at(here.x, here.z);
+      d.circle({ x: lx + R, y: ly + R, r: 9, fill: "#101418" });
+      d.circle({ x: lx + R, y: ly + R, r: 7, fill: "#ffffff" });
+      d.text("Link", { x: lx + R, y: ly + R + 10, color: "#ffffff", size: 14, align: "center", shadow: "#101418" });
+    }
+    shown.forEach((c, i) => {
       const m = markOf.get(c.id) ?? "0";
       const faint = here && Math.abs(c.face![1] - here.y) > FLOOR;
-      const ink = INK[m] + (faint ? "55" : "");
-      const fill = m === "L" || m === "1" ? ink : null;
-      const [x, y] = at(c.face![0], c.face![2]);
+      const ink = INK[m] + (faint ? "66" : "");
+      const solid = m === "L" || m === "1";
+      const [x, y] = placed[i];
       const shape = markShape(c.name);
-      const r = shape === "diamond" ? 7 : 6;
-      // (a dark rim under each mark: one apart from its neighbour where they crowd)
+      // (a dark rim under each mark, then the mark: filled in logic or done, an outline else)
+      const fill = solid ? ink : "#101418";
       if (shape === "square") {
-        d.rect({ x: x - r - 1.5, y: y - r - 1.5, w: 2 * r + 3, h: 2 * r + 3, fill: "#101418" });
-        d.rect({ x: x - r, y: y - r, w: 2 * r, h: 2 * r, fill, stroke: ink, lineWidth: 2 });
+        d.rect({ x: x - R - 2, y: y - R - 2, w: 2 * R + 4, h: 2 * R + 4, radius: 3, fill: "#101418" });
+        d.rect({ x: x - R, y: y - R, w: 2 * R, h: 2 * R, radius: 2, fill, stroke: ink, lineWidth: 2.5 });
       } else if (shape === "diamond") {
-        d.path({ points: [x, y - r - 2, x + r + 2, y, x, y + r + 2, x - r - 2, y], closed: true, fill: "#101418" });
-        d.path({ points: [x, y - r, x + r, y, x, y + r, x - r, y], closed: true, fill, stroke: ink, lineWidth: 2 });
+        const q = R + 3;
+        d.path({ points: [x, y - q - 3, x + q + 3, y, x, y + q + 3, x - q - 3, y], closed: true, fill: "#101418" });
+        d.path({ points: [x, y - q, x + q, y, x, y + q, x - q, y], closed: true, fill, stroke: ink, lineWidth: 2.5 });
       } else {
-        d.circle({ x, y, r: r + 1.5, fill: "#101418" });
-        d.circle({ x, y, r, fill, stroke: ink, lineWidth: 2 });
+        d.circle({ x, y, r: R + 2, fill: "#101418" });
+        d.circle({ x, y, r: R, fill, stroke: ink, lineWidth: 2.5 });
       }
-      if (m === "J") {   // (junk: crossed through)
-        d.line({ x1: x - r, y1: y - r, x2: x + r, y2: y + r, color: ink, lineWidth: 2 });
-        d.line({ x1: x - r, y1: y + r, x2: x + r, y2: y - r, color: ink, lineWidth: 2 });
-      }
-    }
-    if (here) {
-      const [x, y] = at(here.x, here.z);
-      d.circle({ x, y, r: 8, fill: "#101418" });
-      d.circle({ x, y, r: 6, fill: "#ffffff" });
-      d.text("Link", { x, y: y + 9, color: "#ffffff", size: 13, align: "center", shadow: "#101418" });
-    }
+      d.text(numberOf.get(c.id) ?? "", { x, y: y - 9, size: 15, weight: "bold", align: "center",
+        color: solid ? "#101418" : ink, tabular: true });
+      if (m === "J") d.line({ x1: x - R, y1: y + R, x2: x + R, y2: y - R, color: ink, lineWidth: 2.5 });
+    });
   };
-  return <Canvas style={{ size: { width: "100%", height: HEIGHT }, margin: { top: 6, bottom: 6 } }}
-    onLayout={(e: { width: number }) => { if (Math.abs(e.width - width) > 1) setWidth(e.width); }} onDraw={draw} />;
+  return (
+    <Column>
+      <Canvas style={{ size: { width: "100%", height }, margin: { top: 8 } }}
+        onLayout={(e: { width: number }) => { if (Math.abs(e.width - width) > 1) setWidth(e.width); }} onDraw={draw} />
+      <Note tone="muted" small>{`Each mark has its row's number. Green: in logic. Grey: done. Yellow: after temples. Red: not yet. Square: a chest; diamond: a Gold Skulltula.${here ? "" : " Link is not in this map."}${elsewhere ? ` ${elsewhere} more in another map of this area.` : ""}`}</Note>
+    </Column>
+  );
 }

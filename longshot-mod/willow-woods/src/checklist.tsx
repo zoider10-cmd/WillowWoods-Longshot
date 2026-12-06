@@ -180,15 +180,15 @@ function AreaSection({ area, marks, words, hint, filter, junkMode, redraw, here,
         const value = MARK_WORDS[marks[i]] ?? "-";
         const help = why[i] || undefined;
         if (junkMode)
-          return <Link key={c.id} label={c.name} value={value} focusKey={`check:${c.id}`}
+          return <Link key={c.id} label={`${i + 1}. ${c.name}`} value={value} focusKey={`check:${c.id}`}
             help={marks[i] === "J" ? "Junk: press to count it again." : "Press to mark it junk: left out of the checks in logic."}
             onPress={() => { toggleJunk(c.id); redraw(); }} />;
         // (a check the seed gives a place for is a row that takes Link there; one with none only says it)
         return c.folder && c.ages && c.at
-          ? <Link key={c.id} label={c.name} value={value} focusKey={`check:${c.id}`}
+          ? <Link key={c.id} label={`${i + 1}. ${c.name}`} value={value} focusKey={`check:${c.id}`}
               help={`${help ? help + ". " : ""}Takes Link to this check: to its map first when he is elsewhere (close the menu to go).`}
               onPress={() => goThere({ name: c.name, folder: c.folder!, ages: c.ages!, at: c.at! })} />
-          : <Fact key={c.id} label={c.name} value={value} />;
+          : <Fact key={c.id} label={`${i + 1}. ${c.name}`} value={value} />;
       })}
       {/* (under the rows, as Willow Woods's map is under its row's words) */}
       <AreaMap checks={area.checks} marks={marks} link={here} age={age} />
