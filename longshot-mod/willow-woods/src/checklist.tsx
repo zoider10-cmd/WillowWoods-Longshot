@@ -7,7 +7,7 @@
 
 import { flags, state, update } from "longshot/game";
 import { checked, held } from "longshot/items";
-import { mount, notify, useGame } from "longshot/ui";
+import { mount, notify, useGame, useState } from "longshot/ui";
 import log from "longshot/log";
 import { Checkbox, Choice, Column, Fact, Field, Link, Note, Progress, Section } from "longshot/ui/kit";
 import { goThere, startGoThere, type Place } from "./goto.ts";
@@ -150,8 +150,8 @@ function step(): void {
 
 // (what it shows comes in its props: a part whose props did not change is not drawn again, seen 2026-12-06: the total
 // went to 4 while Kokiri Forest's rows stayed at 0)
-function AreaSection({ area, marks, words, filter, junkMode }:
-    { area: Area; marks: string; words: string; filter: number; junkMode: boolean }) {
+function AreaSection({ area, marks, words, filter, junkMode, redraw }:
+    { area: Area; marks: string; words: string; filter: number; junkMode: boolean; redraw: () => void }) {
   const n = [...marks].filter((m) => m === "1").length;
   const now = [...marks].filter((m) => m === "L").length;
   const why = words.split("|");
@@ -164,7 +164,7 @@ function AreaSection({ area, marks, words, filter, junkMode }:
         if (junkMode)
           return <Link key={c.id} label={c.name} value={value} focusKey={`check:${c.id}`}
             help={marks[i] === "J" ? "Junk: press to count it again." : "Press to mark it junk: left out of the checks in logic."}
-            onPress={() => toggleJunk(c.id)} />;
+            onPress={() => { toggleJunk(c.id); redraw(); }} />;
         // (a check the seed gives a place for is a row that takes Link there; one with none only says it)
         return c.folder && c.ages && c.at
           ? <Link key={c.id} label={c.name} value={value} focusKey={`check:${c.id}`}
@@ -193,13 +193,16 @@ export function areaMarks(area: Area, isDone: (id: string) => boolean, logicOf: 
   return { marks, words: words.join("|") };
 }
 
-// (the Show row and the junk switch: this session's, the page's own)
+// (the Show row and the junk switch: this session's, the page's own. A change of them is the page's state (useState): the
+// page is drawn again for it, the mouse's click too; a module variable alone was seen only when the game's side changed,
+// the keys' focus moving with it, 2026-12-06)
 let filter = 0;
 let junkMode = false;
-let pageVersion = 0;
 
 function Checks() {
-  useGame(() => version * 1000003 + junkVersion() * 101 + pageVersion);
+  useGame(() => version * 1000003 + junkVersion());
+  const [, setTick] = useState(0);
+  const redraw = () => setTick((n) => n + 1);
   const total = areas.reduce((n, a) => n + a.checks.length, 0);
   const l = logicNow();
   const now = all.filter((c) => !done.has(c.id) && !isJunk(c.id) && l.get(c.id)?.state === "in").length;
@@ -217,17 +220,17 @@ function Checks() {
         <Field label="Show">
           <Choice label="Show" options={FILTERS} value={filter} focusKey="show"
             help="Which checks the areas list: every one, those not done (junk left out), or those Link can get now."
-            onChange={(i) => { filter = i; pageVersion++; }} />
+            onChange={(i) => { filter = i; redraw(); }} />
         </Field>
         <Checkbox label="Mark junk" value={junkMode} focusKey="junk-mode"
           help="On: pressing a check marks it junk (or counts it again) instead of going there. Junk is kept with the save."
-          onChange={(v) => { junkMode = v; pageVersion++; }} />
+          onChange={(v) => { junkMode = v; redraw(); }} />
       </Section>
       {areas.map((a) => {
         const m = areaMarks(a, (id) => done.has(id), (id) => l.get(id), isJunk);
         // (a shorter list leaves out an area with nothing in it)
         if (filter > 0 && ![...m.marks].some((k) => shown(k, filter))) return null;
-        return <AreaSection key={a.name} area={a} marks={m.marks} words={m.words} filter={filter} junkMode={junkMode} />;
+        return <AreaSection key={a.name} area={a} marks={m.marks} words={m.words} filter={filter} junkMode={junkMode} redraw={redraw} />;
       })}
     </Column>
   );

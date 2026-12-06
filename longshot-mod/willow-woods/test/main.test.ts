@@ -165,6 +165,42 @@ export default {
     assert.deepEqual(game.faults, [], "no fault");
   } },
 
+  "the mouse works the Show row and Mark junk as the keys do": { fake: true, run: async (game, assert) => {
+    game.enterMap("test-forest_Child", { age: "child" }).setPlayer({ life: 12, maxLife: 12 });
+    game.ui.host("willowwoods/willow-woods");
+    await game.waitFor(() => game.ui.query({ focusKey: "show" }) !== null, 600);
+    await game.frames(5);
+    game.ui.click(game.ui.find({ focusKey: "show" }));
+    await game.frames(5);
+    const d = game.ui.dropdown();
+    assert.ok(d !== null, "the dropdown opened");
+    game.ui.pick(2);
+    await game.frames(10);
+    assert.ok(game.ui.text().includes("In logic only"), "picked: " + game.ui.text());
+    assert.ok(!game.ui.text().includes("Test Field"), "an area with nothing in logic left out: " + game.ui.text());
+    game.ui.click(game.ui.find({ focusKey: "show" }));
+    await game.frames(5);
+    game.ui.pick(0);
+    await game.frames(10);
+    game.ui.click(game.ui.find({ focusKey: "junk-mode" }));
+    await game.frames(10);
+    assert.equal(game.ui.find({ focusKey: "junk-mode" }).props?.selected, true, "clicked on");
+    game.ui.click(game.ui.find({ focusKey: "junk-mode" }));
+    await game.frames(10);
+    assert.equal(game.ui.find({ focusKey: "junk-mode" }).props?.selected ?? false, false, "clicked off");
+    game.ui.click(game.ui.find({ focusKey: "junk-mode" }));
+    await game.frames(5);
+    if (game.ui.query({ focusKey: "check:00000000000000a1" }) === null) game.ui.click(game.ui.find({ label: "Test Forest" }));
+    await game.frames(40);
+    game.ui.click(game.ui.find({ focusKey: "check:00000000000000a1" }));
+    await game.frames(10);
+    assert.ok(game.ui.text().includes("Junk"), "a row clicked in Mark junk: " + game.ui.text());
+    game.ui.click(game.ui.find({ focusKey: "check:00000000000000a1" }));
+    game.ui.click(game.ui.find({ focusKey: "junk-mode" }));
+    await game.frames(10);
+    assert.ok(!game.ui.text().includes("Junk"), game.ui.text());
+  } },
+
   "Go there says when Link is the wrong age for a check": { fake: true, run: async (game, assert) => {
     game.enterMap("test-forest_Adult", { age: "adult" }).setPlayer({ life: 12, maxLife: 12 });
     game.ui.host("willowwoods/willow-woods");
