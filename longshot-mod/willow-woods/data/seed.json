@@ -1,0 +1,19 @@
+{
+  "seed": "test",
+  "startItems": [
+    {
+      "item": "Item_Ocarina_Fairy"
+    },
+    {
+      "item": "Item_BombBag_Small",
+      "ammo": "Item_Bomb",
+      "count": 20
+    },
+    {
+      "item": "Item_Shield_Deku"
+    }
+  ],
+  "flags": {
+    "Market_Child_TimeTempleDoor_Opened": 1
+  }
+}
