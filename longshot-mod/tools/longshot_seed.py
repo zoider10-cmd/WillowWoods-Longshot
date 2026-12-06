@@ -1,0 +1,196 @@
+"""Makes a Willow Woods seed for a Longshot profile, in one step: what the Willow Woods launcher does at Play, for Longshot.
+
+  python -I tools/longshot_seed.py --profile <the Longshot profile's folder> --rando <the folder rando_seed.py is in>
+        [--options <a hookshot_options.ini>] [--seed N] [--romfs <the game's RomFS, extracted>] [--mods <this repository>]
+        [--longshot <Longshot.exe>]
+
+What it does:
+  1. The settings: <profile>/willow-woods-seed-maker/hookshot_options.ini, the same file and lines the Willow Woods
+     launcher keeps in its game folder (rando_on, rando_seed, rando_chests...). --options copies one there first.
+  2. The seed: Willow Woods's rando_seed.py run with those settings (it reads them from the file), writing the seed's
+     mod into that folder, which is then the profile's mods/willow-woods-seed (the one before kept beside it as
+     willow-woods-seed.previous).
+  3. The script mod's data: seed_to_mod.py's seed.json into the profile's mods/willow-woods (--mods: the mods copied from
+     this repository first: willow-woods, and the code patch mods with their patch files made).
+  4. The profile's list (profile.json, the one before kept as profile.json.before-seed): the seed's mod on, any other
+     Willow Woods seed off, the Willow Woods mods on (the boots' with Either age's items alone).
+The game's RomFS: --romfs, an extracted copy (Willow Woods's own game folder has one); without it Longshot extracts the
+profile's game once into <profile>/willow-woods-seed-maker/romfs (--longshot, or LONGSHOT_BUILDER_EXE).
+
+Everything it makes is made of the player's own game and stays on the PC. Longshot must not be running the game.
+Longshot is by the MagicBeanDev team and Longshot's contributors.
+"""
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import seed_to_mod  # noqa: E402
+
+WORK = "willow-woods-seed-maker"
+SEED_MOD = ("local/willow-woods-seed", "mods/willow-woods-seed")
+MODS = (("willowwoods/willow-woods", "willow-woods"), ("willowwoods/wheel-fix", "willow-woods-wheel"),
+        ("willowwoods/child-boots", "willow-woods-boots"))
+PATCH_TOOLS = {"willow-woods-wheel": "make_wheel_patch.py", "willow-woods-boots": "make_boots_patch.py"}
+# (the script mod's files a copy leaves: the seed's own data, written after, and what a player's run made)
+KEEP = ("data", "maps")
+
+
+def options(path):
+    """the options file's lines, {key: text}"""
+    out = {}
+    with open(path, encoding="utf-8-sig", errors="replace") as f:
+        for line in f:
+            key, eq, value = line.strip().partition("=")
+            if eq and key and not key.startswith(("#", ";")):
+                out[key.strip()] = value.strip()
+    return out
+
+
+def game_running():
+    """whether Longshot's game runs now (Windows: tasklist; elsewhere not asked)"""
+    if os.name != "nt":
+        return False
+    try:
+        said = subprocess.run(["tasklist", "/FI", "IMAGENAME eq longshot.exe", "/NH"], capture_output=True, text=True).stdout
+    except OSError:
+        return False
+    return "longshot.exe" in said.lower()
+
+
+def open_flags(ini):
+    """seed_to_mod's flags for the settings that set flags in a save made before them: (open door, open deku, open forest)"""
+    return ini.get("rando_open_door") == "1", ini.get("rando_open_deku") == "1", ini.get("rando_open_forest") == "1"
+
+
+def set_mods(profile, ageless_items, have):
+    """profile.json's list as the seed asks: the seed's mod first and on, other Willow Woods seeds off, each Willow Woods
+    mod the profile has (have: their folders) on, the boots' with Either age's items alone. The granted lists are kept."""
+    mods = [m for m in profile.get("mods", []) if m.get("id") != SEED_MOD[0]]
+    for m in mods:
+        if str(m.get("id", "")).startswith("local/willow-woods-seed"):
+            m["on"] = False
+    mods.insert(0, {"id": SEED_MOD[0], "path": SEED_MOD[1], "on": True})
+    for mod_id, folder in MODS:
+        if folder not in have:
+            continue
+        on = ageless_items if folder == "willow-woods-boots" else True
+        entry = next((m for m in mods if m.get("id") == mod_id), None)
+        if entry is None:
+            mods.append({"id": mod_id, "path": "mods/" + folder, "on": on})
+        else:
+            entry["on"] = on
+    profile["mods"] = mods
+    return profile
+
+
+def copy_mods(repo, mods_dir):
+    """this repository's Willow Woods mods into the profile's mods folder (the script mod's data and maps left), the
+    code patch mods' patch files made; the folders copied"""
+    done = []
+    for _mod_id, folder in MODS:
+        src = os.path.join(repo, folder)
+        if not os.path.isdir(src):
+            continue
+        dst = os.path.join(mods_dir, folder)
+        os.makedirs(dst, exist_ok=True)
+        for name in os.listdir(src):
+            if name in KEEP and os.path.exists(os.path.join(dst, name)) or name in ("types", "test", "node_modules"):
+                continue
+            a, b = os.path.join(src, name), os.path.join(dst, name)
+            if os.path.isdir(a):
+                shutil.rmtree(b, ignore_errors=True)
+                shutil.copytree(a, b)
+            else:
+                shutil.copyfile(a, b)
+        if folder in PATCH_TOOLS:
+            subprocess.run([sys.executable, "-I", os.path.join(HERE, PATCH_TOOLS[folder]), os.path.join(dst, "exefs")], check=True)
+        done.append(folder)
+    return done
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    p.add_argument("--profile", required=True)
+    p.add_argument("--rando", required=True, help="the folder Willow Woods's rando_seed.py is in")
+    p.add_argument("--options", help="a hookshot_options.ini to use (copied into the profile's seed maker folder)")
+    p.add_argument("--seed", type=int, help="the seed's number, in place of the options file's")
+    p.add_argument("--romfs", help="the game's RomFS, extracted")
+    p.add_argument("--mods", help="this repository: its Willow Woods mods are copied into the profile first")
+    p.add_argument("--longshot", default=os.environ.get("LONGSHOT_BUILDER_EXE"), help="Longshot.exe, to extract the RomFS with")
+    a = p.parse_args()
+    profile_path = os.path.join(a.profile, "profile.json")
+    if not os.path.isfile(profile_path):
+        raise SystemExit("%s is not a Longshot profile (no profile.json)" % a.profile)
+    if game_running():
+        raise SystemExit("Longshot's game is running: close it first")
+    script = os.path.join(a.rando, "rando_seed.py")
+    if not os.path.isfile(script):
+        raise SystemExit("no rando_seed.py in %s" % a.rando)
+    work = os.path.join(a.profile, WORK)
+    os.makedirs(work, exist_ok=True)
+    ini_path = os.path.join(work, "hookshot_options.ini")
+    if a.options:
+        shutil.copyfile(a.options, ini_path)
+    if not os.path.isfile(ini_path):
+        raise SystemExit("no settings: give --options <a hookshot_options.ini> once (kept as %s)" % ini_path)
+    ini = options(ini_path)
+    if ini.get("rando_on") != "1":
+        raise SystemExit("%s has the randomizer off (rando_on=1 turns it on)" % ini_path)
+    with open(profile_path, encoding="utf-8") as f:
+        profile = json.load(f)
+    romfs = a.romfs
+    if not romfs:
+        romfs = os.path.join(work, "romfs")
+        if not os.path.isdir(romfs):
+            if not a.longshot or not profile.get("game"):
+                raise SystemExit("no RomFS: give --romfs <an extracted RomFS>, or --longshot <Longshot.exe> to extract the profile's game")
+            print("extracting the game's RomFS once (a few minutes)...")
+            subprocess.run([a.longshot, "extract-romfs", "--game", profile["game"], "--out", romfs], check=True)
+    # (the seed: rando_seed.py reads the settings from the folder's options file and writes <folder>/mods/rando-seed)
+    cmd = [sys.executable, "-I", "-X", "utf8", script, romfs, "--game", work] + (["--seed", str(a.seed)] if a.seed is not None else [])
+    ran = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    with open(os.path.join(work, "last_seed.txt"), "w", encoding="utf-8") as f:
+        f.write(ran.stdout + ran.stderr)
+    made = os.path.join(work, "mods", "rando-seed")
+    if ran.returncode or not os.path.isfile(os.path.join(made, "rando_stamp.txt")):
+        raise SystemExit("the seed was not made (the whole of what it said: %s):\n%s" % (os.path.join(work, "last_seed.txt"), (ran.stdout + ran.stderr)[-900:]))
+    mods_dir = os.path.join(a.profile, "mods")
+    os.makedirs(mods_dir, exist_ok=True)
+    if a.mods:
+        print("mods copied: %s" % ", ".join(copy_mods(a.mods, mods_dir)))
+    seed_dir = os.path.join(a.profile, *SEED_MOD[1].split("/"))
+    if os.path.isdir(seed_dir):
+        shutil.rmtree(seed_dir + ".previous", ignore_errors=True)
+        os.rename(seed_dir, seed_dir + ".previous")
+    shutil.move(made, seed_dir)
+    script_mod = os.path.join(mods_dir, "willow-woods")
+    if not os.path.isdir(script_mod):
+        raise SystemExit("the profile has no mods/willow-woods: give --mods <this repository> to copy the mods in")
+    data = seed_to_mod.read_seed(seed_dir)
+    data["flags"] = {}
+    for on, names, value in zip(open_flags(ini), (seed_to_mod.OPEN_DOOR, seed_to_mod.OPEN_DEKU, seed_to_mod.OPEN_FOREST), (1, 0, 0)):
+        if on:
+            data["flags"].update({name: value for name in names})
+    os.makedirs(os.path.join(script_mod, "data"), exist_ok=True)
+    with open(os.path.join(script_mod, "data", "seed.json"), "w", encoding="utf-8", newline="\n") as f:
+        json.dump(data, f, indent=2)
+        f.write("\n")
+    seed_to_mod.triforce_patches(script_mod, "triforce" in data)
+    ageless_items = bool(re.search(r"\b(1)\b", ini.get("rando_ageless_items", "0"))) or ini.get("rando_ageless") == "2"
+    have = {folder for _id, folder in MODS if os.path.isdir(os.path.join(mods_dir, folder))}
+    shutil.copyfile(profile_path, profile_path + ".before-seed")
+    with open(profile_path, "w", encoding="utf-8", newline="\n") as f:
+        json.dump(set_mods(profile, ageless_items, have), f, indent=2)
+        f.write("\n")
+    print("seed %s is the profile's seed now (%d checks): %s" % (data["seed"], len(data["checks"]), data["stamp"]))
+    print("start a new game in Longshot; a save of another seed does not fit this one")
+
+
+if __name__ == "__main__":
+    main()
