@@ -3,6 +3,7 @@ import type { Tests } from "longshot/testing";
 import { LIMIT, skipsFor } from "../src/skips.ts";
 import { byArea, chestFlag, marksOf, pieceWords, piecesHeld } from "../src/checklist.tsx";
 import { inFolder, mapFor } from "../src/goto.ts";
+import { startWin, WON_FLAG } from "../src/win.ts";
 
 export default {
   "gives the seed's starting items once, and not one Link holds": { fake: true, run: async (game, assert) => {
@@ -134,4 +135,15 @@ export default {
     assert.equal(pieceWords(2, 2, t), null, "no news");
     assert.equal(pieceWords(2, 1, t), null, "a load of an older save");
   },
+  "the win needs the arrival's flag in the game (the mod's patches/), and goes on with it there": { fake: true, run: async (game, assert) => {
+    game.enterMap("test-forest_Child", { age: "child" }).setPlayer({ life: 12, maxLife: 12 });
+    await game.frames(5);
+    // (the test's own calls log apart from the mod's: what it says is not in game.logs)
+    assert.equal(startWin(), false, "no flag yet");
+    game.setFlag(WON_FLAG, 0, { kind: "bool" });
+    assert.equal(startWin(), true, "the flag is there: set, and the travel asked");
+    // (the test's own call's write and travel are not the mod's: the fake game shows neither; seen in play instead)
+    await game.frames(30);
+    assert.deepEqual(game.faults, [], "no fault");
+  } },
 } satisfies Tests;

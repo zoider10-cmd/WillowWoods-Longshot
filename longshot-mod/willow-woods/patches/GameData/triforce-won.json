@@ -1,0 +1,5 @@
+{
+  "target": "GameData/GameDataList.Product.110.byml.zs",
+  "description": "Triforce Hunt's win: a flag the script sets when the last piece needed is found (not saved)",
+  "flags": [ { "op": "add", "name": "WillowTriforceWon", "kind": "bool" } ]
+}

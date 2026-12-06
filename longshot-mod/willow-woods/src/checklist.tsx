@@ -11,6 +11,7 @@ import { mount, notify, useGame } from "longshot/ui";
 import log from "longshot/log";
 import { Column, Fact, Link, Note, Progress, Section } from "longshot/ui/kit";
 import { goThere, startGoThere, type Place } from "./goto.ts";
+import { startWin } from "./win.ts";
 
 export interface Check extends Partial<Omit<Place, "name">> { area: string; name: string; id: string; piece?: boolean }
 export interface Triforce { need: number; total: number }
@@ -41,7 +42,7 @@ export function piecesHeld(checks: readonly Check[], isDone: (id: string) => boo
 /** What to say when the count goes from `was` to `now` in play (null: nothing). */
 export function pieceWords(was: number, now: number, t: Triforce): string | null {
   if (now <= was) return null;
-  if (now >= t.need && was < t.need) return `Triforce Piece ${now} of ${t.need}: you found them all! The seed is won.`;
+  if (now >= t.need && was < t.need) return `Triforce Piece ${now} of ${t.need}: you found them all! The ending begins.`;
   return `Triforce Piece ${now} of ${t.need}`;
 }
 
@@ -85,11 +86,14 @@ function step(): void {
     return;
   }
   const words = pieceWords(counted, pieces, triforce);
+  const won = counted < triforce.need && pieces >= triforce.need;
   counted = pieces;
   if (words) {
     log.info(`triforce: ${words}`);
     try { notify(words, { key: "willow-woods:triforce", seconds: 9 }); } catch { /* (no HUD now) */ }
   }
+  // (only a piece found in play: a won save loaded again plays nothing, as in Willow Woods)
+  if (won) startWin();
 }
 
 // (what it shows comes in its props: a part whose props did not change is not drawn again, seen 2026-12-06: the total

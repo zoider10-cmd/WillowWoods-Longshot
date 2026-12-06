@@ -1,0 +1,12 @@
+{
+  "target": "Event/EventFlow/Dm_SY_BancChangeArrive.bfevfl.zs",
+  "description": "Triforce Hunt's win: a map's plain arrival (EntryPoint0) plays the seed's WillowTriforceWin (the ending, the credits) while WillowTriforceWon is set, and clears it first",
+  "$why": "Willow Woods asked for the event from its host code; a script mod has no call for it, so the arrival asks. WillowZoraHealShown is the seed's own first step of EntryPoint0 (tools/rando/rando_seed.py ZORA_HEAL, every seed since fixes 135)",
+  "flow": [
+    { "op": "action", "id": "TriforceWin", "actor": "EventSystemActor", "action": "EventTransition",
+      "params": { "IsWaitEnd": true, "SpecialEventActionType": 1, "FadeInTypeEventEnd": 0, "EventName": "WillowTriforceWin" } },
+    { "op": "action", "id": "TriforceWonClear", "actor": "GameDataActor", "action": "EventTriggerSetGameDataBool",
+      "params": { "GameDataName": "WillowTriforceWon", "Index": -1, "Value": false }, "next": "TriforceWin" },
+    { "op": "branch", "id": "TriforceIfWon", "before": "WillowZoraHealShown", "flag": "WillowTriforceWon", "then": "TriforceWonClear" }
+  ]
+}
