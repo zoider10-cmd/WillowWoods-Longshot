@@ -48,8 +48,9 @@ function say(text: string): void {
   try { notify(text, { key: "willow-woods:go-there", seconds: 5 }); } catch { /* (no HUD now) */ }
 }
 
-/** Takes Link to the check: travel first when he is in another map. */
-export function goThere(place: Place): void {
+/** Takes Link to the check: travel first when he is in another map (`opts.travel`: always, for a warp's map that is
+ *  of the folder but not its own map). `opts.words`: what is said, instead of the check's "Going to". */
+export function goThere(place: Place, opts: { words?: string; travel?: boolean } = {}): void {
   const st = state();
   const age = st.age;
   if (!age) { say("Load a save first."); return; }
@@ -58,11 +59,12 @@ export function goThere(place: Place): void {
     return;
   }
   going = { place, asked: now, settled: 0, travelled: false };
-  if (inFolder(st.map, place.folder)) { say(`Going to ${place.name}: close the menu.`); return; }
+  const words = opts.words ?? `Going to ${place.name}: close the menu.`;
+  if (inFolder(st.map, place.folder) && !opts.travel) { say(words); return; }
   const map = mapFor(place.folder, age, destinations());
   if (!map) { going = null; say(`${place.name}: no way to travel to ${place.folder}.`); return; }
   going.travelled = true;
-  say(`Going to ${place.name}: close the menu.`);
+  say(words);
   travel(map).then((r) => {
     if (!r.done && going?.place === place) { going = null; say(`Could not travel: ${r.why ?? "the game said no"}.`); }
   }, (e) => { going = null; say(`Could not travel: ${e}`); });

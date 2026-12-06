@@ -8,6 +8,7 @@ import { startWin, WON_FLAG } from "../src/win.ts";
 import { shown } from "../src/junk.ts";
 import { bossesFoundIn, doorLine, doorsFoundIn, inBossRoom, type Door } from "../src/doors.ts";
 import { checkOfLabel, fit, mapChecks, markShape, pictureRect, picturesFor, spread, type MapCheck, type Picture } from "../src/areamap.tsx";
+import { bossDungeon, warpOutDoor, warpOutPlace } from "../src/warp.ts";
 import { chestOpened, familyOf, level, netGives, nextOf } from "../src/progressive.ts";
 import { areaHint, hintArea, HEARD_FLAG, nearestStone, type Hint } from "../src/hints.ts";
 
@@ -473,5 +474,44 @@ export default {
     game.setHeld("Armor_Child_Gauntlet_Goron", 1);
     await game.frames(420);
     assert.equal(game.grants.slice(before).filter((g) => /Gauntlet/.test(g.item)).length, 0, game.grants.map((g) => g.item).join(", "));
+  } },
+
+  "a blue warp leads out by the door Link came in by": async (_game, assert) => {
+    const doors: Door[] = [{ from: "DodongoCavern", to: "FireTemple", fromName: "Dodongo's Cavern", toName: "Fire Temple" },
+                           { from: "FireTemple", to: "DodongoCavern", fromName: "Fire Temple", toName: "Dodongo's Cavern" }];
+    const bosses: Door[] = [{ from: "FireTemple", to: "WaterTemple", fromName: "Fire Temple", toName: "Water Temple" }];
+    assert.equal(warpOutDoor("WaterTemple", doors, bosses), "DodongoCavern", "Morpha from the Fire Temple's room, the Fire Temple behind Dodongo's door");
+    assert.equal(warpOutDoor("DodongoCavern", doors, bosses), "FireTemple", "no boss moved: the dungeon's door");
+    assert.equal(warpOutDoor("ForestTemple", doors, bosses), "ForestTemple", "nothing moved: its own");
+    assert.equal(warpOutPlace("ForestTemple", false, doors, bosses), null, "its own door, the same age: the game's place");
+    assert.equal(warpOutPlace("ForestTemple", true, doors, bosses)?.folder, "SacredForestMeadow", "its own door, aged: still taken");
+    const p = warpOutPlace("WaterTemple", false, doors, bosses);
+    assert.equal(p?.folder, "DeathMountainTrail");
+    assert.deepEqual(p?.at, [-44.3, 109.72, -17.63]);
+    assert.equal(bossDungeon("WaterTemple_Adult"), "WaterTemple");
+    assert.equal(bossDungeon("KokiriForest_Child"), null);
+  },
+
+  "a ride out of the boss's room is followed out to the door's outside (the test seed: Morpha fought from the Fire Temple's room)": { fake: true, timeout: 1200, run: async (game, assert) => {
+    game.enterMap("WaterTemple_Adult", { age: "adult" }).setPlayer({ life: 12, maxLife: 12, position: { x: -4.5, y: 131.4, z: -75.3 } });
+    await game.frames(10);
+    game.setState({ mode: "movie" });
+    await game.frames(30);
+    game.enterMap("LakeHylia_Adult", { age: "adult" });
+    game.setState({ mode: "play" });
+    await game.frames(300);
+    const text = game.logs.map((l) => l.text).join(" | ");
+    assert.ok(text.includes("warp: WaterTemple's boss was fought by the door of FireTemple: to outside the Fire Temple"), text);
+  } },
+
+  "a death in the boss's room is no warp": { fake: true, timeout: 1200, run: async (game, assert) => {
+    game.enterMap("WaterTemple_Adult", { age: "adult" }).setPlayer({ life: 0, maxLife: 12, position: { x: -4.5, y: 131.4, z: -75.3 } });
+    await game.frames(10);
+    game.setState({ mode: "movie" });
+    await game.frames(30);
+    game.enterMap("LakeHylia_Adult", { age: "adult" });
+    game.setState({ mode: "play" });
+    await game.frames(300);
+    assert.ok(!game.logs.some((l) => l.text.startsWith("warp:")), game.logs.map((l) => l.text).join(" | "));
   } },
 } satisfies Tests;

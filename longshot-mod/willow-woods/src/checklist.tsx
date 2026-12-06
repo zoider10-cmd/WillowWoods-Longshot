@@ -15,6 +15,7 @@ import { startWin } from "./win.ts";
 import { FILTERS, isJunk, junkVersion, shown, startJunk, toggleJunk } from "./junk.ts";
 import { areaHint, heardLines, hintsVersion, hintTotal, startHints, type Hint } from "./hints.ts";
 import { doorLines, doorsSays, doorsVersion, startDoors, type Door } from "./doors.ts";
+import { startWarp } from "./warp.ts";
 import { AreaMap, loadPictures, type LinkPlace } from "./areamap.tsx";
 import player from "longshot/player";
 import { inLogic, LOGIC_ITEMS, STORY_TEMPLES, TEMPLE_SCENES, type Have, type Logic } from "./logic.ts";
@@ -326,6 +327,7 @@ export function startChecklist(checks: readonly Check[], hunt: Triforce | null =
   startJunk();
   startHints(hints);
   startDoors(doors, bosses);
+  startWarp(doors, bosses);
   loadPictures().then((n) => { if (n) version++; });   // (the page drawn again with them)
   checked.on((e) => { for (const c of all) if (c.id === e.id) look(c); });
   mount(<Checks />, { surface: "settings" });
