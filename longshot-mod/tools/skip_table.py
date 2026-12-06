@@ -103,9 +103,11 @@ def table(names):
     return out, sorted(set(skip) - placed), cut
 
 
-def event_names(romfs):
+def event_names(romfs, rando=None):
+    """the game's event names, read with rando_seed.py's readers (rando: its folder; else tools/rando beside this
+    repository's parent)"""
     here = os.path.dirname(os.path.abspath(__file__))
-    rando = os.path.normpath(os.path.join(here, "..", "..", "tools", "rando"))
+    rando = rando or os.path.normpath(os.path.join(here, "..", "..", "tools", "rando"))
     spec = importlib.util.spec_from_file_location("rando_seed", os.path.join(rando, "rando_seed.py"))
     rs = importlib.util.module_from_spec(spec)
     sys.path.insert(0, rando)

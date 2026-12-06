@@ -99,6 +99,25 @@ def test_settings_changed():
     assert longshot_seed.settings_changed({}, {"rando_start_items": "KS"}, "") and not longshot_seed.settings_changed({}, {"rando_start_items": ""}, "")
 
 
+def test_seed_files():
+    import json
+    import seed_to_mod
+    check = lambda n: {"area": "Kokiri Forest", "name": "A chest number %d" % n, "id": "%016x" % n, "folder": "KokiriForest",
+                       "ages": "CA", "at": [1.5, 2.5, 3.5], "face": [1.5, 2.5, 3.5], "rule": "KS,SL/BB"}
+    small = {"seed": "1", "startItems": [], "flags": {}, "checks": [check(n) for n in range(100)]}
+    files = seed_to_mod.seed_files(small)
+    assert list(files) == ["seed.json"] and json.loads(files["seed.json"]) == small, "a small seed is one file"
+    assert "\n " not in files["seed.json"], "written without spaces: Longshot reads a file of 262144 bytes at most"
+    big = dict(small, checks=[check(n) for n in range(1203)])
+    files = seed_to_mod.seed_files(big)
+    assert sorted(files) == ["checks-0.json", "checks-1.json", "checks-2.json", "seed.json"], sorted(files)
+    head = json.loads(files["seed.json"])
+    assert head["checkParts"] == 3 and head["checks"] == [] and head["seed"] == "1"
+    joined = [c for n in range(3) for c in json.loads(files["checks-%d.json" % n])]
+    assert joined == big["checks"], "the parts joined in their order are the checks"
+    assert max(len(text.encode("utf-8")) for text in files.values()) < 262144, "each file is one Longshot reads"
+
+
 def test_open_flags():
     assert longshot_seed.open_flags({"rando_open_door": "1", "rando_open_deku": "0"}) == (True, False, False)
     assert longshot_seed.open_flags({"rando_open_door": "2", "rando_open_forest": "1"}) == (False, False, True), \

@@ -15,7 +15,7 @@ What it does:
   2. The seed: Willow Woods's rando_seed.py run with those settings (it reads them from the file), writing the seed's
      mod into that folder, which is then the profile's mods/willow-woods-seed (the one before kept beside it as
      willow-woods-seed.previous).
-  3. The script mod's data: seed_to_mod.py's seed.json into the profile's mods/willow-woods (--mods: the mods copied from
+  3. The script mod's data: seed_to_mod.py's seed.json (with Skip cutscenes, skip_table.py's lists in it) into the profile's mods/willow-woods (--mods: the mods copied from
      this repository first: willow-woods, and the code patch mods with their patch files made).
      --if-changed: no seed is made while the settings (and a typed seed number) are the last seed's; --play: Longshot
      then starts the profile's game. Together: what the Willow Woods launcher's Play does.
@@ -39,6 +39,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import seed_to_mod  # noqa: E402
+import skip_table  # noqa: E402
 
 WORK = "willow-woods-seed-maker"
 SEED_MOD = ("local/willow-woods-seed", "mods/willow-woods-seed")
@@ -285,10 +286,10 @@ def main():
     for on, names, value in zip(open_flags(ini), (seed_to_mod.OPEN_DOOR, seed_to_mod.OPEN_DEKU, seed_to_mod.OPEN_FOREST), (1, 0, 0)):
         if on:
             data["flags"].update({name: value for name in names})
-    os.makedirs(os.path.join(script_mod, "data"), exist_ok=True)
-    with open(os.path.join(script_mod, "data", "seed.json"), "w", encoding="utf-8", newline="\n") as f:
-        json.dump(data, f, indent=2)
-        f.write("\n")
+    # (Skip cutscenes: the events to skip by map, from the game's event table: skip_table.py, src/skips.ts)
+    if ini.get("rando_skip_cutscenes") == "1":
+        data["skips"] = skip_table.table(skip_table.event_names(romfs, a.rando))[0]
+    seed_to_mod.write_seed(script_mod, data)
     seed_to_mod.triforce_patches(script_mod, "triforce" in data)
     ageless_items = bool(re.search(r"\b(1)\b", ini.get("rando_ageless_items", "0"))) or ini.get("rando_ageless") == "2"
     have = {folder for _id, folder in MODS if os.path.isdir(os.path.join(mods_dir, folder))}

@@ -169,6 +169,39 @@ def triforce_patches(mod, on):
     return names
 
 
+# (Longshot reads a mod's JSON file of at most 262144 bytes: longshot/files json(), "a value of 311259 bytes is past the
+# 262144 a value holds", the owner's seed of 864 checks, 2026-12-06, whose mod then had no seed at all. So the file is
+# written without spaces, and a seed of more than PART checks keeps them beside it, PART a file: data/checks-<n>.json,
+# seed.json's "checkParts" how many. A check is about 200 bytes so written.)
+PART = 500
+
+
+def seed_files(data):
+    """the script mod's data files for a seed: {file name: its text}. seed.json, and the checks' parts when they are many"""
+    dump = lambda value: json.dumps(value, separators=(",", ":")) + "\n"
+    checks = data.get("checks", [])
+    if len(checks) <= PART:
+        return {"seed.json": dump(data)}
+    parts = [checks[at:at + PART] for at in range(0, len(checks), PART)]
+    files = {"seed.json": dump(dict(data, checks=[], checkParts=len(parts)))}
+    for n, part in enumerate(parts):
+        files["checks-%d.json" % n] = dump(part)
+    return files
+
+
+def write_seed(mod, data):
+    """the seed's data files written into the script mod's data folder, an earlier seed's parts removed; seed.json's path"""
+    folder = os.path.join(mod, "data")
+    os.makedirs(folder, exist_ok=True)
+    for name in os.listdir(folder):
+        if re.fullmatch(r"checks-\d+\.json", name):
+            os.remove(os.path.join(folder, name))
+    for name, text in seed_files(data).items():
+        with open(os.path.join(folder, name), "w", encoding="utf-8", newline="\n") as f:
+            f.write(text)
+    return os.path.join(folder, "seed.json")
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("seed")
@@ -182,11 +215,7 @@ def main():
     for on, names, value in ((a.open_door, OPEN_DOOR, 1), (a.open_deku, OPEN_DEKU, 0), (a.open_forest, OPEN_FOREST, 0)):
         if on:
             data["flags"].update({name: value for name in names})
-    os.makedirs(os.path.join(a.mod, "data"), exist_ok=True)
-    out = os.path.join(a.mod, "data", "seed.json")
-    with open(out, "w", encoding="utf-8", newline="\n") as f:
-        json.dump(data, f, indent=2)
-        f.write("\n")
+    out = write_seed(a.mod, data)
     patched = triforce_patches(a.mod, "triforce" in data)
     print("Triforce Hunt's patches: %s" % (", ".join(patched) if patched else "none (not a Triforce Hunt seed)"))
     print("wrote %s: seed %s, %d starting items, %d flags, %d checks, %d hints, %d doors, %d boss rooms, %d shelves" % (

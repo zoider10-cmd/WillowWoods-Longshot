@@ -34,6 +34,9 @@ export interface Seed {
   progressive?: boolean;                 // (Progressive items: the stamp's "progressive 1")
   shelves?: Shelf[];                     // (its shop shelves of a family: shelf_tiers.txt)
   magic?: boolean;                       // (Magic and the fairies' gifts: the stamp's "magic 1")
+  // (a seed of many checks keeps them beside seed.json, data/checks-<n>.json, this many files: Longshot reads a JSON
+  // file of at most 262144 bytes, and the owner's seed of 864 checks was past it, tools/seed_to_mod.py PART)
+  checkParts?: number;
 }
 
 let seed: Seed | null = null;
@@ -105,15 +108,26 @@ function armSkips(s: Seed, map: string | null): void {
   log.info(`skips: map ${map}: ${rules.length} cutscenes (${want.key}'s list)`);
 }
 
-json("data/seed.json").then((v) => {
-  seed = v as unknown as Seed;
+/** The seed's data: seed.json, and its checks' parts joined in their order when it keeps them beside it. */
+async function readSeed(): Promise<Seed> {
+  const s = await json("data/seed.json") as unknown as Seed;
+  const parts = s.checkParts ?? 0;
+  if (parts > 0) {
+    const read = await Promise.all(Array.from({ length: parts }, (_, n) => json(`data/checks-${n}.json`)));
+    s.checks = read.flatMap((part) => part as unknown as Check[]);
+  }
+  return s;
+}
+
+readSeed().then((v) => {
+  seed = v;
   log.info(`seed ${seed.seed}: ${seed.startItems.length} starting items, ${Object.keys(seed.flags).length} flags, ${seed.checks?.length ?? 0} checks${seed.triforce ? `, Triforce Hunt ${seed.triforce.need} of ${seed.triforce.total}` : ""}`);
   if (seed.progressive)
     startProgressive((seed.checks ?? []).filter((c) => c.upgrade).map((c) => ({ id: c.id, item: c.upgrade!, name: c.name, folder: c.folder })));
   if (seed.progressive) startShelves(seed.seed, seed.shelves ?? []);
   if (seed.magic) startMagic();
   startChecklist(seed.checks ?? [], seed.triforce ?? null, seed.hints ?? [], seed.doors ?? [], seed.bosses ?? []);
-}, (e) => log.warn(`no data/seed.json (${e}): the seed's starting items and flags are left out`));
+}, (e) => log.warn(`the seed's data could not be read (${e}): its starting items, flags and checks are left out`));
 
 update.on(() => {
   if (!seed) return;

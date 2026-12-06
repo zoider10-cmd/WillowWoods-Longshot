@@ -105,20 +105,41 @@ function readItems(): void {
 
 const have: Have = {
   count: (item) => counts.get(item) ?? 0,
+  // (each dungeon's count kept until a key's check is done: counted anew over every check for each key a rule names,
+  // a seed with the keys shuffled took the frame's update past the 5 ms a mod's listener may take, 2026-12-06)
   keys: (dungeon, boss) => {
-    let got = 0, n = 0;
-    for (const c of all) if (c.key && c.key.dungeon === dungeon && c.key.boss === boss) { n++; if (done.has(c.id)) got++; }
-    return { got, all: n };
+    const k = `${dungeon}:${boss ? "B" : "K"}`;
+    let had = keyCounts.get(k);
+    if (!had) {
+      let got = 0, n = 0;
+      for (const c of all) if (c.key && c.key.dungeon === dungeon && c.key.boss === boss) { n++; if (done.has(c.id)) got++; }
+      had = { got, all: n };
+      keyCounts.set(k, had);
+    }
+    return had;
   },
 };
+const keyCounts = new Map<string, { got: number; all: number }>();
 
 /** Each check's logic, worked out again when what it reads changed. */
-function logicNow(): Map<string, Logic> {
-  const v = version * 100003 + inputs;
-  if (v !== logicFor) {
-    logicFor = v;
-    for (const c of all) logic.set(c.id, inLogic(c.rule, c.after, have, templesDone));
+// (each check's logic, worked out a few a frame after what Link has changes, not as the page is drawn: all of a seed
+// of 864 checks at once, in the page's draw, took it past the 5 ms of CPU a mod's draw may take, and three such faults
+// in a minute stopped the mod, 2026-12-06. The page draws again when a round is done.)
+const LOGIC_PER_FRAME = 24;
+let logicAt = 0;       // (the next check of the round under way; all.length: none)
+
+function logicStep(): void {
+  if (inputs !== logicFor) { logicFor = inputs; logicAt = 0; }
+  if (logicAt >= all.length) return;
+  const end = Math.min(all.length, logicAt + LOGIC_PER_FRAME);
+  for (; logicAt < end; logicAt++) {
+    const c = all[logicAt];
+    logic.set(c.id, inLogic(c.rule, c.after, have, templesDone));
   }
+  if (logicAt >= all.length) version++;   // (the round done: the page drawn again with it)
+}
+
+function logicNow(): Map<string, Logic> {
   return logic;
 }
 
@@ -135,6 +156,7 @@ function look(c: Check): void {
   if (now === done.has(c.id)) return;
   if (now) done.add(c.id); else done.delete(c.id);
   version++;
+  if (c.key) { keyCounts.clear(); inputs++; }   // (a key's check: the keys counted anew, and what is in logic with them)
 }
 
 // (a few each frame, round the list: every check read again about every 13 frames; a save loaded changes them all)
@@ -151,9 +173,8 @@ function step(): void {
   }
   if (map !== lastMap) { lastMap = map; counted = -1; roundAt = next; }   // (a load: its count is no news)
   for (let k = 0; k < PER_FRAME && all.length > 0; k++, next = (next + 1) % all.length) look(all[next]);
-  const before = inputs;
   readItems();
-  if (inputs !== before) version++;   // (the page draws again: what is in logic may have changed)
+  logicStep();   // (what is in logic, a few checks a frame: the page draws again when its round is done)
   if (!triforce) return;
   pieces = piecesHeld(all, (id) => done.has(id));
   if (counted < 0) {
@@ -174,14 +195,27 @@ function step(): void {
 
 // (what it shows comes in its props: a part whose props did not change is not drawn again, seen 2026-12-06: the total
 // went to 4 while Kokiri Forest's rows stayed at 0)
+/** The areas the player has open on the page (this session). */
+const openAreas = new Set<string>();
+
 function AreaSection({ area, marks, words, hint, filter, junkMode, redraw, here, age }:
     { area: Area; marks: string; words: string; hint: string; filter: number; junkMode: boolean; redraw: () => void;
       here: LinkPlace | null; age: string | null }) {
   const n = [...marks].filter((m) => m === "1").length;
   const now = [...marks].filter((m) => m === "L").length;
   const why = words.split("|");
+  const says = `${hint ? hint + ", " : ""}${n} / ${area.checks.length}${now ? `, ${now} in logic` : ""}`;
+  // (an area's rows are built only while the player has it open: a Section shut still had its rows made at every
+  // redraw, and a seed of 864 checks took the page past the 5 ms of CPU a mod's draw may take: three such faults in a
+  // minute and Longshot stopped the mod, 2026-12-06. So the open ones are the page's own to know: a shut area is one
+  // row that opens it, an open one its section with a row that shuts it.)
+  if (!openAreas.has(area.name))
+    return <Link label={area.name} value={says} focusKey={`area:${area.name}`}
+      help="Opens this area's checks." onPress={() => { openAreas.add(area.name); redraw(); }} />;
   return (
-    <Section title={area.name} id={`area:${area.name}`} shut value={`${hint ? hint + ", " : ""}${n} / ${area.checks.length}${now ? `, ${now} in logic` : ""}`}>
+    <Section title={area.name} id={`area:${area.name}`} collapsible={false} value={says}>
+      <Link label="Close this area" value={says} focusKey={`area:${area.name}`}
+        help="Shuts this area's checks." onPress={() => { openAreas.delete(area.name); redraw(); }} />
       {area.checks.map((c, i) => {
         if (!shown(marks[i], filter)) return null;
         const value = MARK_WORDS[marks[i]] ?? "-";
@@ -254,6 +288,18 @@ export function areaMarks(area: Area, isDone: (id: string) => boolean, logicOf: 
 let filter = 0;
 let junkMode = false;
 
+// (each area's marks kept until a check is done, the logic's round ends or a junk mark changes: version and junkVersion)
+const marksKept = new Map<string, { key: string; m: { marks: string; words: string } }>();
+
+function marksOf(a: Area, l: Map<string, Logic>): { marks: string; words: string } {
+  const key = `${version}:${junkVersion()}`;
+  const kept = marksKept.get(a.name);
+  if (kept && kept.key === key) return kept.m;
+  const m = areaMarks(a, (id) => done.has(id), (id) => l.get(id), isJunk);
+  marksKept.set(a.name, { key, m });
+  return m;
+}
+
 function Checks() {
   useGame(() => version * 1000003 + junkVersion() * 1009 + hintsVersion() * 31 + doorsVersion() + linkVersion * 7919);
   const [, setTick] = useState(0);
@@ -310,7 +356,7 @@ function Checks() {
         </Section>
       ) : null}
       {areas.map((a) => {
-        const m = areaMarks(a, (id) => done.has(id), (id) => l.get(id), isJunk);
+        const m = marksOf(a, l);
         // (a shorter list leaves out an area with nothing in it)
         if (filter > 0 && ![...m.marks].some((k) => shown(k, filter))) return null;
         return <AreaSection key={a.name} area={a} marks={m.marks} words={m.words}
