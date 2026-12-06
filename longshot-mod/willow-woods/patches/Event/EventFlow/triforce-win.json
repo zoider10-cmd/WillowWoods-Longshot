@@ -1,12 +1,14 @@
 {
   "target": "Event/EventFlow/Dm_SY_BancChangeArrive.bfevfl.zs",
-  "description": "Triforce Hunt's win: a map's plain arrival (EntryPoint0) plays the seed's WillowTriforceWin (the ending, the credits) while WillowTriforceWon is set, and clears it first",
-  "$why": "Willow Woods asked for the event from its host code; a script mod has no call for it, so the arrival asks. WillowZoraHealShown is the seed's own first step of EntryPoint0 (tools/rando/rando_seed.py ZORA_HEAL, every seed since fixes 135)",
+  "description": "Triforce Hunt's win: at the end of a map's plain arrival (EntryPoint0's last step, the loading fade's close), while WillowTriforceWon is set, it is cleared and the seed's WillowTriforceWin plays (the ending, the credits)",
+  "$why": "Willow Woods asked for the event from its host code; a script mod has no call for it, so the arrival asks. Event4 (UISystemActor EventWaitCloseLoadingFade, its branch's end) is the arrival's last step: the check is put before it, and its own copy of that wait comes first, so the arrival is whole (Link taken into the event, the camera, the fade) before the ending. 2026-12-06's try with the check at the arrival's start: the ending's event began and Link stood frozen, no ending",
   "flow": [
     { "op": "action", "id": "TriforceWin", "actor": "EventSystemActor", "action": "EventTransition",
       "params": { "IsWaitEnd": true, "SpecialEventActionType": 1, "FadeInTypeEventEnd": 0, "EventName": "WillowTriforceWin" } },
     { "op": "action", "id": "TriforceWonClear", "actor": "GameDataActor", "action": "EventTriggerSetGameDataBool",
       "params": { "GameDataName": "WillowTriforceWon", "Index": -1, "Value": false }, "next": "TriforceWin" },
-    { "op": "branch", "id": "TriforceIfWon", "before": "WillowZoraHealShown", "flag": "WillowTriforceWon", "then": "TriforceWonClear" }
+    { "op": "action", "id": "TriforceFade", "actor": "UISystemActor", "action": "EventWaitCloseLoadingFade",
+      "params": { "IsWaitEnd": true }, "next": "TriforceWonClear" },
+    { "op": "branch", "id": "TriforceIfWon", "before": "Event4", "flag": "WillowTriforceWon", "then": "TriforceFade" }
   ]
 }
