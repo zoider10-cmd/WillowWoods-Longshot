@@ -8,7 +8,7 @@ import { startWin, WON_FLAG } from "../src/win.ts";
 import { shown } from "../src/junk.ts";
 import { bossesFoundIn, doorLine, doorsFoundIn, inBossRoom, type Door } from "../src/doors.ts";
 import { checkOfLabel, fit, mapChecks, markShape, pictureRect, picturesFor, spread, type MapCheck, type Picture } from "../src/areamap.tsx";
-import { bossDungeon, warpOutDoor, warpOutPlace } from "../src/warp.ts";
+import { bossDungeon, look, warpOutDoor, warpOutPlace } from "../src/warp.ts";
 import { chestOpened, familyOf, level, netGives, nextOf } from "../src/progressive.ts";
 import { areaHint, hintArea, HEARD_FLAG, nearestStone, type Hint } from "../src/hints.ts";
 
@@ -490,6 +490,12 @@ export default {
     assert.deepEqual(p?.at, [-44.3, 109.72, -17.63]);
     assert.equal(bossDungeon("WaterTemple_Adult"), "WaterTemple");
     assert.equal(bossDungeon("KokiriForest_Child"), null);
+    const none = { atBoss: null, rode: false };
+    const riding = look(none, "InsideJabuJabuBelly", "movie", true, true);
+    assert.deepEqual(riding, { atBoss: "InsideJabuJabuBelly", rode: true }, "a scene in the room, alive: a ride");
+    assert.deepEqual(look(riding, "InsideJabuJabuBelly", "loading", false, true), riding, "the warp's load, still in the map: kept");
+    assert.deepEqual(look(riding, "InsideJabuJabuBelly", "play", true, true), { atBoss: "InsideJabuJabuBelly", rode: false }, "play again: the boss's opening scene, no ride");
+    assert.deepEqual(look(none, "InsideJabuJabuBelly", "movie", true, false), none, "a death's scenes: no ride");
   },
 
   "a ride out of the boss's room is followed out to the door's outside (the test seed: Morpha fought from the Fire Temple's room)": { fake: true, timeout: 1200, run: async (game, assert) => {
@@ -497,6 +503,8 @@ export default {
     await game.frames(10);
     game.setState({ mode: "movie" });
     await game.frames(30);
+    game.setState({ mode: "loading" }).setPlayer({ position: { x: 0, y: 0, z: 0 } });
+    await game.frames(10);
     game.enterMap("LakeHylia_Adult", { age: "adult" });
     game.setState({ mode: "play" });
     await game.frames(300);
@@ -512,6 +520,6 @@ export default {
     game.enterMap("LakeHylia_Adult", { age: "adult" });
     game.setState({ mode: "play" });
     await game.frames(300);
-    assert.ok(!game.logs.some((l) => l.text.startsWith("warp:")), game.logs.map((l) => l.text).join(" | "));
+    assert.ok(!game.logs.some((l) => l.text.includes("warp ridden") || l.text.includes("fought by")), game.logs.map((l) => l.text).join(" | "));
   } },
 } satisfies Tests;

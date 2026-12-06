@@ -70,19 +70,35 @@ export function bossDungeon(map: string | null): string | null {
   return Object.keys(BOSS_ROOMS).find((d) => inFolder(map, d)) ?? null;
 }
 
+let lastSaid = "";
+
+/** What the watch keeps from a look in a boss's dungeon: in play, whether Link stands in the boss's room (a ride not
+ *  begun); in a scene, a ride once he is in the room and alive; in a load or the pause, what it had (the warp's fade
+ *  and load are still in the dungeon's map, the owner's run 2026-12-06: no ride was seen when a load was a look). */
+export function look(was: { atBoss: string | null; rode: boolean }, dungeon: string, mode: string, inRoom: boolean,
+                     alive: boolean): { atBoss: string | null; rode: boolean } {
+  if (mode === "play") return { atBoss: inRoom ? dungeon : null, rode: false };
+  if (mode === "movie" && inRoom && alive) return { atBoss: dungeon, rode: true };
+  return was;
+}
+
 function step(f: { dt: number }): void {
   now += f.dt;
   const st = state();
-  if (st.mode === "title" || !st.map) { atBoss = null; rode = false; pending = null; return; }
+  if (st.mode === "title") { atBoss = null; rode = false; pending = null; return; }
   const dungeon = bossDungeon(st.map);
   if (dungeon) {
     const p = player.state();
-    atBoss = p && inBossRoom(dungeon, p.position) ? dungeon : null;
-    rode = atBoss !== null && st.mode === "movie" && (p?.life ?? 0) > 0;
+    const inRoom = !!p && inBossRoom(dungeon, p.position);
+    ({ atBoss, rode } = look({ atBoss, rode }, dungeon, st.mode, inRoom, (p?.life ?? 0) > 0));
     if (st.age) age = st.age;
     pending = null;
+    const said = `${st.map} ${st.mode}${inRoom ? ", in the boss's room" : ""}${rode ? ", riding" : ""}`;
+    if (said !== lastSaid && (inRoom || rode)) log.info(`warp: ${said}`);
+    lastSaid = said;
     return;
   }
+  if (lastSaid) { log.info(`warp: out of the dungeon into ${st.map ?? "no map"} (${st.mode})${rode ? ", after a ride" : ""}`); lastSaid = ""; }
   if (atBoss && rode) {
     pending = { boss: atBoss, age, since: now };
     settled = 0;
