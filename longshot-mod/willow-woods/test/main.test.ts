@@ -165,23 +165,19 @@ export default {
     assert.deepEqual(game.faults, [], "no fault");
   } },
 
-  "the mouse works the Show row and Mark junk as the keys do": { fake: true, run: async (game, assert) => {
+  "the mouse works the Show buttons, Mark junk and a junk press": { fake: true, run: async (game, assert) => {
     game.enterMap("test-forest_Child", { age: "child" }).setPlayer({ life: 12, maxLife: 12 });
     game.ui.host("willowwoods/willow-woods");
-    await game.waitFor(() => game.ui.query({ focusKey: "show" }) !== null, 600);
+    await game.waitFor(() => game.ui.query({ focusKey: "show:0" }) !== null, 600);
     await game.frames(5);
-    game.ui.click(game.ui.find({ focusKey: "show" }));
-    await game.frames(5);
-    const d = game.ui.dropdown();
-    assert.ok(d !== null, "the dropdown opened");
-    game.ui.pick(2);
+    const last = game.ui.layout(game.ui.find({ focusKey: "show:2" })), row = game.ui.layout(game.ui.find({ focusKey: "junk-mode" }));
+    assert.ok(last.x + last.width <= row.x + row.width + 1, `the buttons in the page's room: ${JSON.stringify(last)} ${JSON.stringify(row)}`);
+    game.ui.click(game.ui.find({ focusKey: "show:2" }));
     await game.frames(10);
-    assert.ok(game.ui.text().includes("In logic only"), "picked: " + game.ui.text());
-    assert.ok(!game.ui.text().includes("Test Field"), "an area with nothing in logic left out: " + game.ui.text());
-    game.ui.click(game.ui.find({ focusKey: "show" }));
-    await game.frames(5);
-    game.ui.pick(0);
+    assert.ok(!game.ui.text().includes("Test Field"), "In logic only: an area with nothing in logic left out: " + JSON.stringify(game.ui.layout(game.ui.find({ focusKey: "show:2" }))) + " " + game.ui.text());
+    game.ui.click(game.ui.find({ focusKey: "show:0" }));
     await game.frames(10);
+    assert.ok(game.ui.text().includes("Test Field"), "Every check again: " + game.ui.text());
     game.ui.click(game.ui.find({ focusKey: "junk-mode" }));
     await game.frames(10);
     assert.equal(game.ui.find({ focusKey: "junk-mode" }).props?.selected, true, "clicked on");

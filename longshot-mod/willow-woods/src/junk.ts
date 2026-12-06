@@ -11,7 +11,7 @@ const marks = new Set<string>();
 let changed = 0;   // (bumped at each change: the page draws again)
 
 /** The Show row's lists. */
-export const FILTERS = ["Every check", "Not done", "In logic only"] as const;
+export const FILTERS = ["All", "Not done", "In logic"] as const;
 
 /** Whether a check of this mark ("1" done, "L" in logic, "A" after temples, "J" junk, "0" else) is in the list. */
 export function shown(mark: string, filter: number): boolean {

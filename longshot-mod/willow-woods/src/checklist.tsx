@@ -9,7 +9,7 @@ import { flags, state, update } from "longshot/game";
 import { checked, held } from "longshot/items";
 import { mount, notify, useGame, useState } from "longshot/ui";
 import log from "longshot/log";
-import { Checkbox, Choice, Column, Fact, Field, Link, Note, Progress, Section } from "longshot/ui/kit";
+import { Button, Checkbox, Column, Fact, Field, Link, Note, Progress, Row, Section } from "longshot/ui/kit";
 import { goThere, startGoThere, type Place } from "./goto.ts";
 import { startWin } from "./win.ts";
 import { FILTERS, isJunk, junkVersion, shown, startJunk, toggleJunk } from "./junk.ts";
@@ -217,10 +217,17 @@ function Checks() {
         <Fact label="In logic now" value={`${now}`} />
         {triforce ? <Fact label="Triforce Pieces" value={`${pieces} of ${triforce.need}${triforce.total > triforce.need ? ` (${triforce.total} in the seed)` : ""}`} /> : null}
         {triforce && pieces >= triforce.need ? <Note>Every piece needed is found: the seed is won.</Note> : null}
-        <Field label="Show">
-          <Choice label="Show" options={FILTERS} value={filter} focusKey="show"
-            help="Which checks the areas list: every one, those not done (junk left out), or those Link can get now."
-            onChange={(i) => { filter = i; redraw(); }} />
+        {/* (three buttons, not a Choice: its dropdown took no click of the mouse in play, 2026-12-06, the keys' Left and
+            Right did; the fake game's pick did, so it is not seen there) */}
+        <Fact label="Show" value={FILTERS[filter]} />
+        <Field>
+          <Row style={{ gap: 8 }}>
+            {FILTERS.map((name, i) => (
+              <Button key={name} focusKey={`show:${i}`} label={`Show: ${name}`} variant={i === filter ? "primary" : "secondary"}
+                help="Which checks the areas list: every one, those not done (junk left out), or those Link can get now."
+                style={{ flexGrow: 1 }} onPress={() => { filter = i; redraw(); }}>{name}</Button>
+            ))}
+          </Row>
         </Field>
         <Checkbox label="Mark junk" value={junkMode} focusKey="junk-mode"
           help="On: pressing a check marks it junk (or counts it again) instead of going there. Junk is kept with the save."
