@@ -65,5 +65,37 @@
       ],
       "rule": "?"
     }
+  ],
+  "hints": [
+    {
+      "name": "GOSSIP_TEST_01",
+      "folder": "test-forest",
+      "at": [
+        10.0,
+        0.0,
+        10.0
+      ],
+      "says": "They say that it is foolish to look in the Test Forest."
+    },
+    {
+      "name": "GOSSIP_TEST_02",
+      "folder": "test-field",
+      "at": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "says": "They say that the Fairy Bow can be found in Test Field."
+    },
+    {
+      "name": "GOSSIP_TEST_03",
+      "folder": "test-field",
+      "at": [
+        50.0,
+        0.0,
+        0.0
+      ],
+      "says": "They say that the Fairy Bow can be found in Test Field."
+    }
   ]
 }

@@ -6,6 +6,7 @@ import { afterWords, inLogic, missingWords, wayHeld, type Have } from "../src/lo
 import { inFolder, mapFor } from "../src/goto.ts";
 import { startWin, WON_FLAG } from "../src/win.ts";
 import { shown } from "../src/junk.ts";
+import { areaHint, hintArea, HEARD_FLAG, nearestStone, type Hint } from "../src/hints.ts";
 
 export default {
   "gives the seed's starting items once, and not one Link holds": { fake: true, run: async (game, assert) => {
@@ -231,5 +232,56 @@ export default {
     // (the test's own call's write and travel are not the mod's: the fake game shows neither; seen in play instead)
     await game.frames(30);
     assert.deepEqual(game.faults, [], "no fault");
+  } },
+  "a hint's area: foolish, on the way, or where an item is": async (_game, assert) => {
+    assert.deepEqual(hintArea("They say that it is foolish to look in the Haunted Wasteland."), { area: "haunted wasteland", mark: 1 });
+    assert.deepEqual(hintArea("They say that Zora's Domain is on the way of the hero."), { area: "zora's domain", mark: 2 });
+    assert.deepEqual(hintArea("They say that the Fairy Bow can be found in Hyrule Field."), { area: "hyrule field", mark: 2 });
+    assert.equal(hintArea("Something else."), null);
+    const lines = ["They say that it is foolish to look in the Lost Woods.", "They say that the Longshot can be found in the Lost Woods."];
+    assert.equal(areaHint("Lost Woods", lines), 2, "hinted wins over foolish");
+    assert.equal(areaHint("The Lost Woods", lines.slice(0, 1)), 1);
+    assert.equal(areaHint("Kokiri Forest", lines), 0);
+  },
+
+  "the stone nearest Link in his map, within 8": async (_game, assert) => {
+    const s: Hint[] = [
+      { name: "A", folder: "Field", at: [0, 0, 0], says: "a" },
+      { name: "B", folder: "Field", at: [6, 0, 0], says: "b" },
+      { name: "C", folder: "Forest", at: [1, 0, 0], says: "c" }];
+    assert.equal(nearestStone(s, "Field_Child", { x: 4, y: 0, z: 0 })?.name, "B");
+    assert.equal(nearestStone(s, "Field_Child", { x: 1, y: 0, z: 0 })?.name, "A", "C is in another map");
+    assert.equal(nearestStone(s, "Field_Child", { x: 30, y: 0, z: 0 }), null, "none near");
+    assert.equal(nearestStone(s, null, { x: 0, y: 0, z: 0 }), null);
+  },
+
+  "a stone's talk is heard once, its flag put out, its hint shown once": { fake: true, run: async (game, assert) => {
+    // (the test's own import of hints.ts is not the mod's: the mod's log and page say what it heard)
+    const heard = () => game.logs.filter((l) => l.text.startsWith("hints: Gossip Stone")).map((l) => l.text);
+    game.setFlag(HEARD_FLAG, 0, { kind: "bool" });
+    game.enterMap("test-field").setPlayer({ life: 12, maxLife: 12, position: { x: 1, y: 0, z: 0 } });
+    await game.frames(30);
+    game.setFlag(HEARD_FLAG, 1, { kind: "bool" });
+    await game.frames(5);
+    assert.equal(game.flag(HEARD_FLAG), 0, "put out");
+    assert.deepEqual(heard(), ["hints: Gossip Stone GOSSIP_TEST_02 heard"]);
+    game.setFlag(HEARD_FLAG, 1, { kind: "bool" });
+    await game.frames(5);
+    assert.equal(heard().length, 1, "a stone heard again is not news");
+    game.setPlayer({ position: { x: 49, y: 0, z: 0 } });
+    game.setFlag(HEARD_FLAG, 1, { kind: "bool" });
+    await game.frames(5);
+    assert.equal(heard().length, 2, "the other stone");
+    game.setPlayer({ position: { x: 25, y: 0, z: 0 } });
+    game.setFlag(HEARD_FLAG, 1, { kind: "bool" });
+    await game.frames(5);
+    assert.equal(game.flag(HEARD_FLAG), 0, "put out with no stone near too");
+    assert.ok(game.logs.some((l) => l.text.includes("none of the seed's is near Link")));
+    game.ui.host("willowwoods/willow-woods");
+    await game.waitFor(() => game.ui.query({ label: "Gossip Stones" }) !== null, 600);
+    assert.ok(game.ui.text().includes("1 of 2 heard"), "two stones, the same words: shown once: " + game.ui.text());
+    if (!game.ui.text().includes("Test Field.")) game.ui.activate(game.ui.find({ label: "Gossip Stones" }));
+    await game.frames(30);
+    assert.ok(game.ui.text().includes("They say that the Fairy Bow can be found in Test Field."), game.ui.text());
   } },
 } satisfies Tests;

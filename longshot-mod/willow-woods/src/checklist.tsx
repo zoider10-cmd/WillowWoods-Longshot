@@ -13,6 +13,7 @@ import { Button, Checkbox, Column, Fact, Field, Link, Note, Progress, Row, Secti
 import { goThere, startGoThere, type Place } from "./goto.ts";
 import { startWin } from "./win.ts";
 import { FILTERS, isJunk, junkVersion, shown, startJunk, toggleJunk } from "./junk.ts";
+import { areaHint, heardLines, hintsVersion, hintTotal, startHints, type Hint } from "./hints.ts";
 import { inLogic, LOGIC_ITEMS, STORY_TEMPLES, TEMPLE_SCENES, type Have, type Logic } from "./logic.ts";
 
 export interface Check extends Partial<Omit<Place, "name">> {
@@ -150,13 +151,13 @@ function step(): void {
 
 // (what it shows comes in its props: a part whose props did not change is not drawn again, seen 2026-12-06: the total
 // went to 4 while Kokiri Forest's rows stayed at 0)
-function AreaSection({ area, marks, words, filter, junkMode, redraw }:
-    { area: Area; marks: string; words: string; filter: number; junkMode: boolean; redraw: () => void }) {
+function AreaSection({ area, marks, words, hint, filter, junkMode, redraw }:
+    { area: Area; marks: string; words: string; hint: string; filter: number; junkMode: boolean; redraw: () => void }) {
   const n = [...marks].filter((m) => m === "1").length;
   const now = [...marks].filter((m) => m === "L").length;
   const why = words.split("|");
   return (
-    <Section title={area.name} id={`area:${area.name}`} shut value={`${n} / ${area.checks.length}${now ? `, ${now} in logic` : ""}`}>
+    <Section title={area.name} id={`area:${area.name}`} shut value={`${hint ? hint + ", " : ""}${n} / ${area.checks.length}${now ? `, ${now} in logic` : ""}`}>
       {area.checks.map((c, i) => {
         if (!shown(marks[i], filter)) return null;
         const value = MARK_WORDS[marks[i]] ?? "-";
@@ -175,6 +176,9 @@ function AreaSection({ area, marks, words, filter, junkMode, redraw }:
     </Section>
   );
 }
+
+// (an area a hint heard names: first in its row, as Willow Woods's area rows say it)
+const HINT_WORDS: Record<number, string> = { 1: "Foolish", 2: "Hinted" };
 
 // (a check's mark: done, in logic, held but the story holds it back, out of logic or not known)
 const MARK_WORDS: Record<string, string> = { "1": "Done", L: "In logic", A: "After temples", J: "Junk", "0": "-" };
@@ -200,11 +204,12 @@ let filter = 0;
 let junkMode = false;
 
 function Checks() {
-  useGame(() => version * 1000003 + junkVersion());
+  useGame(() => version * 1000003 + junkVersion() * 1009 + hintsVersion());
   const [, setTick] = useState(0);
   const redraw = () => setTick((n) => n + 1);
   const total = areas.reduce((n, a) => n + a.checks.length, 0);
   const l = logicNow();
+  const lines = heardLines(), hintsAll = hintTotal();
   const now = all.filter((c) => !done.has(c.id) && !isJunk(c.id) && l.get(c.id)?.state === "in").length;
   if (total === 0)
     return <Note tone="muted">This seed lists no checks (data/seed.json has none).</Note>;
@@ -240,24 +245,32 @@ function Checks() {
           help="On: pressing a check marks it junk (or counts it again) instead of going there. Junk is kept with the save."
           onChange={(v) => { junkMode = v; redraw(); }} />
       </Section>
+      {hintsAll > 0 ? (
+        <Section title="Gossip Stones" id="hints" shut value={`${lines.length} of ${hintsAll} heard`}>
+          {lines.length === 0 ? <Note tone="muted">Talk to a Gossip Stone and what it says is kept here.</Note> : null}
+          {lines.map((l, i) => <Note key={`hint:${i}`}>{l}</Note>)}
+        </Section>
+      ) : null}
       {areas.map((a) => {
         const m = areaMarks(a, (id) => done.has(id), (id) => l.get(id), isJunk);
         // (a shorter list leaves out an area with nothing in it)
         if (filter > 0 && ![...m.marks].some((k) => shown(k, filter))) return null;
-        return <AreaSection key={a.name} area={a} marks={m.marks} words={m.words} filter={filter} junkMode={junkMode} redraw={redraw} />;
+        return <AreaSection key={a.name} area={a} marks={m.marks} words={m.words}
+          hint={HINT_WORDS[areaHint(a.name, lines)] ?? ""} filter={filter} junkMode={junkMode} redraw={redraw} />;
       })}
     </Column>
   );
 }
 
 /** Shows the page for these checks (once, when the seed's file is read). */
-export function startChecklist(checks: readonly Check[], hunt: Triforce | null = null): void {
+export function startChecklist(checks: readonly Check[], hunt: Triforce | null = null, hints: readonly Hint[] = []): void {
   triforce = hunt;
   areas = byArea(checks);
   all = areas.flatMap((a) => a.checks);
   update.on(step);
   startGoThere();
   startJunk();
+  startHints(hints);
   checked.on((e) => { for (const c of all) if (c.id === e.id) look(c); });
   mount(<Checks />, { surface: "settings" });
 }

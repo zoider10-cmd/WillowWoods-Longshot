@@ -2,7 +2,8 @@
 into the mod's data/seed.json: the seed's id, its starting items, the flags a setting keeps set, and its checks (area, name,
 placement id, map folder, ages and where Go there puts Link, its rule's letters, what the story holds it back for and
 the dungeon key it gives, from checks.txt, check_after.txt and dungeon_items.txt, for the Checks page: never what a check
-gives, but whether it holds a Triforce Piece, which the count needs), and Triforce Hunt's two numbers (triforce.txt).
+gives, but whether it holds a Triforce Piece, which the count needs), Triforce Hunt's two numbers (triforce.txt) and the
+Gossip Stones' places and hints (rando_hints.txt).
 
   python -I tools/seed_to_mod.py <the seed's folder> <the willow-woods mod folder> [--open-door] [--open-deku] [--open-forest]
 
@@ -82,6 +83,17 @@ def read_seed(folder):
         if len(parts) >= 3 and parts[0] in by_id and parts[2] in (SMALL_KEY, BOSS_KEY):
             by_id[parts[0]]["key"] = {"dungeon": parts[1], "boss": parts[2] == BOSS_KEY}
     out = {"seed": m.group(1) if m else stamp, "stamp": stamp, "startItems": start, "checks": checks}
+    # (the Gossip Stones: rando_hints.txt, "<the stone's name>|<its map folder>|<x y z>|<what it says>"; none with the
+    # hints off, its header alone)
+    hints = []
+    for line in read_lines(folder, "rando_hints.txt"):
+        parts = line.split("|", 3)
+        if len(parts) == 4:
+            at = [float(v) for v in parts[2].split()]
+            if len(at) == 3:
+                hints.append({"name": parts[0], "folder": parts[1], "at": at, "says": parts[3]})
+    if hints:
+        out["hints"] = hints
     path = os.path.join(folder, "triforce.txt")   # ("<required> <in the seed>": tools/rando/rando_seed.py TRIFORCE_FILE)
     if os.path.exists(path):
         with open(path, encoding="utf-8") as f:
@@ -109,8 +121,8 @@ def main():
     with open(out, "w", encoding="utf-8", newline="\n") as f:
         json.dump(data, f, indent=2)
         f.write("\n")
-    print("wrote %s: seed %s, %d starting items, %d flags, %d checks" % (out, data["seed"], len(data["startItems"]),
-                                                                        len(data["flags"]), len(data["checks"])))
+    print("wrote %s: seed %s, %d starting items, %d flags, %d checks, %d hints" % (
+        out, data["seed"], len(data["startItems"]), len(data["flags"]), len(data["checks"]), len(data.get("hints", []))))
 
 
 if __name__ == "__main__":

@@ -16,6 +16,7 @@ import log from "longshot/log";
 import { skips } from "longshot/rules";
 import { skipsFor } from "./skips.ts";
 import { startChecklist, type Check, type Triforce } from "./checklist.tsx";
+import type { Hint } from "./hints.ts";
 
 export interface StartItem { item: string; ammo?: string; count?: number }
 export interface Seed {
@@ -23,6 +24,7 @@ export interface Seed {
   skips?: Record<string, string[]>;      // (map name's start -> the events skipped there: tools/skip_table.py)
   checks?: Check[];                      // (the Checks page's: area, name, placement id)
   triforce?: Triforce;                   // (Triforce Hunt: the pieces required and in the seed)
+  hints?: Hint[];                        // (the Gossip Stones: each one's place and what it says, rando_hints.txt)
 }
 
 let seed: Seed | null = null;
@@ -97,7 +99,7 @@ function armSkips(s: Seed, map: string | null): void {
 json("data/seed.json").then((v) => {
   seed = v as unknown as Seed;
   log.info(`seed ${seed.seed}: ${seed.startItems.length} starting items, ${Object.keys(seed.flags).length} flags, ${seed.checks?.length ?? 0} checks${seed.triforce ? `, Triforce Hunt ${seed.triforce.need} of ${seed.triforce.total}` : ""}`);
-  startChecklist(seed.checks ?? [], seed.triforce ?? null);
+  startChecklist(seed.checks ?? [], seed.triforce ?? null, seed.hints ?? []);
 }, (e) => log.warn(`no data/seed.json (${e}): the seed's starting items and flags are left out`));
 
 update.on(() => {
