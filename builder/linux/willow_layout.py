@@ -17,7 +17,7 @@ SECTIONS = (
         "rando_keyrings", "rando_boss_keys", "rando_maps", "rando_dungeon_rewards")),
     ("Open world", "What's open from a new game's start", (
         "rando_open_deku", "rando_open_forest", "rando_open_door", "rando_letter", "rando_ganon_bridge",
-        "rando_bridge_medallions", "rando_water_gate")),
+        "rando_bridge_medallions", "rando_water_gate", "rando_adult_doors")),
     ("Items", "How items work", (
         "rando_progressive", "rando_ageless", "rando_ageless_items", "rando_ageless_tunics")),
     ("Goal", "How the seed is won", (
@@ -37,6 +37,7 @@ NEEDS = {"rando_light_arrows": ("rando_quests", None), "rando_ocarinas": ("rando
 HIDDEN = frozenset(("rando_frogs",))                          # (RandoHidden)
 OFFERED = {"rando_dungeon_rewards": 2, "rando_songs": 3}      # (RandoNotYet: the first choices alone are offered)
 SHOULD_WORK = frozenset((                                     # (the yellow dot)
+    "rando_adult_doors",   # (the adult's two doors, a setting since 2026-12-06: Both open is every seed's before)
     "rando_ganon_bridge", "rando_bridge_medallions", "rando_hints", "rando_water_gate", "rando_magic", "rando_ageless_items",
     "rando_ageless_tunics", "rando_chest_size", "rando_master_sword", "rando_infinite_ammo", "rando_epona_song",
     "rando_ocarinas", "rando_any_fish", "rando_skull_kid_fast", "rando_skip_tower", "rando_fairy_prices",

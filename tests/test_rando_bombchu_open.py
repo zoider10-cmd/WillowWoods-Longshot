@@ -158,7 +158,7 @@ def main():
           'X(WATER_GATE, "Water Temple gate", "rando_water_gate",' in read("gpu", "vk", "oot_rando.h") and
           'new object[] { "rando_water_gate", "Water Temple gate", new[] { "Shut", "Open" }, new[] { 0, 1 },' in launcher and
           '"Shut", "Open") \\' in read("gpu", "vk", "oot_rando.h") and
-          '"+bridge", "rando_water_gate" } },' in launcher and '"rando_hints", "rando_water_gate", "rando_ageless",' in launcher,
+          '"+bridge", "rando_water_gate", "rando_adult_doors" } },' in launcher and '"rando_hints", "rando_water_gate", "rando_ageless",' in launcher,
           "the Water Temple gate setting is not read by the game, offered by the launcher among the settings that move no item, or Shut not first (the default)")
     check(seed.FIXES_VERSION >= 67, "FIXES_VERSION not raised: seeds made before would keep the shut doors, or a new game's gate flags")
     print("FAIL" if failed else "PASS: Bombchu Bowling, the Bombchu Shop and the Water Temple's gate open")

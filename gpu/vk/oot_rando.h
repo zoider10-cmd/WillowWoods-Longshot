@@ -231,7 +231,10 @@
       "Off", "10 pieces", "20 pieces", "30 pieces", "40 pieces", "50 pieces") \
     X(TRIFORCE_NEED, "Triforce Pieces required", "rando_triforce_need", \
       "How many Triforce Pieces win the seed: all of them, or fewer, so some can be left where they are hard to get. Never more than the seed has.", \
-      "All", "5", "10", "15", "20", "25", "30", "35", "40", "45")
+      "All", "5", "10", "15", "20", "25", "30", "35", "40", "45") \
+    X(ADULT_DOORS, "Adult Link's way in", "rando_adult_doors", \
+      "Whether adult Link can go into the Deku Tree and the Bottom of the Well. Shut (the default): the door is the game's own, closed to adult Link, and the logic never counts on him there. Open: the Deku Tree's mouth stays open after young Link's visit, and the door at the well's bottom is open, so adult Link can walk in too; with Dungeon entrances moving that door, the logic may count on adult Link going through it, and an adult's dungeon may be behind it. Without Dungeon entrances the logic counts on young Link in both dungeons either way. A seed made before this setting keeps both open.", \
+      "Both shut", "Deku Tree open", "Well open", "Both open")
 
 enum {
 #define OOT_RANDO_ENUM(NAME, label, key, help, ...) OOT_RANDO_##NAME,

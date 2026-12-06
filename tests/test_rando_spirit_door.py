@@ -57,7 +57,7 @@ def main():
     main_src = src[src.index("\ndef main():"):]
     for line in ("with_spirit = placement >= SPIRIT_FROM",
                  "kept_from = (lambda door, d, also=kept_from: entrance_spirit_fits(door, d, adult_doors) and (also is None or also(door, d)))",
-                 'adult_through = lambda door: door in ENTRANCE_ADULT or door in ("DodongoCavern", SPIRIT) or (adult_doors and door in ENTRANCE_ADULT_PASS)',
+                 'adult_through = lambda door: door in ENTRANCE_ADULT or door in ("DodongoCavern", SPIRIT) or door in adult_doors',
                  'ins = by_age["child"] if age == "child" else by_age["adult"] if age == "adult" else by_age["child"] + by_age["adult"]',
                  "hands = {boss_heart(n) for n in SPIRIT_HANDS} if placement >= SPIRIT_FROM else set()",
                  "area = SPIRIT if h in hands else area",

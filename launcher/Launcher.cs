@@ -4080,7 +4080,7 @@ static class RandoLayout {
     public static readonly Color Tested = Color.FromArgb(124, 210, 104), ShouldWork = Color.FromArgb(232, 190, 96),
                                  Experimental = Color.FromArgb(240, 112, 86), SectionColor = Color.FromArgb(172, 214, 98);
     // (how far each is tested: Tested unless named here)
-    static readonly string[] ShouldWorkKeys = { "rando_ganon_bridge", "rando_bridge_medallions", "rando_hints", "rando_water_gate", "rando_magic", "rando_ageless_items", "rando_ageless_tunics",
+    static readonly string[] ShouldWorkKeys = { "rando_adult_doors", "rando_ganon_bridge", "rando_bridge_medallions", "rando_hints", "rando_water_gate", "rando_magic", "rando_ageless_items", "rando_ageless_tunics",
         "rando_chest_size", "rando_master_sword", "rando_infinite_ammo", "rando_epona_song", "rando_ocarinas", "rando_any_fish", "rando_skull_kid_fast", "rando_fairy_prices", "rando_archery_wins", "rando_maps", "rando_boss_keys", "rando_pots", "rando_gerudo_card" };   // (tested by the owner: rando_low_health 2026-12-03; rando_skip_tower, rando_fast_push, rando_fast_crawl, the Gerudo guards and the house's hints 2026-12-04)
     // (the stress test, 2026-12-04: with Chests Off the seed tool shuffles nothing at all, and the rows of what is shuffled
     //  said so here and there. These rows are dimmed and say "Needs Chests" while Chests is Off: every row of what is shuffled,
@@ -4138,7 +4138,7 @@ static class RandoLayout {
                            "-Which items take part", "rando_major", "rando_sword_shield", "rando_master_sword", "rando_gerudo_card", "rando_magic",
                            "-Dungeon items", "rando_keys", "rando_keyrings", "rando_boss_keys", "rando_maps", "rando_dungeon_rewards" } },
         new RandoSection { Title = "OPEN WORLD", Sub = "what's open from a new game's start", Accent = SectionColor,
-            Rows = new[] { "+forest", "rando_open_door", "rando_letter", "+bridge", "rando_water_gate" } },
+            Rows = new[] { "+forest", "rando_open_door", "rando_letter", "+bridge", "rando_water_gate", "rando_adult_doors" } },
         new RandoSection { Title = "ITEMS", Sub = "how items work", Accent = SectionColor,
             Rows = new[] { "rando_progressive", "+ageless", "rando_ageless_tunics" } },
         // (Triforce Hunt, asked 2026-12-03: share/design-triforce-hunt.md)
@@ -5859,7 +5859,9 @@ class LauncherForm : Form {
         new object[] { "rando_triforce_hunt", "Triforce Hunt", new[] { "Off", "10 pieces", "20 pieces", "30 pieces", "40 pieces", "50 pieces" }, new[] { 0, 1, 2, 3, 4, 5 },
             "Triforce Pieces are added to the shuffle, and the seed is won by finding them: the ending plays when you pick up the last one required. Ganon is not needed. Pieces can be in chests, characters' gifts, Pieces of Heart, pots and on Gold Skulltulas; not yet on shop shelves or with Deku Scrubs. Needs enough rupees and ammo shuffled to take their places." },
         new object[] { "rando_triforce_need", "Triforce Pieces required", new[] { "All", "5", "10", "15", "20", "25", "30", "35", "40", "45" }, new[] { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 },
-            "How many Triforce Pieces win the seed: all of them, or fewer, so some can be left where they are hard to get. Never more than the seed has." }
+            "How many Triforce Pieces win the seed: all of them, or fewer, so some can be left where they are hard to get. Never more than the seed has." },
+        new object[] { "rando_adult_doors", "Adult Link's way in", new[] { "Both shut", "Deku Tree open", "Well open", "Both open" }, new[] { 0, 1, 2, 3 },
+            "Whether adult Link can go into the Deku Tree and the Bottom of the Well. Shut (the default): the door is the game's own, closed to adult Link, and the logic never counts on him there. Open: the Deku Tree's mouth stays open after young Link's visit, and the door at the well's bottom is open, so adult Link can walk in too; with Dungeon entrances moving that door, the logic may count on adult Link going through it, and an adult's dungeon may be behind it. Without Dungeon entrances the logic counts on young Link in both dungeons either way. A seed made before this setting keeps both open." },
     };
     // (cosmetics: the colours of the tunics, the hearts and the magic meter, kept in hookshot_cosmetics.ini beside the options (the game's menu writes the options file
     // whole and would drop lines it does not know). tools/rando/rando_cosmetics.py reads them at Play: the same keys, and

@@ -175,8 +175,10 @@ for line in ('a.entrance_mix = ini["rando_entrances_mix"] == 1 and ini["rando_en
 # the Deku Tree's mouth open for him (DEKU_MOUTH_OUT), the game's side sending him through the well's door. Seeds made
 # before keep their change (every call above, without adult_doors, is as it was).
 check(S.ADULT_DOORS_FROM == 43 <= S.PLACEMENT and S.ENTRANCE_ADULT_PASS == (DEKU, WELL), "the placement, or the doors an adult gets through")
-for line in ("adult_doors = placement >= ADULT_DOORS_FROM",
-             "kept_from = None if group is ENTRANCE_ADULT or a.no_logic or (a.ageless or 0) & 2 or not adult_doors else entrance_child_fits"):
+# (each of the two doors by its setting since 2026-12-06, ADULT_SHUT: tests/test_rando_adult_doors_setting.py)
+for line in ("adult_doors = tuple(d for d in ENTRANCE_ADULT_PASS if not getattr(a, ADULT_SHUT[d])) if placement >= ADULT_DOORS_FROM else ()",
+             "kept_from = None if group is ENTRANCE_ADULT or a.no_logic or (a.ageless or 0) & 2 or not adult_doors else (\n"
+             "                lambda door, d: entrance_child_fits(door, d, adult_doors))"):
     check(line in main, "the main part lacks: %s" % line)
 JABU = "InsideJabuJabuBelly"
 check(pool(True, True, False, True, True) == (DEKU, DC, WELL, JABU) and pool(True, False, False, False, True) == (DC, WELL)

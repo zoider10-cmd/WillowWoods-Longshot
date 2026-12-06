@@ -65,7 +65,7 @@ ZSTD = b"\x28\xb5\x2f\xfd"
 MOD = "rando-seed"
 # (raised whenever the same settings would place something else than before: the launcher's run at Play, --if-changed,
 # then makes the seed again. A seed being played changes under its save when that happens, so not lightly)
-PLACEMENT = 62  # 62: the Deku Tree's and the well's checks ask an adult's ways only where Dungeon entrances shuffles them, a child's alone otherwise (PARTIAL_SHUFFLED_FROM). 61: the rules made again: Bombchus a bundle found, the Door of Time by the Song of Time its own table, the Great Fairies their own rules (RULES61_FROM). 60: Kakariko's watchtower Gold Skulltula asks for the Slingshot or the Boomerang, not the Bomb Bag (OVERWORLD_LESS_FROM; the owner in play). 59: a gating item the lessons and the Great Fairies may hold that finds none of them open is made up for by a song sent there (ONLY_MISS_FROM; the stress test's stops with the forest shut and the Kokiri Sword shuffled). 58: with Shops off, the wallets are gating items when a Great Fairy's price asks for one (FAIRY_WALLETS_FROM; the stress test's seed 471230405). 57: the Gold Skulltula under the ruined archway outside Ganon's Castle asks for the Hookshot (HOOK_SKULLS_FROM). 56: with Boss shuffle, a check waiting for a temple whose boss was moved asks for the keys of the room it is fought from, not the temple's own too (KEYS_MOVED_FROM). 55: a Gold Skulltula or a pot may drop a song (SONG_DROPS_FROM); 54: the Water Temple's Boss Key chest asks for the Longshot (WATER_LONG_FROM); Death Mountain Trail's Piece of Heart by the cavern for an adult with a planted bean (overworld_own.json, bug 178); a lying Piece of Heart may give a song or Zelda's Letter (PIECES_MORE_FROM); a Gold Skulltula or a pot may drop the Gerudo's Card, Zelda's Letter, the scales, the wallets and the bottles too (DROPS_MORE_FROM). 53: with Quest rewards, Talon's bottle of Lon Lon Milk is a gift and counts as a bottle (TALON_FROM), and Ruto's Letter is an item of the shuffle, its place at the lake's bottom a check (RUTO_FROM). 52: checks with another place's rule ask for what they take, as seen in play: pots of Hyrule Castle, Hyrule Field and Goron City, and the fire chest by Lake Hylia; the Fire Arrows are a gating item, and a way that takes fire asks for them or for Din's Fire (PLAY_RULES_FROM, bugs 175, 176 and 182). 51: an either age's dungeon behind the Spirit Temple's door asks for the desert or the Requiem, as an adult too (SPIRIT_EITHER_FROM); songs, temples waited for and wallets ask for what they take (FINISH_FROM). 50: Boss shuffle with Twinrova, and the child's and adult's bosses mixed with Either age's items (BOSS_MIX_FROM). 49: 49: the Spirit Temple among the child's dungeons' doors, behind one both ages get through (SPIRIT_FROM). 48: 48: the child's dungeons move with the Door of Time shut, being an adult asking for the moved stones' dungeons (STONES_FROM). 47: 47: Dodongo's Cavern behind an adult's temple's door asks for adult Link's own ways (ADULT_DODONGO_FROM). 46: 46: an adult's temple behind Jabu-Jabu's door only if young Link finishes it, asking for his own ways (CHILD_TEMPLES_FROM). 45: 45: a moved dungeon's checks ask for its new door's own way in, not its chests', and not for its old door's (DOORS_FROM). 44: 44: partial clears: the Deku Tree's and the well's checks by age, an adult's ways too (PARTIAL_FROM). 43: 43: an adult gets through the Deku Tree's and the well's doors: Dodongo's Cavern moves without Either age's items (not behind Jabu-Jabu's door), an adult's dungeon behind those two doors mixed is an adult's to do (ADULT_DOORS_FROM). 42: 42: Jabu-Jabu's belly is one of the child's dungeons that change places (JABU_DOOR_FROM). 41: with Open forest exit a dungeon check keeps the Slingshot or the sword its own way asks for (OWN_KEPT_FROM, bug 163). 40: Dodongo's Cavern's way in is the Bomb Bag or the Goron's Bracelet, not both (FLOWER_ENTRY_FROM, bug 158). 39: the checks a child's map has where a child never comes are no checks (Zora's Fountain's hidden cave's pots, Gerudo Valley's far side's, the Haunted Wasteland's), and the cave's adult pots ask what its Gold Skulltula asks (AGE_NEVER_FROM); 38: an overworld pot the tables don't rule takes its area's easiest ruled check's rule for its age, an adult-only pot an adult-only check's, not the nearest actor's (POT_AREA_FROM, bugs 151 and 154); 37: with Small keys: Anywhere, a pot that borrows the rule of an actor of its own dungeon room reached with no small key asks for none either (POT_KEYLESS_FROM); 36: with Dungeon keys, Boss Keys or Maps and compasses: Anywhere, a Gold Skulltula and a pot may hold them too, a drop of the dungeon's own (DUNGEON_DROPS_FROM); 35: an overworld Gold Skulltula in bean soil asks for a bottle by its table's rule too (SOIL_OVER_FROM, bug 140); 34: a Gold Skulltula may drop the Master Sword, its own pick-up (MASTER_SKULLS_FROM); 33: the Master Sword in pots and lying pieces again, a pot's its own pick-up (MASTER_PICKUP, MASTER_POTS_FROM); 32: the Master Sword in no pot and no lying piece (its pack is no pick-up's); with Small keys: Anywhere, the checks held back until temples are done ask for their keys too, and the keys go anywhere the logic reaches (KEYS_ENDING_FROM); 31: a pot with no ruled actor in its own map file borrows the nearest one's in its folder's other files for its age, not its area's rule (POTS_FOLDER_FROM); 30: with Pots, every pot of the game's maps takes part, one the tables don't rule by the nearest ruled actor's rule, each holding junk of its own (POTS_ALL_FROM, RULE_AS); 29: Lake Hylia's chest there once the Water Temple is done asks for that temple's ending (AFTER_WATER_FROM); 28: Lake Hylia's Fire Arrows (the sun's shot) a check, their Fire Arrows in the pool (SUN_FROM); 27: the rainy Kakariko's own check (the windmill chest #1, there only from the Nocturne scene until the Shadow Temple is done) holds junk only (RAINY_FROM, bug 131), Lake Hylia's lab diving game is a gift of the shuffle (GIFTS_FROM, lab_dive), and the frogs' two prizes are two gifts (FROGS_SPLIT_FROM, bug 132); 26: the remake's own overworld checks by rules of their own (OWN_FROM, bug 118), adult checks ask for the Master Sword only where a fight needs it with the sword shuffled (SWORD_FROM), the Bottom of the Well a young Link's by the Song of Storms (WELL_FROM, bug 121), the Forest Stage by the Happy Mask Shop's masks (MASKS_FROM, bug 120), the two Business Scrubs' hearts where the game has them (SCRUB_SWAP_FROM, bug 126); 25: each dungeon check by the other randomizer's newer dungeons (ootrr a253c9a: the Spirit Temple and Gerudo Training Ground rewritten, Ganon's trials, three of Dodongo's Cavern's), DUNGEON_RULES2_FROM; 24: Kakariko's watchtower Gold Skulltula by the Boomerang too (OVERWORLD_MORE); 23: each overworld check asks for its own ways from a new game's start, from the same logic (OVERWORLD_FROM), Bombchu Bowling a child's alone (BOWLING_FREE), and Kakariko's gate Open is on the stamp; 22: the Spirit Temple's checks by age, each age's ways with its own way in (DUNGEON_AGES_FROM); 21: each dungeon check asks for its own ways, from the other randomizers' logic of the remake (DUNGEON_RULES_FROM); 20: with the Deku Tree and the forest's way out open, Deku Sticks from Goron City's pots do for the Kokiri Sword (STICKS_FROM); 19: with Open Door of Time, an adult's place asks for the Song of Time only where its area has Song of Time blocks (TIME_BLOCK_AREAS); 18: Malon's lesson asks for its own rule again with Songs: Anywhere, not for everything (MALON_FREE_FROM); 17: the tunics by the game's own hot rooms and deep water: the Zora Tunic wherever the Iron Boots sink Link, Zora's Fountain's checks above its water asking for neither (TUNIC_WATER_FROM); 16: the Great Fairies' offerings are rolled as the shops' prices are, and a fairy whose price needs a bigger wallet asks for it (FAIRY_PRICES); 15: the Deku Tree's third floor (room 3: a chest and a Gold Skulltula) asks for the Slingshot (DEKU_THIRD_FLOOR); 14: the Great Fairies of the three spells are gifts of the shuffle with Quest rewards, each holding what a lesson asked about by name may (FAIRY_GIFTS); 13: a bottle is a gating item where the bottles are shuffled (Quest rewards), and a Gold Skulltula in bean soil asks for one, its bugs (BOTTLE, soil_need: bug 84); 12: the Goron and Zora Tunics are gifts of the shuffle, and the rules ask for them (TUNICS); the chests with a substitute take part (SUBSTITUTE_CHESTS); the Gold Skulltulas and the Pieces of Heart lying in the world take part as chests do (SHUFFLED_FROM), and the Skulltula house's rewards, with the 40 tokens' one, ask for their tokens, counted (HOUSE_TOKENS); 2: the chests of LOCKED_ROOMS kept their items; 3: they take part again, their rooms opened by FIXES;
+PLACEMENT = 63  # 63: the Deku Tree's mouth and the well's bottom door shut to the adult unless Adult Link's way in opens them (ADULT_SHUT_FROM). 62: the Deku Tree's and the well's checks ask an adult's ways only where Dungeon entrances shuffles them, a child's alone otherwise (PARTIAL_SHUFFLED_FROM). 61: the rules made again: Bombchus a bundle found, the Door of Time by the Song of Time its own table, the Great Fairies their own rules (RULES61_FROM). 60: Kakariko's watchtower Gold Skulltula asks for the Slingshot or the Boomerang, not the Bomb Bag (OVERWORLD_LESS_FROM; the owner in play). 59: a gating item the lessons and the Great Fairies may hold that finds none of them open is made up for by a song sent there (ONLY_MISS_FROM; the stress test's stops with the forest shut and the Kokiri Sword shuffled). 58: with Shops off, the wallets are gating items when a Great Fairy's price asks for one (FAIRY_WALLETS_FROM; the stress test's seed 471230405). 57: the Gold Skulltula under the ruined archway outside Ganon's Castle asks for the Hookshot (HOOK_SKULLS_FROM). 56: with Boss shuffle, a check waiting for a temple whose boss was moved asks for the keys of the room it is fought from, not the temple's own too (KEYS_MOVED_FROM). 55: a Gold Skulltula or a pot may drop a song (SONG_DROPS_FROM); 54: the Water Temple's Boss Key chest asks for the Longshot (WATER_LONG_FROM); Death Mountain Trail's Piece of Heart by the cavern for an adult with a planted bean (overworld_own.json, bug 178); a lying Piece of Heart may give a song or Zelda's Letter (PIECES_MORE_FROM); a Gold Skulltula or a pot may drop the Gerudo's Card, Zelda's Letter, the scales, the wallets and the bottles too (DROPS_MORE_FROM). 53: with Quest rewards, Talon's bottle of Lon Lon Milk is a gift and counts as a bottle (TALON_FROM), and Ruto's Letter is an item of the shuffle, its place at the lake's bottom a check (RUTO_FROM). 52: checks with another place's rule ask for what they take, as seen in play: pots of Hyrule Castle, Hyrule Field and Goron City, and the fire chest by Lake Hylia; the Fire Arrows are a gating item, and a way that takes fire asks for them or for Din's Fire (PLAY_RULES_FROM, bugs 175, 176 and 182). 51: an either age's dungeon behind the Spirit Temple's door asks for the desert or the Requiem, as an adult too (SPIRIT_EITHER_FROM); songs, temples waited for and wallets ask for what they take (FINISH_FROM). 50: Boss shuffle with Twinrova, and the child's and adult's bosses mixed with Either age's items (BOSS_MIX_FROM). 49: 49: the Spirit Temple among the child's dungeons' doors, behind one both ages get through (SPIRIT_FROM). 48: 48: the child's dungeons move with the Door of Time shut, being an adult asking for the moved stones' dungeons (STONES_FROM). 47: 47: Dodongo's Cavern behind an adult's temple's door asks for adult Link's own ways (ADULT_DODONGO_FROM). 46: 46: an adult's temple behind Jabu-Jabu's door only if young Link finishes it, asking for his own ways (CHILD_TEMPLES_FROM). 45: 45: a moved dungeon's checks ask for its new door's own way in, not its chests', and not for its old door's (DOORS_FROM). 44: 44: partial clears: the Deku Tree's and the well's checks by age, an adult's ways too (PARTIAL_FROM). 43: 43: an adult gets through the Deku Tree's and the well's doors: Dodongo's Cavern moves without Either age's items (not behind Jabu-Jabu's door), an adult's dungeon behind those two doors mixed is an adult's to do (ADULT_DOORS_FROM). 42: 42: Jabu-Jabu's belly is one of the child's dungeons that change places (JABU_DOOR_FROM). 41: with Open forest exit a dungeon check keeps the Slingshot or the sword its own way asks for (OWN_KEPT_FROM, bug 163). 40: Dodongo's Cavern's way in is the Bomb Bag or the Goron's Bracelet, not both (FLOWER_ENTRY_FROM, bug 158). 39: the checks a child's map has where a child never comes are no checks (Zora's Fountain's hidden cave's pots, Gerudo Valley's far side's, the Haunted Wasteland's), and the cave's adult pots ask what its Gold Skulltula asks (AGE_NEVER_FROM); 38: an overworld pot the tables don't rule takes its area's easiest ruled check's rule for its age, an adult-only pot an adult-only check's, not the nearest actor's (POT_AREA_FROM, bugs 151 and 154); 37: with Small keys: Anywhere, a pot that borrows the rule of an actor of its own dungeon room reached with no small key asks for none either (POT_KEYLESS_FROM); 36: with Dungeon keys, Boss Keys or Maps and compasses: Anywhere, a Gold Skulltula and a pot may hold them too, a drop of the dungeon's own (DUNGEON_DROPS_FROM); 35: an overworld Gold Skulltula in bean soil asks for a bottle by its table's rule too (SOIL_OVER_FROM, bug 140); 34: a Gold Skulltula may drop the Master Sword, its own pick-up (MASTER_SKULLS_FROM); 33: the Master Sword in pots and lying pieces again, a pot's its own pick-up (MASTER_PICKUP, MASTER_POTS_FROM); 32: the Master Sword in no pot and no lying piece (its pack is no pick-up's); with Small keys: Anywhere, the checks held back until temples are done ask for their keys too, and the keys go anywhere the logic reaches (KEYS_ENDING_FROM); 31: a pot with no ruled actor in its own map file borrows the nearest one's in its folder's other files for its age, not its area's rule (POTS_FOLDER_FROM); 30: with Pots, every pot of the game's maps takes part, one the tables don't rule by the nearest ruled actor's rule, each holding junk of its own (POTS_ALL_FROM, RULE_AS); 29: Lake Hylia's chest there once the Water Temple is done asks for that temple's ending (AFTER_WATER_FROM); 28: Lake Hylia's Fire Arrows (the sun's shot) a check, their Fire Arrows in the pool (SUN_FROM); 27: the rainy Kakariko's own check (the windmill chest #1, there only from the Nocturne scene until the Shadow Temple is done) holds junk only (RAINY_FROM, bug 131), Lake Hylia's lab diving game is a gift of the shuffle (GIFTS_FROM, lab_dive), and the frogs' two prizes are two gifts (FROGS_SPLIT_FROM, bug 132); 26: the remake's own overworld checks by rules of their own (OWN_FROM, bug 118), adult checks ask for the Master Sword only where a fight needs it with the sword shuffled (SWORD_FROM), the Bottom of the Well a young Link's by the Song of Storms (WELL_FROM, bug 121), the Forest Stage by the Happy Mask Shop's masks (MASKS_FROM, bug 120), the two Business Scrubs' hearts where the game has them (SCRUB_SWAP_FROM, bug 126); 25: each dungeon check by the other randomizer's newer dungeons (ootrr a253c9a: the Spirit Temple and Gerudo Training Ground rewritten, Ganon's trials, three of Dodongo's Cavern's), DUNGEON_RULES2_FROM; 24: Kakariko's watchtower Gold Skulltula by the Boomerang too (OVERWORLD_MORE); 23: each overworld check asks for its own ways from a new game's start, from the same logic (OVERWORLD_FROM), Bombchu Bowling a child's alone (BOWLING_FREE), and Kakariko's gate Open is on the stamp; 22: the Spirit Temple's checks by age, each age's ways with its own way in (DUNGEON_AGES_FROM); 21: each dungeon check asks for its own ways, from the other randomizers' logic of the remake (DUNGEON_RULES_FROM); 20: with the Deku Tree and the forest's way out open, Deku Sticks from Goron City's pots do for the Kokiri Sword (STICKS_FROM); 19: with Open Door of Time, an adult's place asks for the Song of Time only where its area has Song of Time blocks (TIME_BLOCK_AREAS); 18: Malon's lesson asks for its own rule again with Songs: Anywhere, not for everything (MALON_FREE_FROM); 17: the tunics by the game's own hot rooms and deep water: the Zora Tunic wherever the Iron Boots sink Link, Zora's Fountain's checks above its water asking for neither (TUNIC_WATER_FROM); 16: the Great Fairies' offerings are rolled as the shops' prices are, and a fairy whose price needs a bigger wallet asks for it (FAIRY_PRICES); 15: the Deku Tree's third floor (room 3: a chest and a Gold Skulltula) asks for the Slingshot (DEKU_THIRD_FLOOR); 14: the Great Fairies of the three spells are gifts of the shuffle with Quest rewards, each holding what a lesson asked about by name may (FAIRY_GIFTS); 13: a bottle is a gating item where the bottles are shuffled (Quest rewards), and a Gold Skulltula in bean soil asks for one, its bugs (BOTTLE, soil_need: bug 84); 12: the Goron and Zora Tunics are gifts of the shuffle, and the rules ask for them (TUNICS); the chests with a substitute take part (SUBSTITUTE_CHESTS); the Gold Skulltulas and the Pieces of Heart lying in the world take part as chests do (SHUFFLED_FROM), and the Skulltula house's rewards, with the 40 tokens' one, ask for their tokens, counted (HOUSE_TOKENS); 2: the chests of LOCKED_ROOMS kept their items; 3: they take part again, their rooms opened by FIXES;
                 # 4: the Market's shops ask for nothing with Open forest exit, the Bombchu Shop not for Dodongo's Cavern (shop_need);
                 # 5: rules with alternatives (Either): Zora's Domain by the river or by the lake, and Open forest exit not
                 #    asking for the forest's way out (forest_open)
@@ -7521,18 +7521,18 @@ SPIRIT_HANDS = ("Spirit Temple Silver Gauntlets Chest", "Spirit Temple Mirror Sh
 
 def entrance_spirit_fits(door, dungeon, adult_doors=True):
     """whether `dungeon` may be behind the door of `door` as far as the Spirit Temple goes (SPIRIT_FROM): it behind a
-    door both ages get through alone"""
-    return dungeon != SPIRIT or door in (SPIRIT, "DodongoCavern") or (adult_doors and door in ENTRANCE_ADULT_PASS)
+    door both ages get through alone. adult_doors: as adult_pass"""
+    return dungeon != SPIRIT or door in (SPIRIT, "DodongoCavern") or door in adult_pass(adult_doors)
 
 
 def entrance_child_pool(door_open, open_forest, ageless_items, jabu=False, adult_doors=False, spirit=False):
     """the child's dungeons that may change places with these settings (see above): () when fewer than two may. jabu:
     Jabu-Jabu's belly with them (a seed from placement JABU_DOOR_FROM), whatever the other two settings. adult_doors: an
-    adult gets through the Deku Tree's and the well's doors (ADULT_DOORS_FROM): Dodongo's Cavern without Either age's
-    items too, kept from Jabu-Jabu's door alone (entrance_child_fits)"""
+    adult gets through the Deku Tree's or the well's door (ADULT_DOORS_FROM; as adult_pass): Dodongo's Cavern without
+    Either age's items too, kept from the doors he doesn't get through (entrance_child_fits)"""
     if not door_open:
         return ()
-    pool = tuple(d for d in ENTRANCE_CHILD if (d != "InsideTheDekuTree" or open_forest) and (d != "DodongoCavern" or ageless_items or adult_doors))
+    pool = tuple(d for d in ENTRANCE_CHILD if (d != "InsideTheDekuTree" or open_forest) and (d != "DodongoCavern" or ageless_items or adult_pass(adult_doors)))
     pool += ("InsideJabuJabuBelly",) if jabu else ()
     pool += (SPIRIT,) if spirit and pool else ()   # (the Spirit Temple with them: SPIRIT_FROM)
     return pool if len(pool) >= 2 else ()
@@ -7572,11 +7572,38 @@ ENTRANCE_NO_CHILD = ("GerudoTrainingGround",)
 # too little.
 ADULT_DOORS_FROM = 43
 ENTRANCE_ADULT_PASS = ("InsideTheDekuTree", "BottomOfTheWell")
+# Each of the two is a setting since 2026-12-06 (the owner: "I want to make the open bottom of the well as an adult and
+# open adult deku tree as settings you can toggle"), one of 4 choices (the seed ID had room for one setting: the owner
+# chose it over a longer ID), and both shut the default (the owner: "Make the default both closed"): rando_adult_doors 0
+# both shut, 1 the Deku Tree's open, 2 the well's, 3 both (ADULT_DOORS_SHUT). A shut door is the game's own, and he is
+# counted through it nowhere (adult_pass: the doors he gets through); an open one is DEKU_MOUTH_OUT's, WELL_DOOR_WALLS'.
+# A seed made before placement ADULT_SHUT_FROM keeps both open, as it was made (its stamp names no shut door), whatever
+# the setting says now: the same seed with the same items under its save.
+ADULT_SHUT = {"InsideTheDekuTree": "deku_shut", "BottomOfTheWell": "well_shut"}
+ADULT_DOORS_SHUT = {0: ("InsideTheDekuTree", "BottomOfTheWell"), 1: ("BottomOfTheWell",), 2: ("InsideTheDekuTree",), 3: ()}   # (rando_adult_doors)
+ADULT_SHUT_FROM = 63
+ADULT_SHUT_WORDS = {"InsideTheDekuTree": " deku shut", "BottomOfTheWell": " well shut"}   # (on the stamp's first line)
+
+
+def adult_shut_words(line):
+    """the stamp's first line without its shut doors' words, and those words: (the line, a tuple of the words)"""
+    words = tuple(w for w in ADULT_SHUT_WORDS.values() if w + " " in line or w + "\n" in line)
+    for w in words:
+        line = line.replace(w, "", 1)
+    return line, words
+
+
+def adult_pass(adult_doors):
+    """the doors of ENTRANCE_ADULT_PASS an adult gets through: adult_doors True for both (ADULT_DOORS_FROM, the doors
+    open), False or () for none, else the doors themselves (the settings: ADULT_SHUT)"""
+    if adult_doors is True:
+        return ENTRANCE_ADULT_PASS
+    return tuple(d for d in (adult_doors or ()) if d in ENTRANCE_ADULT_PASS)
 
 
 def entrance_fits(door, dungeon, ageless_tunics=False, adult_doors=False, finished=None):
     """whether `dungeon` may be behind the door of `door`, the groups mixed with Either age's items (see above).
-    adult_doors: an adult gets through ENTRANCE_ADULT_PASS (ADULT_DOORS_FROM). finished: the adult's temples a child
+    adult_doors: the doors of ENTRANCE_ADULT_PASS an adult gets through (ADULT_DOORS_FROM; adult_pass). finished: the adult's temples a child
     finishes (child_temples, CHILD_TEMPLES_FROM), the only ones behind a door only he gets through, and Dodongo's Cavern
     when adult Link finishes it (adult_finished, ADULT_DODONGO_FROM), else not behind an adult's door; None: as before"""
     if door == dungeon:
@@ -7588,7 +7615,7 @@ def entrance_fits(door, dungeon, ageless_tunics=False, adult_doors=False, finish
     if dungeon == "DodongoCavern" and door in ENTRANCE_ADULT and finished is not None and dungeon not in finished:
         return False   # (adult Link does not finish it: ADULT_DODONGO_FROM)
     if dungeon in ENTRANCE_ADULT and door in ENTRANCE_CHILD_DOORS:   # (an adult's dungeon a child must do)
-        if adult_doors and door in ENTRANCE_ADULT_PASS:   # (an adult gets through: his to do)
+        if door in adult_pass(adult_doors):   # (an adult gets through: his to do)
             return True
         if finished is not None and dungeon not in finished:   # (young Link does not reach its boss: CHILD_TEMPLES_FROM)
             return False
@@ -7596,11 +7623,11 @@ def entrance_fits(door, dungeon, ageless_tunics=False, adult_doors=False, finish
     return True
 
 
-def entrance_child_fits(door, dungeon):
+def entrance_child_fits(door, dungeon, adult_doors=True):
     """whether `dungeon` may be behind the door of `door` in the child's group without Either age's items, with an adult
-    through the Deku Tree's and the well's doors (ADULT_DOORS_FROM): Dodongo's Cavern, which has an adult's ways, not
-    behind Jabu-Jabu's door"""
-    return not (dungeon == "DodongoCavern" and door == JABU)
+    through the Deku Tree's or the well's door (ADULT_DOORS_FROM; adult_doors as adult_pass): Dodongo's Cavern, which
+    has an adult's ways, not behind Jabu-Jabu's door nor one of the two he doesn't get through"""
+    return not (dungeon == "DodongoCavern" and (door == JABU or door in ENTRANCE_ADULT_PASS and door not in adult_pass(adult_doors)))
 
 
 def entrance_mixed(seed, doors, ageless_tunics=False, nocturne_item=True, free=False, adult_doors=False, finished=None):
@@ -9021,7 +9048,7 @@ def settings(game):
            "rando_start_rupees": 0, "rando_scrubs": 0, "rando_shops": 0, "rando_progressive": 0, "rando_songs": 0, "rando_heart_pieces": 0,
            "rando_shop_shelves": 0, "rando_sword_shield": 0, "rando_dungeon_rewards": 0, "rando_open_door": 0,
            "rando_ammo_pickups": 0, "rando_rupee_fill": 0, "rando_skulltulas_day": 0,
-           "rando_jabu_adult": 0, "rando_ganon_bridge": 0, "rando_hints": 0, "rando_ageless": 0, "rando_letter": 0, "rando_magic": 0, "rando_ageless_items": 0, "rando_ageless_tunics": 0, "rando_chest_size": 0, "rando_bridge_medallions": 0, "rando_master_sword": 0, "rando_dampe_hookshot": 0, "rando_epona_song": 0, "rando_ocarinas": 0, "rando_castle_guards": 0, "rando_free_scarecrow": 0, "rando_any_fish": 0, "rando_skull_kid_fast": 0, "rando_skip_tower": 0, "rando_fairy_prices": 0, "rando_archery_wins": 0, "rando_fast_push": 0, "rando_low_health": 0, "rando_triforce_hunt": 0, "rando_triforce_need": 0, "rando_soil_bottle": 0, "rando_gerudo_guards": 0, "rando_house_hints": 0, "rando_maps": 0, "rando_boss_keys": 0, "rando_pots": 0}   # (ammo, rupees and the bridge: the game's side's alone, host/hos_main.c oot_pickup_qol and oot_ganon_bridge)
+           "rando_jabu_adult": 0, "rando_adult_doors": 0, "rando_ganon_bridge": 0, "rando_hints": 0, "rando_ageless": 0, "rando_letter": 0, "rando_magic": 0, "rando_ageless_items": 0, "rando_ageless_tunics": 0, "rando_chest_size": 0, "rando_bridge_medallions": 0, "rando_master_sword": 0, "rando_dampe_hookshot": 0, "rando_epona_song": 0, "rando_ocarinas": 0, "rando_castle_guards": 0, "rando_free_scarecrow": 0, "rando_any_fish": 0, "rando_skull_kid_fast": 0, "rando_skip_tower": 0, "rando_fairy_prices": 0, "rando_archery_wins": 0, "rando_fast_push": 0, "rando_low_health": 0, "rando_triforce_hunt": 0, "rando_triforce_need": 0, "rando_soil_bottle": 0, "rando_gerudo_guards": 0, "rando_house_hints": 0, "rando_maps": 0, "rando_boss_keys": 0, "rando_pots": 0}   # (ammo, rupees and the bridge: the game's side's alone, host/hos_main.c oot_pickup_qol and oot_ganon_bridge)
     try:
         with open(os.path.join(game, "hookshot_options.ini"), encoding="utf-8-sig", errors="replace") as f:
             for line in f:
@@ -11069,13 +11096,14 @@ def partial_age_entry(child, open_door=False):
 PARTIAL_SHUFFLED_FROM = 62
 
 
-def partial_adult(area, behind, placement=PARTIAL_SHUFFLED_FROM):
+def partial_adult(area, behind, placement=PARTIAL_SHUFFLED_FROM, adult_doors=True):
     """whether adult Link's ways count for a PARTIAL_AREAS dungeon's checks (partial clears, PARTIAL_FROM): behind,
-    Dungeon entrances' {door: the dungeon behind it}. Not behind a door an adult never gets through (Jabu-Jabu's); from
-    PARTIAL_SHUFFLED_FROM, not where the dungeon is behind no shuffled door"""
+    Dungeon entrances' {door: the dungeon behind it}. Not behind a door an adult never gets through (Jabu-Jabu's, or
+    one of the two shut by its setting: adult_doors as adult_pass); from PARTIAL_SHUFFLED_FROM, not where the dungeon is
+    behind no shuffled door"""
     if area not in behind.values():
         return placement < PARTIAL_SHUFFLED_FROM
-    return [d for d, x in behind.items() if x == area][0] in ENTRANCE_ADULT_PASS + ENTRANCE_ADULT + ("DodongoCavern",)
+    return [d for d, x in behind.items() if x == area][0] in adult_pass(adult_doors) + ENTRANCE_ADULT + ("DodongoCavern",)
 
 # A moved dungeon's way in (placement DOORS_FROM, 2026-11-28, the logic list's items 8 and 9). Before, a check of a
 # dungeon behind another door asked for its own door's way in (dungeon_rule's entries) and the new door's, and the new
@@ -12781,6 +12809,10 @@ def main():
                                                                      "its shelf, 1 both take part (the chest with Major items, the shelf with Shops)")
     p.add_argument("--ageless", type=int, choices=range(8), help="a sum: 1 the swords for both ages, 2 the age-only items, 4 the tunics (as rando_ageless, rando_ageless_items and rando_ageless_tunics)")
     p.add_argument("--start", default=None, help="as rando_start_items=KS,SL,...: a new game starts with them (START_ITEMS)")
+    p.add_argument("--deku-open", action="store_true", help="as rando_adult_doors=1 (3 with --well-open): the Deku Tree's mouth open for adult Link (ADULT_SHUT); "
+                                                           "moves items where Dungeon entrances shuffles the Deku Tree's door")
+    p.add_argument("--well-open", action="store_true", help="as rando_adult_doors=2 (3 with --deku-open): the well's bottom door open for adult Link (ADULT_SHUT); "
+                                                           "moves items where Dungeon entrances shuffles the well's door")
     p.add_argument("--jabu-adult", action="store_true", help="as rando_jabu_adult=1: the adult's door to Jabu-Jabu's belly, and its tentacles take the Bow and the Hookshot as the Boomerang (JABU_ADULT_PACKS); moves no item")
     p.add_argument("--free-scarecrow", action="store_true", help="as rando_free_scarecrow=1: a save without a Scarecrow's Song is given L R L R L (FREE_SCARECROW_FILE); moves no item")
     p.add_argument("--castle-guards", action="store_true", help="as rando_castle_guards=1: a castle guard who spots young Link lets him pass (castle_guards_pass); moves no item")
@@ -12896,6 +12928,9 @@ def main():
     a.epona_song = a.epona_song or ini["rando_epona_song"] != 0
     a.castle_guards = a.castle_guards or ini["rando_castle_guards"] != 0
     a.gerudo_guards = ini["rando_gerudo_guards"] != 0   # (GERUDO_GUARDS_FLOW, 2026-11-24: a Quality of life setting; moves no item)
+    shut = ADULT_DOORS_SHUT.get(ini["rando_adult_doors"], ())   # (Adult Link's way in, 2026-12-06: ADULT_SHUT; a seed made before, below)
+    a.deku_shut = "InsideTheDekuTree" in shut and not a.deku_open
+    a.well_shut = "BottomOfTheWell" in shut and not a.well_open
     a.jabu_adult = a.jabu_adult or ini["rando_jabu_adult"] != 0   # (Jabu-Jabu as an adult, 2026-12-03: moves no item yet, the rules are the child's)
     a.house_hints = ini["rando_house_hints"] != 0       # (HOUSE_HINT_TEXT, 2026-11-24: a Quality of life setting; moves no item)
     a.maps = ini["rando_maps"] if ini["rando_maps"] in (0, 1, 2) else 0   # (Maps and compasses: MAPS_START, MAPS_LOOSE)
@@ -13033,6 +13068,7 @@ def main():
                                                                (" test chests %08x" % (zlib.crc32(repr(sorted(test_chests.items())).encode()) & 0xffffffff) if test_chests else "") +
                                                                (" test gifts %08x" % (zlib.crc32(repr(sorted(test_gifts)).encode()) & 0xffffffff) if test_gifts else "") +
                                                                (" gerudo card 1" if a.gerudo_card else "") +
+                                                               (" deku shut" if a.deku_shut else "") + (" well shut" if a.well_shut else "") +
                                                                (" triforce %d of %d" % (a.triforce_need, a.triforce) if a.triforce else ""))
     # (the settings that move no item: on the second line, QOL_STAMP)
     qol = "".join(word for word in QOL_STAMP if word + " " in rest or word + "\n" in rest)
@@ -13045,7 +13081,15 @@ def main():
         was = open(was_path, encoding="utf-8").read()
         was_first = was.split("\n")[0]
         was = stamp_settings(was_first) + "\n"   # (the first line: the settings. The second, later: the fixes)
-        same_seed = was.startswith("placement ") and was.split(" ", 2)[2:] == [rest[1:]]
+        # (the doors shut to the adult apart: a seed made before ADULT_SHUT_FROM keeps them as its stamp says, open)
+        was_bare, was_shut = adult_shut_words(was)
+        rest_bare, rest_shut = adult_shut_words(rest)
+        same_seed = was.startswith("placement ") and was_bare.split(" ", 2)[2:] == [rest_bare[1:]]
+        if same_seed and 1 <= int(was.split()[1]) < ADULT_SHUT_FROM:
+            a.deku_shut, a.well_shut = ADULT_SHUT_WORDS["InsideTheDekuTree"] in was_shut, ADULT_SHUT_WORDS["BottomOfTheWell"] in was_shut
+            rest = rest_bare[:-1] + "".join(was_shut) + "\n"
+        elif same_seed and was_shut != rest_shut:   # (the setting changed: another seed)
+            same_seed = False
         if same_seed and 1 <= int(was.split()[1]) < PLACEMENT:
             placement = int(was.split()[1])
     except (OSError, ValueError):
@@ -13465,7 +13509,8 @@ def main():
     behind = {}
     mixed = a.entrance_mix and (bool((a.ageless or 0) & 2) or a.no_logic)   # (the two groups mixed: with Either age's items only; or with No logic)
     with_jabu = placement >= JABU_DOOR_FROM   # (Jabu-Jabu's belly among the child's: seeds made before keep their change)
-    adult_doors = placement >= ADULT_DOORS_FROM   # (an adult through the Deku Tree's and the well's doors: seeds made before keep their change)
+    # (an adult through the Deku Tree's and the well's doors: seeds made before keep their change; each door by its setting, ADULT_SHUT)
+    adult_doors = tuple(d for d in ENTRANCE_ADULT_PASS if not getattr(a, ADULT_SHUT[d])) if placement >= ADULT_DOORS_FROM else ()
     with_spirit = placement >= SPIRIT_FROM   # (the Spirit Temple among the child's: SPIRIT_FROM)
     child_pool = lambda items, shut=False: ENTRANCE_CHILD + ((JABU,) if with_jabu else ()) + ((SPIRIT,) if with_spirit else ()) if a.no_logic else entrance_child_pool(
         bool(door_rules) or shut, bool(a.open_forest), items, with_jabu, adult_doors, with_spirit and not (shut and not door_rules))
@@ -13488,15 +13533,16 @@ def main():
             print("Dungeon entrances: the child's dungeons that change places with these settings: %s" % (", ".join(DUNGEON_SAY[d] for d in group) or
                   "none (the Door of Time open, and two of: Open forest exit for the Deku Tree, Either age's items for Dodongo's Cavern, the well, Jabu-Jabu)"))
         if group:
-            kept_from = None if group is ENTRANCE_ADULT or a.no_logic or (a.ageless or 0) & 2 or not adult_doors else entrance_child_fits
+            kept_from = None if group is ENTRANCE_ADULT or a.no_logic or (a.ageless or 0) & 2 or not adult_doors else (
+                lambda door, d: entrance_child_fits(door, d, adult_doors))
             if SPIRIT in group and not a.no_logic:   # (the Spirit Temple behind a door both ages get through: SPIRIT_FROM)
                 kept_from = (lambda door, d, also=kept_from: entrance_spirit_fits(door, d, adult_doors) and (also is None or also(door, d)))
             behind.update(entrance_shuffle(draw, group, nocturne_free, "" if group is ENTRANCE_ADULT else "-child", kept_from))
-    adult_in = lambda area: partial_adult(area, behind, placement)
+    adult_in = lambda area: partial_adult(area, behind, placement, adult_doors)
     # (a moved dungeon's way in, DOORS_FROM: who does it behind its door, and that door's own way in for that age)
     doors_exact = placement >= DOORS_FROM and not a.no_logic
     moved_to = {dungeon: door for door, dungeon in behind.items() if door != dungeon} if doors_exact else {}
-    adult_through = lambda door: door in ENTRANCE_ADULT or door in ("DodongoCavern", SPIRIT) or (adult_doors and door in ENTRANCE_ADULT_PASS)
+    adult_through = lambda door: door in ENTRANCE_ADULT or door in ("DodongoCavern", SPIRIT) or door in adult_doors
     who_does = lambda dungeon, door: ("adult" if adult_through(door) else "child") if dungeon in ENTRANCE_ADULT else (
         ("adult" if door in ENTRANCE_ADULT else "either" if adult_through(door) else "child") if dungeon == "DodongoCavern" else "child")
     def own_rule(h, area, otherwise):
@@ -13528,7 +13574,7 @@ def main():
             by_age = dungeon_age_entry(REQUIEM in PROGRESSION, a.open_door or (a.door_song and _TIME in PROGRESSION))
             ins = by_age["child"] if age == "child" else by_age["adult"] if age == "adult" else by_age["child"] + by_age["adult"]
         grown_way = grown_entry(a.open_door or (a.door_song and _TIME in PROGRESSION))   # (a child's door's place: no step takes ADULT off)
-        if age == "adult" and at_door in ENTRANCE_ADULT_PASS:   # (an adult through the Deku Tree's or the well's door: being one)
+        if age == "adult" and at_door in adult_doors:   # (an adult through the Deku Tree's or the well's door: being one)
             ins = [grown_way]
         elif age == "either":   # (Dodongo's Cavern, both ages' ways in one: the child's way to the door, or being an adult)
             ins = either_ways(at_door, ins, grown_way, placement)
@@ -15251,18 +15297,19 @@ def main():
     except (OSError, ValueError, struct.error) as e:
         sys.exit("Lake Hylia's dead tree's vines: %s: %s. Nothing written." % (rel, e))
     print("Lake Hylia's dead tree without its hookshot-stopping wall, its vines a Hookshot catch")
-    try:   # (every seed: the Deku Tree's mouth open for the adult, DEKU_MOUTH_OUT)
-        rel = DEKU_MOUTH_FILES[0]
-        data = changed[rel] if rel in changed else unpack(open(os.path.join(romfs, *rel.split("/")), "rb").read(), zs, dicts)
-        child = unpack(open(os.path.join(romfs, *DEKU_MOUTH_FILES[1].split("/")), "rb").read(), zs, dicts)
-        changed[rel], hashes = deku_mouth_open(data, child)
-        sizes[rel[:-3]] = len(changed[rel])
-        rel = DEKU_MOUTH_CELL
-        changed[rel] = deku_mouth_bodies(unpack(open(os.path.join(romfs, *rel.split("/")), "rb").read(), zs, dicts), hashes)
-        sizes[rel[:-3]] = len(changed[rel])
-    except (OSError, ValueError, struct.error, IndexError) as e:
-        sys.exit("the Deku Tree's mouth: %s. Nothing written." % e)
-    print("the Deku Tree's mouth is open for the adult")
+    if not a.deku_shut:
+        try:   # (the Deku Tree's mouth, unless its setting shuts it (ADULT_SHUT): open for the adult, DEKU_MOUTH_OUT)
+            rel = DEKU_MOUTH_FILES[0]
+            data = changed[rel] if rel in changed else unpack(open(os.path.join(romfs, *rel.split("/")), "rb").read(), zs, dicts)
+            child = unpack(open(os.path.join(romfs, *DEKU_MOUTH_FILES[1].split("/")), "rb").read(), zs, dicts)
+            changed[rel], hashes = deku_mouth_open(data, child)
+            sizes[rel[:-3]] = len(changed[rel])
+            rel = DEKU_MOUTH_CELL
+            changed[rel] = deku_mouth_bodies(unpack(open(os.path.join(romfs, *rel.split("/")), "rb").read(), zs, dicts), hashes)
+            sizes[rel[:-3]] = len(changed[rel])
+        except (OSError, ValueError, struct.error, IndexError) as e:
+            sys.exit("the Deku Tree's mouth: %s. Nothing written." % e)
+        print("the Deku Tree's mouth is open for the adult")
     if a.jabu_adult:   # (Jabu-Jabu as an adult: the mark of the adult's door to the belly, on the fountain's ice: jabu_adult_door)
         try:
             rel = JABU_ADULT_FILE
@@ -15291,18 +15338,19 @@ def main():
         except (OSError, ValueError, struct.error, IndexError, KeyError) as e:
             sys.exit("young Link's way into the Forest Temple: %s. Nothing written." % e)
         print("young Link can go in by the Forest Temple's door")
-    try:   # (every seed: the well's bottom door open for the adult, drawn and colliding with nothing, WELL_DOOR_WALLS)
-        rel = WELL_DOOR_MODEL
-        changed[rel] = model_tris_hidden(well_door_hidden(unpack(open(os.path.join(romfs, *rel.split("/")), "rb").read(), zs, dicts), WELL_DOOR_SHAPE),
-                                         WELL_PLUG_SHAPE, WELL_PLUG_FACES, 4)
-        # (the model keeps the game's size: its own size-table entry stands)
-        for wall_rel, wall_piece, wall_kinds, wall_place in WELL_DOOR_WALLS:
-            data = changed[wall_rel] if wall_rel in changed else unpack(open(os.path.join(romfs, *wall_rel.split("/")), "rb").read(), zs, dicts)
-            changed[wall_rel] = well_wall_off(data, wall_piece, wall_kinds, [wall_place])
-            sizes[wall_rel[:-3]] = len(changed[wall_rel])
-    except (OSError, ValueError, struct.error) as e:
-        sys.exit("the well's bottom door: %s. Nothing written." % e)
-    print("The well's bottom door is open for the adult")
+    if not a.well_shut:
+        try:   # (unless its setting shuts it (ADULT_SHUT): the well's bottom door open for the adult, drawn and colliding with nothing, WELL_DOOR_WALLS)
+            rel = WELL_DOOR_MODEL
+            changed[rel] = model_tris_hidden(well_door_hidden(unpack(open(os.path.join(romfs, *rel.split("/")), "rb").read(), zs, dicts), WELL_DOOR_SHAPE),
+                                             WELL_PLUG_SHAPE, WELL_PLUG_FACES, 4)
+            # (the model keeps the game's size: its own size-table entry stands)
+            for wall_rel, wall_piece, wall_kinds, wall_place in WELL_DOOR_WALLS:
+                data = changed[wall_rel] if wall_rel in changed else unpack(open(os.path.join(romfs, *wall_rel.split("/")), "rb").read(), zs, dicts)
+                changed[wall_rel] = well_wall_off(data, wall_piece, wall_kinds, [wall_place])
+                sizes[wall_rel[:-3]] = len(changed[wall_rel])
+        except (OSError, ValueError, struct.error) as e:
+            sys.exit("the well's bottom door: %s. Nothing written." % e)
+        print("The well's bottom door is open for the adult")
     try:   # (every seed: Goron City's sign-order grotto gives its right chest after a wrong try, sign_grotto_fix)
         rel = SIGN_GROTTO_LOGIC
         data = changed[rel] if rel in changed else open(os.path.join(romfs, *rel.split("/")), "rb").read()

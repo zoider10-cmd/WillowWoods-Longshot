@@ -43,6 +43,7 @@ int main(int argc, char** argv) {
         CHECK("a setting's first choice is Off, the game's own", !std::strcmp(s.choices[0], "Off") || !std::strcmp(s.choices[0], "As the game has it") ||
                                                                   (!std::strcmp(s.key, "rando_bridge_medallions") && !std::strcmp(s.choices[0], "6")) ||   // (the game's own count)
                                                                   (!std::strcmp(s.key, "rando_water_gate") && !std::strcmp(s.choices[0], "Shut")) ||   // (the game's own gate)
+                                                                  (!std::strcmp(s.key, "rando_adult_doors") && !std::strcmp(s.choices[0], "Both shut")) ||   // (the game's own doors, 2026-12-06)
                                                                   (!std::strcmp(s.key, "rando_triforce_need") && !std::strcmp(s.choices[0], "All")) ||   // (every piece: the way without the setting)
                                                                   (!std::strcmp(s.key, "rando_fairy_prices") && !std::strcmp(s.choices[0], "As the shops")) ||   // (the way before the setting)
                                                                   ((!std::strcmp(s.key, "rando_maps") || !std::strcmp(s.key, "rando_boss_keys")) &&
