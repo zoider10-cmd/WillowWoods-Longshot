@@ -8,7 +8,7 @@ import { startWin, WON_FLAG } from "../src/win.ts";
 import { shown } from "../src/junk.ts";
 import { bossesFoundIn, doorLine, doorsFoundIn, inBossRoom, type Door } from "../src/doors.ts";
 import { checkOfLabel, fit, mapChecks, markShape, pictureRect, picturesFor, spread, type MapCheck, type Picture } from "../src/areamap.tsx";
-import { familyOf, level, nextOf } from "../src/progressive.ts";
+import { familyOf, level, netGives, nextOf } from "../src/progressive.ts";
 import { areaHint, hintArea, HEARD_FLAG, nearestStone, type Hint } from "../src/hints.ts";
 
 export default {
@@ -436,5 +436,36 @@ export default {
     await game.frames(30);
     assert.equal(game.rewards["00000000000000a2"], "Item_Gauntlet_Silver", "the next, once the first is held");
     assert.ok(game.logs.some((l) => l.text.startsWith("progressive: on, 1 checks")), game.logs.map((l) => l.text).join(" | "));
+  } },
+
+  "the net grants the next of a family when the game gives a tier Link has": async (_game, assert) => {
+    const hook = familyOf("Item_Hookshot");
+    assert.equal(netGives(hook, "Item_Hookshot", 1), "Item_Longshot", "the Hookshot again: the Longshot");
+    assert.equal(netGives(hook, "Item_Hookshot", 0), null, "the first: right as it is");
+    assert.equal(netGives(hook, "Item_Longshot", 1), null, "the next: right as it is");
+    assert.equal(netGives(hook, "Item_Hookshot", 2), null, "the family whole: nothing more");
+    const g = familyOf("Item_Gauntlet_Gold");
+    assert.equal(netGives(g, "Armor_Child_Gauntlet_Goron", 1), "Item_Gauntlet_Silver", "the pouch's spelling");
+    assert.equal(netGives(g, "Item_Gauntlet_Goron", 2), "Item_Gauntlet_Gold");
+  },
+
+  "a Hookshot given to a Link who has it is made the Longshot (the owner's order, 2026-12-06)": { fake: true, run: async (game, assert) => {
+    game.enterMap("test-field").setPlayer({ life: 12, maxLife: 12 });
+    await game.frames(30);
+    game.setHeld("Item_Hookshot", 1);
+    await game.frames(90);
+    game.takeItem("Item_Hookshot", 1, "pickedUp");
+    await game.frames(30);
+    const items = game.grants.map((g) => g.item);
+    assert.ok(items.includes("Item_Longshot"), `granted: ${items.join(", ")} | ${game.logs.map((l) => l.text).join(" | ")}`);
+  } },
+
+  "a first Hookshot is left as it is": { fake: true, run: async (game, assert) => {
+    game.enterMap("test-field").setPlayer({ life: 12, maxLife: 12 });
+    await game.frames(60);
+    const before = game.grants.length;
+    game.takeItem("Item_Hookshot", 1, "pickedUp");
+    await game.frames(30);
+    assert.equal(game.grants.slice(before).filter((g) => g.item.includes("shot")).length, 0, game.grants.map((g) => g.item).join(", "));
   } },
 } satisfies Tests;
