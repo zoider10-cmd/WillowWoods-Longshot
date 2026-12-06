@@ -7,7 +7,7 @@
 
 import { flags, state, update } from "longshot/game";
 import { checked, held } from "longshot/items";
-import { mount, notify, useGame, useState } from "longshot/ui";
+import { Icon, mount, notify, Text, useGame, useState } from "longshot/ui";
 import log from "longshot/log";
 import { Button, Checkbox, Column, Fact, Field, Link, Note, Progress, Row, Section } from "longshot/ui/kit";
 import { goThere, startGoThere, type Place } from "./goto.ts";
@@ -223,9 +223,16 @@ function Checks() {
         <Field>
           <Row style={{ gap: 8 }}>
             {FILTERS.map((name, i) => (
-              <Button key={name} focusKey={`show:${i}`} label={`Show: ${name}`} variant={i === filter ? "primary" : "secondary"}
+              // (the chosen one by a check mark, not the "primary" fill: its text was hard to read under the pad's
+              // focus, 2026-12-06)
+              <Button key={name} focusKey={`show:${i}`} label={`Show: ${name}`} variant="secondary"
                 help="Which checks the areas list: every one, those not done (junk left out), or those Link can get now."
-                style={{ flexGrow: 1 }} onPress={() => { filter = i; redraw(); }}>{name}</Button>
+                style={{ flexGrow: 1 }} onPress={() => { filter = i; redraw(); }}>
+                <Row style={{ gap: 6, alignItems: "center" }}>
+                  {i === filter ? <Icon name="check" /> : null}
+                  <Text>{name}</Text>
+                </Row>
+              </Button>
             ))}
           </Row>
         </Field>
