@@ -1,10 +1,14 @@
 // An area's map on the Checks page (Willow Woods's Tracker tab, gpu/vk/vk_menu.cpp tracker_area_map and its marks): the
 // area's checks where they lie, seen from above, a mark each (a chest a square, a Gold Skulltula a diamond, anything else
-// a circle), filled when in logic, and Link where he stands when he is in that map. Willow Woods drew the game's own
-// map picture behind the marks; a Longshot mod shows only pictures of its own folder, and those would be made from the
-// game, so here the marks stand alone. In a dungeon, with Link there, the checks of another floor are drawn faint.
+// a circle), filled when in logic, and Link where he stands when he is in that map. In a dungeon, with Link there, the
+// checks of another floor are drawn faint.
+// Behind the marks, as in Willow Woods, the game's own map picture of the area, when the player has copied them into
+// their own copy of the mod (tools/maps_to_mod.py: maps/index.json and maps/<name>.png, made from their own game on their
+// PC, never in this repository or a release); without them, the marks alone. A dungeon's picture is its every room at once.
 
 import { Canvas, useState } from "longshot/ui";
+import { json } from "longshot/files";
+import log from "longshot/log";
 import { Column, Note } from "longshot/ui/kit";
 import { inFolder } from "./goto.ts";
 
@@ -40,13 +44,40 @@ export function mapChecks(checks: readonly MapCheck[], link: LinkPlace | null, l
   return { folder, shown, elsewhere: placed.length - shown.length };
 }
 
+/** A map picture (maps/index.json, tools/maps_to_mod.py): its map folder, ages ("C", "A", "CA"), the PNG, its middle
+ *  in the world (x, z), its width in metres and its size in pixels. */
+export interface Picture { folder: string; ages: string; dungeon?: boolean; src: string; x: number; z: number; size: number; w: number; h: number }
+let pictures: Picture[] = [];
+
+/** Reads the pictures' list once, when the player has copied them; none else (the marks alone). */
+export function loadPictures(): Promise<number> {
+  return json("maps/index.json").then((v) => {
+    pictures = Array.isArray(v) ? (v as unknown as Picture[]).filter((p) => p && typeof p.src === "string" && p.size > 0 && p.w > 0) : [];
+    log.info(`maps: ${pictures.length} map pictures`);
+    return pictures.length;
+  }, () => { log.info("maps: no map pictures (tools/maps_to_mod.py makes them): the marks alone"); return 0; });
+}
+
+/** The pictures of a map folder for an age ("child", "adult", null not known: the child's), in the list's order (Lake
+ *  Hylia's before Hyrule Field's own, under it). */
+export function picturesFor(list: readonly Picture[], folder: string, age: string | null): Picture[] {
+  const a = age === "adult" ? "A" : "C";
+  return list.filter((p) => p.folder === folder && p.ages.includes(a));
+}
+
+/** Where a picture lies in the world: its top left (x0, z0) and bottom right (x1, z1), x to the right and z down. */
+export function pictureRect(p: Picture): { x0: number; z0: number; x1: number; z1: number } {
+  const across = p.size * p.h / p.w;
+  return { x0: p.x - p.size / 2, z0: p.z - across / 2, x1: p.x + p.size / 2, z1: p.z + across / 2 };
+}
+
 /** The view: from the map's x and z (seen from above, north up) to the canvas's px, the whole of the marks (and Link)
  *  in it with the same scale both ways. */
-export function fit(points: readonly [number, number][], w: number, h: number): (x: number, z: number) => [number, number] {
+export function fit(points: readonly [number, number][], w: number, h: number, least = 20): (x: number, z: number) => [number, number] {
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
   for (const [x, z] of points) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
   if (!isFinite(x0)) { x0 = z0 = -10; x1 = z1 = 10; }
-  const span = Math.max(x1 - x0, z1 - z0, 20);
+  const span = Math.max(x1 - x0, z1 - z0, least);
   const scale = Math.min(w - 2 * PAD, h - 2 * PAD) / span;
   const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
   return (x, z) => [w / 2 + (x - cx) * scale, h / 2 + (z - cz) * scale];
@@ -87,15 +118,26 @@ export function AreaMap({ checks, marks, link, age }: { checks: readonly MapChec
     zs = Math.max(...pts.map((p) => p[1])) - Math.min(...pts.map((p) => p[1]));
   }
   const height = Math.round(Math.max(140, Math.min(HEIGHT, xs > 0 ? (width - 2 * PAD) * zs / xs + 2 * PAD + 2 * R : HEIGHT)));
+  const pics = picturesFor(pictures, folder, here?.age ?? age);
   const draw = (d: Parameters<NonNullable<Parameters<typeof Canvas>[0]["onDraw"]>>[0]) => {
-    const at = fit(pts, width - 2 * R, height - 2 * R);
-    const placed = spread(shown.map((c) => at(c.face![0], c.face![2])).map(([x, y]) => [x + R, y + R] as [number, number]), 2 * R + 3);
+    // (with a picture, at least 60 m across: some of the ground round the marks shows)
+    const fitted = fit(pts, width - 2 * R, height - 2 * R, pics.length ? 60 : 20);
+    const at = (x: number, z: number): [number, number] => { const [px, py] = fitted(x, z); return [px + R, py + R]; };
+    const placed = spread(shown.map((c) => at(c.face![0], c.face![2])), 2 * R + 3);
     d.rect({ x: 0, y: 0, w: width, h: height, radius: 6, fill: "$surfaceSunken" });
+    if (pics.length) d.clip({ x: 0, y: 0, w: width, h: height }, (g) => {
+      for (const p of pics) {
+        const r = pictureRect(p);
+        const [ax, ay] = at(r.x0, r.z0), [bx, by] = at(r.x1, r.z1);
+        g.image(p.src, { x: ax, y: ay, w: bx - ax, h: by - ay, fit: "fill" });
+      }
+      g.rect({ x: 0, y: 0, w: width, h: height, fill: "#0000004d" });   // (a little darker: the marks stand out)
+    });
     if (here) {
       const [lx, ly] = at(here.x, here.z);
-      d.circle({ x: lx + R, y: ly + R, r: 9, fill: "#101418" });
-      d.circle({ x: lx + R, y: ly + R, r: 7, fill: "#ffffff" });
-      d.text("Link", { x: lx + R, y: ly + R + 10, color: "#ffffff", size: 14, align: "center", shadow: "#101418" });
+      d.circle({ x: lx, y: ly, r: 9, fill: "#101418" });
+      d.circle({ x: lx, y: ly, r: 7, fill: "#ffffff" });
+      d.text("Link", { x: lx, y: ly + 10, color: "#ffffff", size: 14, align: "center", shadow: "#101418" });
     }
     shown.forEach((c, i) => {
       const m = markOf.get(c.id) ?? "0";

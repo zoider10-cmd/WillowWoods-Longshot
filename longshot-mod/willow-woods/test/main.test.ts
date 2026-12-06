@@ -7,7 +7,7 @@ import { inFolder, mapFor } from "../src/goto.ts";
 import { startWin, WON_FLAG } from "../src/win.ts";
 import { shown } from "../src/junk.ts";
 import { bossesFoundIn, doorLine, doorsFoundIn, inBossRoom, type Door } from "../src/doors.ts";
-import { fit, mapChecks, markShape, spread, type MapCheck } from "../src/areamap.tsx";
+import { fit, mapChecks, markShape, pictureRect, picturesFor, spread, type MapCheck, type Picture } from "../src/areamap.tsx";
 import { areaHint, hintArea, HEARD_FLAG, nearestStone, type Hint } from "../src/hints.ts";
 
 export default {
@@ -351,6 +351,17 @@ export default {
         assert.ok(Math.hypot(apart[i][0] - apart[j][0], apart[i][1] - apart[j][1]) >= 19.9, `${i} and ${j} apart: ${JSON.stringify(apart)}`);
     assert.deepEqual(apart[0], [50, 50], "the first stays");
     assert.deepEqual(apart[3], [200, 50], "one with room stays");
+    const pics: Picture[] = [
+      { folder: "HyruleField", ages: "C", src: "maps/LakeHylia_Child_00.png", x: -200, z: 490, size: 422, w: 2000, h: 1440 },
+      { folder: "HyruleField", ages: "C", src: "maps/HyruleField_Child_00.png", x: -23, z: 197, size: 736, w: 2000, h: 1440 },
+      { folder: "HyruleField", ages: "A", src: "maps/HyruleField_Adult_00.png", x: -23, z: 197, size: 736, w: 2000, h: 1440 },
+      { folder: "FireTemple", ages: "CA", dungeon: true, src: "maps/FireTemple_All.png", x: 17, z: -3, size: 220, w: 2000, h: 1440 }];
+    assert.deepEqual(picturesFor(pics, "HyruleField", "child").map((p) => p.src), ["maps/LakeHylia_Child_00.png", "maps/HyruleField_Child_00.png"], "the lake under the field");
+    assert.deepEqual(picturesFor(pics, "HyruleField", "adult").map((p) => p.src), ["maps/HyruleField_Adult_00.png"]);
+    assert.deepEqual(picturesFor(pics, "FireTemple", null).map((p) => p.src), ["maps/FireTemple_All.png"]);
+    const r = pictureRect(pics[3]);
+    assert.deepEqual([r.x0, r.x1], [17 - 110, 17 + 110], "its width in metres, round its middle");
+    assert.ok(Math.abs((r.z1 - r.z0) - 220 * 1440 / 2000) < 1e-9 && Math.abs((r.z0 + r.z1) / 2 + 3) < 1e-9, "its height by its shape");
   },
 
   "an area opened shows its map, a mark for each check of Link's age, and Link": { fake: true, run: async (game, assert) => {
