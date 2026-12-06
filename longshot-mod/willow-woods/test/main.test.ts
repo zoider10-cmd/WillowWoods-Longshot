@@ -7,7 +7,7 @@ import { inFolder, mapFor, SETTLE_SAME, SETTLE_TRAVEL } from "../src/goto.ts";
 import { startWin, WON_FLAG } from "../src/win.ts";
 import { shown } from "../src/junk.ts";
 import { bossesFoundIn, doorLine, doorsFoundIn, inBossRoom, type Door } from "../src/doors.ts";
-import { checkOfLabel, fit, mapChecks, markShape, pictureRect, picturesFor, spread, type MapCheck, type Picture } from "../src/areamap.tsx";
+import { checkOfLabel, mapSpot, fit, mapChecks, markShape, pictureRect, picturesFor, spread, type MapCheck, type Picture } from "../src/areamap.tsx";
 import { bossDungeon, look, rodeOut, warpOutDoor, warpOutPlace } from "../src/warp.ts";
 import { chestOpened, familyOf, level, netGives, nextOf } from "../src/progressive.ts";
 import { areaHint, hintArea, HEARD_FLAG, nearestStone, type Hint } from "../src/hints.ts";
@@ -407,6 +407,10 @@ export default {
     const chosen = game.ui.canvas(game.ui.find({ kind: "Canvas" })) as { op: string; text?: string }[];
     assert.ok(!chosen.some((o) => o.op === "text" && String(o.text) === "2"), "another check's number not shown");
   } },
+  "a grotto's check is drawn at its hole in the area, any other at itself": async (_game, assert) => {
+    assert.deepEqual(mapSpot({ id: "g", name: "Chest", face: [-27, 67.6, 65.2], hole: [-17.4, 125, 52.6] }), [-17.4, 125, 52.6]);
+    assert.deepEqual(mapSpot({ id: "c", name: "Chest", face: [1, 2, 3] }), [1, 2, 3]);
+  },
   "a row's label names its area's check": async (_game, assert) => {
     const cs = [{ id: "a", name: "Chest", ages: "CA" }, { id: "b", name: "Chest (blue rupee), by the exit", ages: "CA" }] as MapCheck[];
     assert.equal(checkOfLabel(cs, "2. Chest (blue rupee), by the exit"), "b");

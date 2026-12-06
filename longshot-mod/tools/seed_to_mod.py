@@ -75,6 +75,9 @@ def read_seed(folder):
                 place = [float(v) for v in parts[4].split()]
                 put = [float(v) for v in parts[8].split()] if len(parts) > 8 and parts[8].strip() else place
                 check["at"], check["face"] = put, place   # (where Link is put, and the check itself, which he faces)
+                hole = [float(v) for v in parts[9].split()] if len(parts) > 9 and parts[9].strip() else None
+                if hole and len(hole) == 3:
+                    check["hole"] = hole   # (a grotto's check: the hole in the area that leads down to it, where its map draws it)
                 if len(parts) > 7 and parts[7] == TRIFORCE_ITEM:
                     check["piece"] = True
                 if len(parts) > 7 and parts[7] in UPGRADES:

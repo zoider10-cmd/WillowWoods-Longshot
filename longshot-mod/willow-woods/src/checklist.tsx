@@ -24,6 +24,7 @@ export interface Check extends Partial<Omit<Place, "name">> {
   area: string; name: string; id: string; piece?: boolean;
   upgrade?: string;   // (Progressive items: the upgrade the seed put here, progressive.ts)
   face?: [number, number, number];   // (the check itself, where the area's map draws it: seed_to_mod.py)
+  hole?: [number, number, number];   // (a grotto's check: its hole in the area, where the map draws it instead)
   rule?: string; after?: string[]; key?: { dungeon: string; boss: boolean };   // (the Tracker's logic: logic.ts)
 }
 export interface Triforce { need: number; total: number }

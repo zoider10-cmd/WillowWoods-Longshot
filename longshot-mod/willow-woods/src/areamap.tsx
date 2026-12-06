@@ -12,7 +12,14 @@ import log from "longshot/log";
 import { Column, Note } from "longshot/ui/kit";
 import { inFolder } from "./goto.ts";
 
-export interface MapCheck { id: string; name: string; folder?: string; ages?: string; face?: [number, number, number] }
+export interface MapCheck { id: string; name: string; folder?: string; ages?: string; face?: [number, number, number];
+  hole?: [number, number, number] }
+
+/** Where the area's map draws a check: a grotto's at its hole in the area (the grotto's room lies elsewhere in the map,
+ *  off the picture: the owner, 2026-12-06), any other at the check itself. */
+export function mapSpot(c: MapCheck): [number, number, number] {
+  return c.hole ?? c.face!;
+}
 export interface LinkPlace { map: string; x: number; y: number; z: number; age: "child" | "adult" | null }
 
 const HEIGHT = 300;
@@ -122,7 +129,7 @@ export function AreaMap({ checks, marks, link, age }: { checks: readonly MapChec
   const here = link && inFolder(link.map, folder) ? link : null;
   const markOf = new Map(checks.map((c, i) => [c.id, marks[i] ?? "0"]));
   const numberOf = new Map(checks.map((c, i) => [c.id, i + 1]));
-  const pts: [number, number][] = shown.map((c) => [c.face![0], c.face![2]]);
+  const pts: [number, number][] = shown.map((c) => [mapSpot(c)[0], mapSpot(c)[2]]);
   if (here) pts.push([here.x, here.z]);
   const pics = picturesFor(pictures, folder, here?.age ?? age);
   // (the view: with a picture, the whole of it, as the game's own map shows the area, at the page's width; without, the
@@ -144,7 +151,7 @@ export function AreaMap({ checks, marks, link, age }: { checks: readonly MapChec
       const [px, py] = fitted(x, z);
       return pics.length ? [px - PAD, py - PAD] : [px + R, py + R];
     };
-    const spots = shown.map((c) => at(c.face![0], c.face![2]));   // (where each check is: right there)
+    const spots = shown.map((c) => at(mapSpot(c)[0], mapSpot(c)[2]));   // (where each check is: right there)
     d.rect({ x: 0, y: 0, w: width, h: height, radius: 6, fill: "$surfaceSunken" });
     if (pics.length) d.clip({ x: 0, y: 0, w: width, h: height }, (g) => {
       for (const p of pics) {
@@ -161,7 +168,7 @@ export function AreaMap({ checks, marks, link, age }: { checks: readonly MapChec
       d.text("Link", { x: lx, y: ly + 7, color: "#ffffff", size: 13, align: "center", shadow: "#101418" });
     }
     const ink = (c: MapCheck) => {
-      const faint = here && Math.abs(c.face![1] - here.y) > FLOOR;
+      const faint = here && Math.abs(mapSpot(c)[1] - here.y) > FLOOR;
       return INK[markOf.get(c.id) ?? "0"] + (faint ? "66" : "");
     };
     // (every check but the chosen one: a dot in its colour on a dark rim)
