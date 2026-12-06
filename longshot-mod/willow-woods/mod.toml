@@ -2,12 +2,12 @@
 id = "willowwoods/willow-woods"
 name = "Willow Woods"
 version = "0.1.0"
-description = "The Willow Woods randomizer's game side: starting items, open-world flags, and the R item wheel opening with one usable item. Use it with a seed's mod (its romfs)."
+description = "The Willow Woods randomizer's game side: starting items, open-world flags and cutscene skips. Use it with a seed's mod (its romfs) and the R wheel fix mod."
 license = "GPL-3.0-or-later"
 api = "0.1"
 runtime = "js"
 entry = "src/main.ts"
-permissions = ["state.read", "state.write", "items.read", "items.grant", "exefs"]
+permissions = ["state.read", "state.write", "items.read", "items.grant"]
 multiplayer = "all"
 
 [game]

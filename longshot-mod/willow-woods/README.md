@@ -4,10 +4,9 @@ The Willow Woods randomizer's game side as a Longshot 4.0 mod (stage 2 of `share
 its mod API are by the MagicBeanDev team and Longshot's contributors (GPL-3.0-or-later).
 
 Use it beside a seed's mod: the folder `tools/rando/rando_seed.py` writes (`mods/rando-seed`), added to the same Longshot
-profile. This mod then gives:
+profile, with `../willow-woods-wheel` (the R item wheel's fix, bug 57: a code patch, kept apart so this
+script can change without a new code warning to accept). This mod then gives:
 
-- **the R item wheel opening with one usable item** (bug 57): `exefs/<main's build id>.ips`, one instruction, made by
-  `../tools/make_wheel_patch.py`. Longshot builds it into the game once the player accepts the mod in the Mods tab;
 - **the seed's starting items**, once to a save that lacks them;
 - **the flags a setting keeps set** in a save made before it (Open Door of Time);
 - **the cutscenes skipped**, by name (`src/skips.ts`): Longshot lets a mod skip 64 at once, so `data/seed.json` holds a

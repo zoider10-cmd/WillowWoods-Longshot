@@ -5,7 +5,7 @@
 // - the seed's starting items, given once to a save that lacks them (host/hos_main.c oot_start_items);
 // - the flags a setting keeps set in a save made before it (Open Door of Time: oot_time_door);
 // - the cutscenes skipped (oot_skip_cutscene_locked), by name, the list of the map Link is in (src/skips.ts).
-// The R item wheel's fix (bug 57) is no script: exefs/ holds it as a code patch (tools/make_wheel_patch.py).
+// The R item wheel's fix (bug 57) is no script: the mod willow-woods-wheel holds it as a code patch.
 // What the seed asks for is data/seed.json, written by tools/seed_to_mod.py from the seed's folder.
 
 import { update, state, flags } from "longshot/game";
