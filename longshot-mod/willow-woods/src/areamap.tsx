@@ -99,7 +99,9 @@ export function spread(points: readonly [number, number][], gap: number): [numbe
   return out;
 }
 
-const R = 11;   // (a mark's half size: the check's number fits in it)
+const R = 5;           // (a mark's half size: small, so a mark sits on its check, as the game's own map's do)
+const LABEL_OFF = 11;  // (a number's place from its mark, up and to the right)
+const LABEL_GAP = 15;  // (two numbers at least this far apart)
 
 /** `link`: Link when he is in one of the area's maps, else null; `age`: his age ("child", "adult"; null not known).
  *  Each mark carries its check's number, the same as its row's. */
@@ -132,8 +134,10 @@ export function AreaMap({ checks, marks, link, age }: { checks: readonly MapChec
       const [px, py] = fitted(x, z);
       return pics.length ? [px - PAD, py - PAD] : [px + R, py + R];
     };
-    const spots = shown.map((c) => at(c.face![0], c.face![2]));   // (where each check is)
-    const placed = spread(spots, 2 * R + 3);                       // (where its mark goes: moved where marks crowd)
+    const spots = shown.map((c) => at(c.face![0], c.face![2]));   // (where each check is: its mark, small, right there)
+    // (its number beside it, up and to the right; numbers that would cover each other moved apart, a thin line back to
+    //  their mark: the marks themselves never move, 2026-12-06's look had big marks pushed off their chests)
+    const labels = spread(spots.map(([x, y]) => [x + LABEL_OFF, y - LABEL_OFF] as [number, number]), LABEL_GAP);
     d.rect({ x: 0, y: 0, w: width, h: height, radius: 6, fill: "$surfaceSunken" });
     if (pics.length) d.clip({ x: 0, y: 0, w: width, h: height }, (g) => {
       for (const p of pics) {
@@ -145,42 +149,40 @@ export function AreaMap({ checks, marks, link, age }: { checks: readonly MapChec
     });
     if (here) {
       const [lx, ly] = at(here.x, here.z);
-      d.circle({ x: lx, y: ly, r: 9, fill: "#101418" });
-      d.circle({ x: lx, y: ly, r: 7, fill: "#ffffff" });
-      d.text("Link", { x: lx, y: ly + 10, color: "#ffffff", size: 14, align: "center", shadow: "#101418" });
+      d.circle({ x: lx, y: ly, r: 6, fill: "#101418" });
+      d.circle({ x: lx, y: ly, r: 4.5, fill: "#ffffff" });
+      d.text("Link", { x: lx, y: ly + 7, color: "#ffffff", size: 13, align: "center", shadow: "#101418" });
     }
-    // (a mark moved off its check: a thin line from the mark to a dot where the check is)
     shown.forEach((c, i) => {
-      const [sx, sy] = spots[i], [x, y] = placed[i];
-      if (Math.hypot(sx - x, sy - y) < 3) return;
-      const ink = INK[markOf.get(c.id) ?? "0"];
-      d.line({ x1: sx, y1: sy, x2: x, y2: y, color: "#101418", lineWidth: 4 });
-      d.line({ x1: sx, y1: sy, x2: x, y2: y, color: ink, lineWidth: 2 });
-      d.circle({ x: sx, y: sy, r: 4, fill: ink, stroke: "#101418", lineWidth: 1.5 });
+      const [sx, sy] = spots[i], [lx, ly] = labels[i];
+      if (Math.hypot(lx - sx - LABEL_OFF, ly - sy + LABEL_OFF) < 2) return;
+      d.line({ x1: sx, y1: sy, x2: lx, y2: ly, color: "#101418cc", lineWidth: 3 });
+      d.line({ x1: sx, y1: sy, x2: lx, y2: ly, color: "#ffffffaa", lineWidth: 1 });
     });
     shown.forEach((c, i) => {
       const m = markOf.get(c.id) ?? "0";
       const faint = here && Math.abs(c.face![1] - here.y) > FLOOR;
       const ink = INK[m] + (faint ? "66" : "");
       const solid = m === "L" || m === "1";
-      const [x, y] = placed[i];
+      const [x, y] = spots[i];
       const shape = markShape(c.name);
       // (a dark rim under each mark, then the mark: filled in logic or done, an outline else)
       const fill = solid ? ink : "#101418";
       if (shape === "square") {
-        d.rect({ x: x - R - 2, y: y - R - 2, w: 2 * R + 4, h: 2 * R + 4, radius: 3, fill: "#101418" });
-        d.rect({ x: x - R, y: y - R, w: 2 * R, h: 2 * R, radius: 2, fill, stroke: ink, lineWidth: 2.5 });
+        d.rect({ x: x - R - 1.5, y: y - R - 1.5, w: 2 * R + 3, h: 2 * R + 3, radius: 2, fill: "#101418" });
+        d.rect({ x: x - R, y: y - R, w: 2 * R, h: 2 * R, radius: 1, fill, stroke: ink, lineWidth: 2 });
       } else if (shape === "diamond") {
-        const q = R + 3;
-        d.path({ points: [x, y - q - 3, x + q + 3, y, x, y + q + 3, x - q - 3, y], closed: true, fill: "#101418" });
-        d.path({ points: [x, y - q, x + q, y, x, y + q, x - q, y], closed: true, fill, stroke: ink, lineWidth: 2.5 });
+        const q = R + 2;
+        d.path({ points: [x, y - q - 2, x + q + 2, y, x, y + q + 2, x - q - 2, y], closed: true, fill: "#101418" });
+        d.path({ points: [x, y - q, x + q, y, x, y + q, x - q, y], closed: true, fill, stroke: ink, lineWidth: 2 });
       } else {
-        d.circle({ x, y, r: R + 2, fill: "#101418" });
-        d.circle({ x, y, r: R, fill, stroke: ink, lineWidth: 2.5 });
+        d.circle({ x, y, r: R + 1.5, fill: "#101418" });
+        d.circle({ x, y, r: R, fill, stroke: ink, lineWidth: 2 });
       }
-      d.text(numberOf.get(c.id) ?? "", { x, y: y - 9, size: 15, weight: "bold", align: "center",
-        color: solid ? "#101418" : ink, tabular: true });
-      if (m === "J") d.line({ x1: x - R, y1: y + R, x2: x + R, y2: y - R, color: ink, lineWidth: 2.5 });
+      if (m === "J") d.line({ x1: x - R, y1: y + R, x2: x + R, y2: y - R, color: ink, lineWidth: 2 });
+      const [lx, ly] = labels[i];
+      d.text(numberOf.get(c.id) ?? "", { x: lx, y: ly - 8, size: 14, weight: "bold", align: "center",
+        color: INK[m], shadow: "#101418", shadowRing: true, tabular: true });
     });
   };
   return (
