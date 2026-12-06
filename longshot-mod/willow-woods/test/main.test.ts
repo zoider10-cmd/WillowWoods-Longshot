@@ -7,6 +7,7 @@ import { inFolder, mapFor } from "../src/goto.ts";
 import { startWin, WON_FLAG } from "../src/win.ts";
 import { shown } from "../src/junk.ts";
 import { bossesFoundIn, doorLine, doorsFoundIn, inBossRoom, type Door } from "../src/doors.ts";
+import { fit, mapChecks, markShape, type MapCheck } from "../src/areamap.tsx";
 import { areaHint, hintArea, HEARD_FLAG, nearestStone, type Hint } from "../src/hints.ts";
 
 export default {
@@ -323,5 +324,40 @@ export default {
     const t = game.ui.text();
     assert.ok(t.includes("Test Cave") && t.includes("Test Temple") && t.includes("not found yet"), t);
     assert.ok(t.includes("The boss room of") && t.includes("Fire Temple"), t);
+  } },
+  "an area's map: a mark's shape, the checks of Link's age in one map, all of them in view": async (_game, assert) => {
+    assert.equal(markShape("Gold Skulltula on the wall"), "diamond");
+    assert.equal(markShape("Chest (blue rupee), by the exit"), "square");
+    assert.equal(markShape("Heart piece"), "circle");
+    const c: MapCheck[] = [
+      { id: "1", name: "a", folder: "Field", ages: "CA", face: [0, 0, 0] },
+      { id: "2", name: "b", folder: "Field", ages: "A", face: [10, 0, 0] },
+      { id: "3", name: "c", folder: "Grotto", ages: "CA", face: [0, 0, 0] },
+      { id: "4", name: "d", folder: "Field", ages: "C" }];
+    const m = mapChecks(c, null, "child");
+    assert.equal(m.folder, "Field");
+    assert.deepEqual(m.shown.map((x) => x.id), ["1"], "the adult's and the one with no place left out");
+    assert.equal(m.elsewhere, 1);
+    assert.equal(mapChecks(c, { map: "Grotto_01", x: 0, y: 0, z: 0, age: "adult" }).folder, "Grotto", "the map Link is in");
+    const at = fit([[0, 0], [100, 50]], 300, 200);
+    for (const [x, z] of [[0, 0], [100, 50]] as const) {
+      const [px, py] = at(x, z);
+      assert.ok(px >= 0 && px <= 300 && py >= 0 && py <= 200, `${x},${z} -> ${px},${py}`);
+    }
+    assert.ok(at(100, 0)[0] > at(0, 0)[0] && at(0, 50)[1] > at(0, 0)[1], "east to the right, south down");
+  },
+
+  "an area opened shows its map, a mark for each check of Link's age, and Link": { fake: true, run: async (game, assert) => {
+    game.enterMap("test-forest").setPlayer({ life: 12, maxLife: 12, position: { x: 10, y: 0, z: 10 } });
+    await game.frames(30);
+    game.ui.host("willowwoods/willow-woods");
+    await game.waitFor(() => game.ui.query({ label: "Test Forest" }) !== null, 600);
+    if (game.ui.query({ focusKey: "check:00000000000000a1" }) === null) game.ui.activate(game.ui.find({ label: "Test Forest" }));
+    await game.frames(60);
+    const canvas = game.ui.find({ kind: "Canvas" });
+    assert.ok(canvas, game.ui.text());
+    const ops = game.ui.canvas(canvas) as { op: string; text?: string }[];
+    assert.ok(ops.some((o) => o.op === "rect"), JSON.stringify(ops).slice(0, 400));
+    assert.ok(ops.some((o) => o.op === "text" && o.text === "Link"), "Link is in this map: " + JSON.stringify(ops).slice(0, 600));
   } },
 } satisfies Tests;

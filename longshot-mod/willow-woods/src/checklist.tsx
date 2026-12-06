@@ -10,15 +10,18 @@ import { checked, held } from "longshot/items";
 import { Box, Icon, mount, notify, Text, useGame, useState } from "longshot/ui";
 import log from "longshot/log";
 import { Button, Checkbox, Column, Fact, Field, Link, Note, Progress, Row, Section } from "longshot/ui/kit";
-import { goThere, startGoThere, type Place } from "./goto.ts";
+import { goThere, inFolder, startGoThere, type Place } from "./goto.ts";
 import { startWin } from "./win.ts";
 import { FILTERS, isJunk, junkVersion, shown, startJunk, toggleJunk } from "./junk.ts";
 import { areaHint, heardLines, hintsVersion, hintTotal, startHints, type Hint } from "./hints.ts";
 import { doorLines, doorsSays, doorsVersion, startDoors, type Door } from "./doors.ts";
+import { AreaMap, type LinkPlace } from "./areamap.tsx";
+import player from "longshot/player";
 import { inLogic, LOGIC_ITEMS, STORY_TEMPLES, TEMPLE_SCENES, type Have, type Logic } from "./logic.ts";
 
 export interface Check extends Partial<Omit<Place, "name">> {
   area: string; name: string; id: string; piece?: boolean;
+  face?: [number, number, number];   // (the check itself, where the area's map draws it: seed_to_mod.py)
   rule?: string; after?: string[]; key?: { dungeon: string; boss: boolean };   // (the Tracker's logic: logic.ts)
 }
 export interface Triforce { need: number; total: number }
@@ -71,7 +74,10 @@ const counts = new Map<string, number>();
 let nextItem = 0;
 const templesDone = new Set<string>();
 const logic = new Map<string, Logic>();
-let logicFor = -1;     // (the version the answers are of)
+let logicFor = -1;
+// (where Link last stood in play, for the areas' maps: the menu stops him, and player.state() is null while it is open)
+let link: LinkPlace | null = null;
+let linkVersion = 0;     // (the version the answers are of)
 let inputs = 0;        // (bumped when an item's count or a temple changes)
 
 function readItems(): void {
@@ -126,7 +132,16 @@ function look(c: Check): void {
 
 // (a few each frame, round the list: every check read again about every 13 frames; a save loaded changes them all)
 function step(): void {
-  const map = state().map;
+  const st = state();
+  const map = st.map;
+  const p = player.state()?.position;
+  if (p && map) {
+    // (a new place only when he moved a unit or changed map: the page is not drawn again for less)
+    if (!link || link.map !== map || Math.abs(link.x - p.x) + Math.abs(link.z - p.z) + Math.abs(link.y - p.y) > 1 || link.age !== st.age) {
+      link = { map, x: p.x, y: p.y, z: p.z, age: st.age ?? null };
+      linkVersion++;
+    }
+  }
   if (map !== lastMap) { lastMap = map; counted = -1; roundAt = next; }   // (a load: its count is no news)
   for (let k = 0; k < PER_FRAME && all.length > 0; k++, next = (next + 1) % all.length) look(all[next]);
   const before = inputs;
@@ -152,8 +167,9 @@ function step(): void {
 
 // (what it shows comes in its props: a part whose props did not change is not drawn again, seen 2026-12-06: the total
 // went to 4 while Kokiri Forest's rows stayed at 0)
-function AreaSection({ area, marks, words, hint, filter, junkMode, redraw }:
-    { area: Area; marks: string; words: string; hint: string; filter: number; junkMode: boolean; redraw: () => void }) {
+function AreaSection({ area, marks, words, hint, filter, junkMode, redraw, here, age }:
+    { area: Area; marks: string; words: string; hint: string; filter: number; junkMode: boolean; redraw: () => void;
+      here: LinkPlace | null; age: string | null }) {
   const n = [...marks].filter((m) => m === "1").length;
   const now = [...marks].filter((m) => m === "L").length;
   const why = words.split("|");
@@ -174,6 +190,8 @@ function AreaSection({ area, marks, words, hint, filter, junkMode, redraw }:
               onPress={() => goThere({ name: c.name, folder: c.folder!, ages: c.ages!, at: c.at! })} />
           : <Fact key={c.id} label={c.name} value={value} />;
       })}
+      {/* (under the rows, as Willow Woods's map is under its row's words) */}
+      <AreaMap checks={area.checks} marks={marks} link={here} age={age} />
     </Section>
   );
 }
@@ -230,7 +248,7 @@ let filter = 0;
 let junkMode = false;
 
 function Checks() {
-  useGame(() => version * 1000003 + junkVersion() * 1009 + hintsVersion() * 31 + doorsVersion());
+  useGame(() => version * 1000003 + junkVersion() * 1009 + hintsVersion() * 31 + doorsVersion() + linkVersion * 7919);
   const [, setTick] = useState(0);
   const redraw = () => setTick((n) => n + 1);
   const total = areas.reduce((n, a) => n + a.checks.length, 0);
@@ -289,7 +307,8 @@ function Checks() {
         // (a shorter list leaves out an area with nothing in it)
         if (filter > 0 && ![...m.marks].some((k) => shown(k, filter))) return null;
         return <AreaSection key={a.name} area={a} marks={m.marks} words={m.words}
-          hint={HINT_WORDS[areaHint(a.name, lines)] ?? ""} filter={filter} junkMode={junkMode} redraw={redraw} />;
+          hint={HINT_WORDS[areaHint(a.name, lines)] ?? ""} filter={filter} junkMode={junkMode} redraw={redraw}
+          here={link && a.checks.some((c) => c.folder && inFolder(link!.map, c.folder)) ? link : null} age={link?.age ?? null} />;
       })}
     </Column>
   );
