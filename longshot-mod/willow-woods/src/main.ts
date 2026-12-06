@@ -20,6 +20,7 @@ import type { Hint } from "./hints.ts";
 import type { Door } from "./doors.ts";
 import { startProgressive } from "./progressive.ts";
 import { startShelves, type Shelf } from "./shelves.ts";
+import { startMagic } from "./magic.ts";
 
 export interface StartItem { item: string; ammo?: string; count?: number }
 export interface Seed {
@@ -32,6 +33,7 @@ export interface Seed {
   bosses?: Door[];                       // (Boss shuffle: boss_doors.txt)
   progressive?: boolean;                 // (Progressive items: the stamp's "progressive 1")
   shelves?: Shelf[];                     // (its shop shelves of a family: shelf_tiers.txt)
+  magic?: boolean;                       // (Magic and the fairies' gifts: the stamp's "magic 1")
 }
 
 let seed: Seed | null = null;
@@ -109,6 +111,7 @@ json("data/seed.json").then((v) => {
   if (seed.progressive)
     startProgressive((seed.checks ?? []).filter((c) => c.upgrade).map((c) => ({ id: c.id, item: c.upgrade!, name: c.name, folder: c.folder })));
   if (seed.progressive) startShelves(seed.seed, seed.shelves ?? []);
+  if (seed.magic) startMagic();
   startChecklist(seed.checks ?? [], seed.triforce ?? null, seed.hints ?? [], seed.doors ?? [], seed.bosses ?? []);
 }, (e) => log.warn(`no data/seed.json (${e}): the seed's starting items and flags are left out`));
 

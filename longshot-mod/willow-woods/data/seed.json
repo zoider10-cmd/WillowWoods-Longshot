@@ -143,5 +143,6 @@
       "actor": "Shop_Rando_test_1",
       "item": "Item_Wallet_Large"
     }
-  ]
+  ],
+  "magic": true
 }

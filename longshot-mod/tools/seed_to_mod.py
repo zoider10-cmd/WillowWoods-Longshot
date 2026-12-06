@@ -97,6 +97,8 @@ def read_seed(folder):
         if len(parts) >= 3 and parts[0] in by_id and parts[2] in (SMALL_KEY, BOSS_KEY):
             by_id[parts[0]]["key"] = {"dungeon": parts[1], "boss": parts[2] == BOSS_KEY}
     out = {"seed": m.group(1) if m else stamp, "stamp": stamp, "startItems": start, "checks": checks}
+    if re.search(r"\bmagic 1\b", stamp):   # (Magic and the fairies' gifts: rando_magic, willow-woods/src/magic.ts)
+        out["magic"] = True
     if re.search(r"\bprogressive 1\b", stamp):   # (rando_progressive: the stamp's words, tools/rando/rando_seed.py)
         out["progressive"] = True
     else:

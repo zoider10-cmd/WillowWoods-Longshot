@@ -5,6 +5,7 @@
 // gives. With Triforce Hunt, the pieces Link has: the done checks that hold one (as Willow Woods counts them,
 // host/hos_main.c oot_triforce_hunt: the piece is no item the pouch keeps), on the page and on the screen at each one.
 
+import { hasMagic, MAGIC_ITEM, MPMAX } from "./magic.ts";
 import { flags, state, update } from "longshot/game";
 import { checked, held } from "longshot/items";
 import { Box, Icon, mount, notify, Text, useGame, useState } from "longshot/ui";
@@ -87,7 +88,10 @@ function readItems(): void {
   for (let k = 0; k < PER_FRAME; k++, nextItem = (nextItem + 1) % LOGIC_ITEMS.length) {
     const item = LOGIC_ITEMS[nextItem];
     let n = 0;
-    try { n = held(item) ?? 0; } catch { n = 0; }
+    try {
+      // (the first magic is in no pouch: the meter says, as Willow Woods's oot_item_count)
+      n = item === MAGIC_ITEM ? (hasMagic(flags.has(MPMAX) ? flags.get(MPMAX) : null) ? 1 : 0) : held(item) ?? 0;
+    } catch { n = 0; }
     if ((counts.get(item) ?? 0) !== n) { counts.set(item, n); inputs++; }
   }
   if (nextItem < PER_FRAME) {   // (once a round: the temples)
