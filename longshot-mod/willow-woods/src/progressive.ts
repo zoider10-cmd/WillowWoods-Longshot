@@ -7,13 +7,15 @@
 //   reward reaches a chest as its map loads, so they are set again whenever what Link has changes, for the next map;
 // - an event's give of any upgrade (a chest's opening, a character's gift) is set to the next of its family at the give
 //   itself: right even for two upgrades of one family in one room, the second opened after the first was got;
-// - and a net under both: every item of a family the game hands Link (items.granted) is compared with what he had. A
+// - and a net under both: every upgrade check opened is compared with what Link had. A
 //   give rule added while the game runs did not always apply (the owner, 2026-12-06: the Longshot's chest first gave the
 //   Hookshot by the rule set at the start, then the Hookshot's chest gave the Hookshot again, nothing), so when the game
-//   gives a tier he already has, the mod grants the family's next itself.
+//   gives a tier he already has, the mod grants the family's next itself. The game did not report such a give
+//   (items.granted), so the net watches the upgrade's check open (items.checked) and, once its scene is over, grants
+//   the next when the family's level did not go up.
 
-import { update } from "longshot/game";
-import { grant, granted, held } from "longshot/items";
+import { state, update } from "longshot/game";
+import { checked, grant, granted, held } from "longshot/items";
 import { rewards } from "longshot/rules";
 import log from "longshot/log";
 
@@ -24,7 +26,7 @@ export const FAMILIES: readonly (readonly (readonly string[])[])[] = [
   [["Item_BombBag_Small"], ["Item_BombBag_Medium"], ["Item_BombBag_Large"]],
   [["Item_Range_Bow", "Weapon_Range_Bow"], ["Item_Quiver_Medium"], ["Item_Quiver_Large"]],
   [["Item_Range_SlingShot", "Weapon_Range_SlingShot"], ["Item_BulletBag_Medium"], ["Item_BulletBag_Large"]],
-  [["Item_Hookshot"], ["Item_Longshot"]],
+  [["Item_Hookshot", "Weapon_Range_Hookshot"], ["Item_Longshot", "Weapon_Range_Longshot"]],
   [["Item_Gauntlet_Goron", "Armor_Child_Gauntlet_Goron"], ["Item_Gauntlet_Silver", "Armor_Adult_Gauntlet_Silver"],
    ["Item_Gauntlet_Gold", "Armor_Adult_Gauntlet_Gold"]],
   [["Item_Scale_Silver"], ["Item_Scale_Gold"]],
@@ -61,11 +63,15 @@ const counts = new Map<string, number>();
 const chestRules = new Map<string, { give: string; rule: { remove(): boolean } }>();
 const giveRules = new Map<string, { give: string; rule: { remove(): boolean } }>();
 let frame = 0;
-// (the level of each family the net compares a give with: raised by every give it sees, and set from the pouch only when
-// two reads in a row agree, so never by a read made between the pouch's add and its granted event: that would take a
-// tier just got for one held before)
-const known: number[] = FAMILIES.map(() => 0);
-let lastRead: number[] | null = null;
+// (the net: each family's level at the last reads, newest last, for what Link had before a chest opened; and the
+// upgrade checks opened, waiting for the item's scene to end)
+const HISTORY = 9;   // (reads kept: 3 s)
+const history: number[][] = [];
+const opened: { id: string; family: number; before: number; at: number; sawMovie: boolean }[] = [];
+const WAIT_MAX = 30 * 60;   // (frames: an opened chest's scene not over by then is given up)
+const AFTER = 30;           // (frames in play after the scene before the pouch is read)
+const NO_SCENE = 5 * 60;    // (frames: a check opened with no scene seen is read after this, in play)
+let inPlaySince = 0;
 const EVERY = 20;   // (frames between two reads of what Link has: an upgrade got shows within a third of a second)
 
 function count(item: string): number { return counts.get(item) ?? 0; }
@@ -105,46 +111,53 @@ function read(): boolean {
   return changed;
 }
 
-/** The tier (1 up) a name is of in its family, or 0. */
-export function tierOf(family: number, name: string): number {
-  return FAMILIES[family].findIndex((tier) => tier.includes(name)) + 1;
-}
-
-/** What the net grants when the game gave `name` (of `family`) to a Link who had `before` of it: the family's next when
- *  the give was a tier he had already (and the family is not whole), else nothing. */
-export function netGives(family: number, name: string, before: number): string | null {
-  const t = tierOf(family, name);
+/** What the net grants for an upgrade check opened when Link had `before` of its family and has `after` once its scene
+ *  is over: the family's next when the opening brought him nothing of it (and the family is not whole), else nothing. */
+export function netGives(family: number, before: number, after: number): string | null {
   const f = FAMILIES[family];
-  if (t === 0 || t > before || before >= f.length) return null;
+  if (after > before || before >= f.length) return null;
   return f[before][0];
 }
 
-function sync(): void {
-  const now = FAMILIES.map((_, i) => level(i, count));
-  if (lastRead) now.forEach((v, i) => { if (v === lastRead![i]) known[i] = v; });
-  lastRead = now;
+function onChecked(e: { id: string }): void {
+  const u = upgrades.find((x) => x.id === e.id);
+  if (!u) return;
+  const f = familyOf(u.item);
+  if (f < 0) return;
+  // (the lowest of the last 3 s: the pouch may take the item a little before the chest's flag is set)
+  const before = Math.min(level(f, count), ...history.map((h) => h[f]));
+  opened.push({ id: e.id, family: f, before, at: frame, sawMovie: false });
+  log.info(`progressive: ${u.item}'s check ${e.id} opened, ${FAMILIES[f][0][0]} family at ${before}`);
 }
 
-function onGranted(e: { item: string; mod: string | null }): void {
-  const f = familyOf(e.item);
-  if (f < 0) return;
-  const before = known[f];
-  const give = e.mod === null ? netGives(f, e.item, before) : null;
-  if (give) {
-    known[f] = before + 1;
-    log.info(`progressive: the game gave ${e.item}, held already: granting ${give}`);
+function settle(): void {
+  if (!opened.length) return;
+  let mode: string | null = null;
+  try { mode = state().mode; } catch { mode = null; }
+  if (mode === "play") inPlaySince++; else inPlaySince = 0;
+  for (let i = opened.length - 1; i >= 0; i--) {
+    const o = opened[i];
+    if (mode !== "play") o.sawMovie = true;
+    const over = frame - o.at > WAIT_MAX;
+    if (!over && !((o.sawMovie || frame - o.at > NO_SCENE) && inPlaySince >= AFTER)) continue;
+    opened.splice(i, 1);
+    if (over) { log.warn(`progressive: ${o.id}'s scene never ended: not checked`); continue; }
+    read();
+    const after = level(o.family, count);
+    const give = netGives(o.family, o.before, after);
+    if (!give) continue;
+    log.info(`progressive: ${o.id} gave nothing new (${FAMILIES[o.family][0][0]} family still at ${after}): granting ${give}`);
     void grant(give).catch((err) => log.warn(`progressive: ${give} not granted: ${err}`));
-    return;
   }
-  const t = tierOf(f, e.item);
-  if (e.mod === null && t > before + 1) log.warn(`progressive: the game gave ${e.item} over the next of its family (had ${before})`);
-  known[f] = Math.max(before, t);
 }
 
 function step(): void {
-  if (++frame % EVERY) return;
+  frame++;
+  settle();
+  if (frame % EVERY) return;
   const changed = read();
-  sync();
+  history.push(FAMILIES.map((_, i) => level(i, count)));
+  if (history.length > HISTORY) history.shift();
   if (changed) {
     apply();
     log.info(`progressive: ${FAMILIES.map((f, i) => `${f[0][0].replace(/^Item_/, "")} ${level(i, count)}`).join(", ")}`);
@@ -155,9 +168,12 @@ function step(): void {
 export function startProgressive(list: readonly Upgrade[]): void {
   upgrades = list;
   read();
-  FAMILIES.forEach((_, i) => { known[i] = level(i, count); });
   apply();
-  granted.on(onGranted);
+  checked.on(onChecked);
+  // (what the game reports reaching the pouch, for the log: the net does not rest on it, as a tier Link has already
+  // was not reported in the owner's run)
+  granted.on((e) => { if (familyOf(e.item) >= 0 || /shot|Gauntlet|Bag|Quiver|Scale|Wallet/.test(e.item))
+    log.info(`progressive: reached the pouch: ${e.item} x${e.count} (${e.reason}${e.mod ? `, ${e.mod}` : ""})`); });
   log.info(`progressive: on, ${upgrades.length} checks hold an upgrade`);
   update.on(step);
 }

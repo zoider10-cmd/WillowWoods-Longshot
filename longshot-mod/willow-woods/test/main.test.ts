@@ -438,34 +438,36 @@ export default {
     assert.ok(game.logs.some((l) => l.text.startsWith("progressive: on, 1 checks")), game.logs.map((l) => l.text).join(" | "));
   } },
 
-  "the net grants the next of a family when the game gives a tier Link has": async (_game, assert) => {
+  "the net grants the next of a family when an upgrade's opening brought Link nothing of it": async (_game, assert) => {
     const hook = familyOf("Item_Hookshot");
-    assert.equal(netGives(hook, "Item_Hookshot", 1), "Item_Longshot", "the Hookshot again: the Longshot");
-    assert.equal(netGives(hook, "Item_Hookshot", 0), null, "the first: right as it is");
-    assert.equal(netGives(hook, "Item_Longshot", 1), null, "the next: right as it is");
-    assert.equal(netGives(hook, "Item_Hookshot", 2), null, "the family whole: nothing more");
+    assert.equal(netGives(hook, 1, 1), "Item_Longshot", "the Hookshot again: the Longshot");
+    assert.equal(netGives(hook, 0, 1), null, "the first: right as it is");
+    assert.equal(netGives(hook, 1, 2), null, "the next: right as it is");
+    assert.equal(netGives(hook, 2, 2), null, "the family whole: nothing more");
+    assert.equal(familyOf("Weapon_Range_Longshot"), hook, "the pouch's spelling");
     const g = familyOf("Item_Gauntlet_Gold");
-    assert.equal(netGives(g, "Armor_Child_Gauntlet_Goron", 1), "Item_Gauntlet_Silver", "the pouch's spelling");
-    assert.equal(netGives(g, "Item_Gauntlet_Goron", 2), "Item_Gauntlet_Gold");
+    assert.equal(netGives(g, 1, 1), "Item_Gauntlet_Silver");
+    assert.equal(netGives(g, 0, 0), "Item_Gauntlet_Goron");
   },
 
-  "a Hookshot given to a Link who has it is made the Longshot (the owner's order, 2026-12-06)": { fake: true, run: async (game, assert) => {
+  "an upgrade's check opened with nothing new got is followed by the next (the owner's order, 2026-12-06)": { fake: true, timeout: 1200, run: async (game, assert) => {
     game.enterMap("test-field").setPlayer({ life: 12, maxLife: 12 });
-    await game.frames(30);
-    game.setHeld("Item_Hookshot", 1);
+    game.setHeld("Armor_Child_Gauntlet_Goron", 1);
     await game.frames(90);
-    game.takeItem("Item_Hookshot", 1, "pickedUp");
-    await game.frames(30);
+    game.checkPlace("00000000000000a2");
+    await game.frames(420);
     const items = game.grants.map((g) => g.item);
-    assert.ok(items.includes("Item_Longshot"), `granted: ${items.join(", ")} | ${game.logs.map((l) => l.text).join(" | ")}`);
+    assert.ok(items.includes("Item_Gauntlet_Silver"), `granted: ${items.join(", ")} | ${game.logs.map((l) => l.text).join(" | ")}`);
   } },
 
-  "a first Hookshot is left as it is": { fake: true, run: async (game, assert) => {
+  "an upgrade's check that brought the next is left as it is": { fake: true, timeout: 1200, run: async (game, assert) => {
     game.enterMap("test-field").setPlayer({ life: 12, maxLife: 12 });
-    await game.frames(60);
+    await game.frames(90);
     const before = game.grants.length;
-    game.takeItem("Item_Hookshot", 1, "pickedUp");
+    game.checkPlace("00000000000000a2");
     await game.frames(30);
-    assert.equal(game.grants.slice(before).filter((g) => g.item.includes("shot")).length, 0, game.grants.map((g) => g.item).join(", "));
+    game.setHeld("Armor_Child_Gauntlet_Goron", 1);
+    await game.frames(420);
+    assert.equal(game.grants.slice(before).filter((g) => /Gauntlet/.test(g.item)).length, 0, game.grants.map((g) => g.item).join(", "));
   } },
 } satisfies Tests;
