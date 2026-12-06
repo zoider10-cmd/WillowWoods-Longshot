@@ -88,6 +88,17 @@ class StartItemsForm : Form {
     assert longshot_seed.start_codes([]) == ""
 
 
+def test_settings_changed():
+    made = {"rando_on": "1", "rando_seed": "42", "rando_chests": "3", "rando_start_items": "KS,SL", "vsync": "1"}
+    same = {"rando_chests": "3", "rando_quests": "0", "rando_start_items": "KS,SL"}
+    assert not longshot_seed.settings_changed(made, same, ""), "a setting the file lacks is at 0; no seed typed: the seed kept"
+    assert not longshot_seed.settings_changed(made, same, "42"), "the seed's own number typed"
+    assert longshot_seed.settings_changed(made, same, "43"), "another seed number typed"
+    assert longshot_seed.settings_changed(made, dict(same, rando_quests="1"), ""), "a setting changed"
+    assert longshot_seed.settings_changed(made, dict(same, rando_start_items="KS,SL,DS"), ""), "a starting item ticked"
+    assert longshot_seed.settings_changed({}, {"rando_start_items": "KS"}, "") and not longshot_seed.settings_changed({}, {"rando_start_items": ""}, "")
+
+
 def test_open_flags():
     assert longshot_seed.open_flags({"rando_open_door": "1", "rando_open_deku": "0"}) == (True, False, False)
     assert longshot_seed.open_flags({"rando_open_door": "2", "rando_open_forest": "1"}) == (False, False, True), \

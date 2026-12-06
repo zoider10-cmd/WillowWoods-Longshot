@@ -17,6 +17,8 @@ What it does:
      willow-woods-seed.previous).
   3. The script mod's data: seed_to_mod.py's seed.json into the profile's mods/willow-woods (--mods: the mods copied from
      this repository first: willow-woods, and the code patch mods with their patch files made).
+     --if-changed: no seed is made while the settings (and a typed seed number) are the last seed's; --play: Longshot
+     then starts the profile's game. Together: what the Willow Woods launcher's Play does.
   4. The profile's list (profile.json, the one before kept as profile.json.before-seed): the seed's mod on, any other
      Willow Woods seed off, the Willow Woods mods on (the boots' with Either age's items alone).
 The game's RomFS: --romfs, an extracted copy (Willow Woods's own game folder has one); without it Longshot extracts the
@@ -115,6 +117,24 @@ def merged(old, new):
     return "\n".join(out) + "\n"
 
 
+def settings_changed(made_with, picked, typed):
+    """whether the settings picked in the menu are not the ones the last seed was made with (the options file's lines):
+    a setting or the starting items another, or a seed number typed that is not the seed's. A line the file lacks is
+    its setting at 0 (or no starting items)."""
+    for key, value in picked.items():
+        if key != "rando_seed" and made_with.get(key, "" if key == "rando_start_items" else "0") != value:
+            return True
+    return bool(typed) and typed != made_with.get("rando_seed", "")
+
+
+def play(a):
+    """the profile's game started by Longshot (--play), left running"""
+    if a.play:
+        if not a.longshot:
+            raise SystemExit("--play needs --longshot <Longshot.exe>")
+        subprocess.Popen([a.longshot, "play", "--profile", a.profile])
+
+
 def game_running():
     """whether Longshot's game runs now (Windows: tasklist; elsewhere not asked)"""
     if os.name != "nt":
@@ -187,6 +207,8 @@ def main():
     p.add_argument("--mods", help="this repository: its Willow Woods mods are copied into the profile first")
     p.add_argument("--longshot", default=os.environ.get("LONGSHOT_BUILDER_EXE"), help="Longshot.exe, to extract the RomFS with")
     p.add_argument("--menu-settings", action="store_true", help="the settings picked in Longshot's menu (needs --longshot)")
+    p.add_argument("--if-changed", action="store_true", help="with --menu-settings: a seed is made only when the settings are not the last seed's")
+    p.add_argument("--play", action="store_true", help="then the profile's game is started (needs --longshot)")
     a = p.parse_args()
     profile_path = os.path.join(a.profile, "profile.json")
     if not os.path.isfile(profile_path):
@@ -207,12 +229,17 @@ def main():
             raise SystemExit("--menu-settings needs --longshot <Longshot.exe>")
         picked = menu_settings(a.longshot, a.profile)
         typed = picked.pop("rando_seed", "")
-        if seed is None:
-            seed = int(typed) if typed.isdigit() and int(typed) < 2 ** 31 else random.SystemRandom().randrange(2 ** 31)
-        picked["rando_seed"] = str(seed)
         # (the starting items' page, when the profile has its mod: else the options file's line is kept)
         if os.path.isdir(os.path.join(a.profile, "mods", START_MOD[1])):
             picked["rando_start_items"] = start_codes(mod_settings(a.longshot, a.profile, START_MOD[0]))
+        made_with = options(ini_path) if os.path.isfile(ini_path) else {}
+        if a.if_changed and a.seed is None and os.path.isdir(os.path.join(a.profile, *SEED_MOD[1].split("/")))                 and not settings_changed(made_with, picked, typed):
+            print("the settings are the seed's own: seed %s kept" % made_with.get("rando_seed", "?"))
+            play(a)
+            return
+        if seed is None:
+            seed = int(typed) if typed.isdigit() and int(typed) < 2 ** 31 else random.SystemRandom().randrange(2 ** 31)
+        picked["rando_seed"] = str(seed)
         old = open(ini_path, encoding="utf-8-sig", errors="replace").read() if os.path.isfile(ini_path) else ""
         with open(ini_path, "w", encoding="utf-8", newline="\n") as f:
             f.write(merged(old, picked))
@@ -271,6 +298,7 @@ def main():
         f.write("\n")
     print("seed %s is the profile's seed now (%d checks): %s" % (data["seed"], len(data["checks"]), data["stamp"]))
     print("start a new game in Longshot; a save of another seed does not fit this one")
+    play(a)
 
 
 if __name__ == "__main__":
