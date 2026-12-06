@@ -9,10 +9,62 @@ import { shown } from "../src/junk.ts";
 import { bossesFoundIn, doorLine, doorsFoundIn, inBossRoom, type Door } from "../src/doors.ts";
 import { checkOfLabel, mapSpot, fit, mapChecks, markShape, pictureRect, picturesFor, spread, type MapCheck, type Picture } from "../src/areamap.tsx";
 import { bossDungeon, look, rodeOut, warpOutDoor, warpOutPlace } from "../src/warp.ts";
-import { chestOpened, familyOf, level, netGives, nextOf } from "../src/progressive.ts";
+import { chestOpened, FAMILIES, familyOf, level, netGives, nextOf } from "../src/progressive.ts";
+import { mapOfFile, parsePlan, planText, shelfActor } from "../src/shelfplan.ts";
+import { planFor } from "../src/shelves.ts";
 import { areaHint, hintArea, HEARD_FLAG, nearestStone, type Hint } from "../src/hints.ts";
 
 export default {
+
+  "a shelf shows its family's next: its own actor, or the tier's": (game, assert) => {
+    const wallet = FAMILIES[familyOf("Item_Wallet_Large")], gaunt = FAMILIES[familyOf("Item_Gauntlet_Silver")];
+    assert.equal(shelfActor("Shop_W", "Item_Wallet_Large", wallet, 0), "Shop_W_0", "no wallet: the medium's");
+    assert.equal(shelfActor("Shop_W", "Item_Wallet_Large", wallet, 1), "Shop_W", "the medium: its own, the large");
+    assert.equal(shelfActor("Shop_W", "Item_Wallet_Large", wallet, 2), "Shop_W", "all of it: the last, its own");
+    assert.equal(shelfActor("Shop_G", "Item_Gauntlet_Silver", gaunt, 0), "Shop_G_0");
+    assert.equal(shelfActor("Shop_G", "Item_Gauntlet_Silver", gaunt, 2), "Shop_G_2");
+    assert.equal(shelfActor("Shop_G", "Armor_Adult_Gauntlet_Silver", gaunt, 3), "Shop_G_2", "either spelling");
+  },
+
+  "the shelves' plan: kept as text, a map file's map, another seed's plan changes nothing": (game, assert) => {
+    const rows = [{ file: "Banc/Market/Market_Child_Static.bcett.byml.zs", id: "00000000000000b1", actor: "Shop_W_0" }];
+    const text = planText("4247", rows);
+    assert.equal(text, "seed 4247;Banc/Market/Market_Child_Static.bcett.byml.zs|00000000000000b1|Shop_W_0");
+    assert.deepEqual(parsePlan(text, "4247"), rows);
+    assert.deepEqual(parsePlan(text, "4246"), [], "another seed's ids are another seed's maps'");
+    assert.deepEqual(parsePlan("", "4247"), []);
+    assert.equal(mapOfFile("Banc/Market/Market_Child_Static.bcett.byml.zs"), "Market_Child");
+    assert.equal(mapOfFile("Banc/ZoraDomain/ZoraDomain_Adult_Alternative_Static.bcett.byml.zs"), "ZoraDomain_Adult_Alternative");
+    const shelves = [{ file: "f", actor: "Shop_W", item: "Item_Wallet_Large" }, { file: "f", actor: "Shop_X", item: "Item_Wallet_Medium" },
+                     { file: "f", actor: "Shop_Lost", item: "Item_Wallet_Large" }];
+    const ids = (s: { actor: string }) => s.actor === "Shop_Lost" ? null : `id-${s.actor}`;
+    const levels = FAMILIES.map(() => 0);
+    assert.deepEqual(planFor(shelves, ids, levels), [{ file: "f", id: "id-Shop_W", actor: "Shop_W_0" }],
+      "the medium's shelf is its own; a shelf not found is left");
+    levels[familyOf("Item_Wallet_Large")] = 1;
+    assert.deepEqual(planFor(shelves, ids, levels), [{ file: "f", id: "id-Shop_X", actor: "Shop_X_1" }]);
+  },
+
+  "the next start changes a shelf to the tier the plan names; another seed's plan changes nothing": { fake: true,
+    // (Longshot 4.0's fake game runs the content module before it registers the mod (its session never calls
+    // set_manifest, which the game's loader does first, loader/stage.rs), so settings.get there is ContextError in a test
+    // alone; this is the check for when it does)
+    skip: "the fake game's content stage cannot read a setting yet (Longshot 4.0): tried in the game",
+    run: async (game, assert) => {
+    // (the running mod's half, finding the shelf with read.placements, answered null in the fake game whatever
+    // contentData gave it: it is tried in the game; planFor above is its choice)
+    const file = "Banc/TestMarket/TestMarket_Static.bcett.byml.zs";
+    game.setSetting("shelf_plan", planText("test", [{ file, id: "00000000000000b1", actor: "Shop_Rando_test_1_0" }]));
+    game.fresh();
+    await game.frames(5);
+    assert.equal(game.content?.error ?? null, null, `the content module ran: ${JSON.stringify(game.content)}`);
+    assert.ok(game.logs.some((l) => /shelves: 1 shelves changed/.test(l.text)), game.logs.map((l) => l.text).join(" / "));
+    assert.ok(JSON.stringify(game.content?.outputs ?? {}).includes("Shop_Rando_test_1_0"), JSON.stringify(game.content));
+    game.setSetting("shelf_plan", planText("4246", [{ file, id: "00000000000000b1", actor: "Shop_Rando_test_1_0" }]));
+    game.fresh();
+    await game.frames(5);
+    assert.ok(game.logs.some((l) => /shelves: 0 shelves changed/.test(l.text)), "another seed's plan");
+  } },
   "gives the seed's starting items once, and not one Link holds": { fake: true, run: async (game, assert) => {
     game.enterMap("test-field").setPlayer({ life: 12, maxLife: 12 });
     game.setHeld("Item_Shield_Deku", 1);

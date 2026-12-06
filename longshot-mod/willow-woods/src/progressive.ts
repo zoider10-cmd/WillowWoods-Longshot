@@ -80,6 +80,9 @@ const EVERY = 20;   // (frames between two reads of what Link has: an upgrade go
 
 function count(item: string): number { return counts.get(item) ?? 0; }
 
+/** Each family's level now (FAMILIES' order), as the last read of the pouch found it. */
+export function levelsNow(): number[] { return FAMILIES.map((_, i) => level(i, count)); }
+
 function set(rules: Map<string, { give: string; rule: { remove(): boolean } }>, key: string, give: string | null,
              where: { location?: string; gives?: string }): void {
   const had = rules.get(key);

@@ -3,7 +3,7 @@ into the mod's data/seed.json: the seed's id, its starting items, the flags a se
 placement id, map folder, ages and where Go there puts Link, its rule's letters, what the story holds it back for and
 the dungeon key it gives, from checks.txt, check_after.txt and dungeon_items.txt, for the Checks page: never what a check
 gives, but whether it holds a Triforce Piece, which the count needs, or with Progressive items an upgrade), Triforce Hunt's two numbers (triforce.txt), the
-Gossip Stones' places and hints (rando_hints.txt) and the doors and boss rooms shuffled (entrances.txt, boss_doors.txt).
+Gossip Stones' places and hints (rando_hints.txt), the shop shelves of a family (shelf_tiers.txt) and the doors and boss rooms shuffled (entrances.txt, boss_doors.txt).
 
   python -I tools/seed_to_mod.py <the seed's folder> <the willow-woods mod folder> [--open-door] [--open-deku] [--open-forest]
 
@@ -123,6 +123,17 @@ def read_seed(folder):
                 rows.append({"from": parts[0], "to": parts[1], "fromName": parts[2], "toName": parts[3]})
         if rows:
             out[key] = rows
+    # (Progressive items' shop shelves of a family: shelf_tiers.txt, "<map file>[#<n>]|<items>|<shelf actors>", each
+    # actor the item at its place; the seed's romfs has each tier's actor, "<actor>_<k>". willow-woods/src/shelfplan.ts)
+    shelves = []
+    for line in read_lines(folder, "shelf_tiers.txt"):
+        parts = line.split("|")
+        if len(parts) >= 3:
+            for item, actor in zip(parts[1].split(","), parts[2].split(",")):
+                if item and actor:
+                    shelves.append({"file": parts[0].split("#")[0], "actor": actor, "item": item})
+    if shelves and out.get("progressive"):
+        out["shelves"] = shelves
     path = os.path.join(folder, "triforce.txt")   # ("<required> <in the seed>": tools/rando/rando_seed.py TRIFORCE_FILE)
     if os.path.exists(path):
         with open(path, encoding="utf-8") as f:
@@ -176,9 +187,9 @@ def main():
         f.write("\n")
     patched = triforce_patches(a.mod, "triforce" in data)
     print("Triforce Hunt's patches: %s" % (", ".join(patched) if patched else "none (not a Triforce Hunt seed)"))
-    print("wrote %s: seed %s, %d starting items, %d flags, %d checks, %d hints, %d doors, %d boss rooms" % (
+    print("wrote %s: seed %s, %d starting items, %d flags, %d checks, %d hints, %d doors, %d boss rooms, %d shelves" % (
         out, data["seed"], len(data["startItems"]), len(data["flags"]), len(data["checks"]), len(data.get("hints", [])),
-        len(data.get("doors", [])), len(data.get("bosses", []))))
+        len(data.get("doors", [])), len(data.get("bosses", [])), len(data.get("shelves", []))))
 
 
 if __name__ == "__main__":

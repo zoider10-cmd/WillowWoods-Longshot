@@ -7,8 +7,18 @@ license = "GPL-3.0-or-later"
 api = "0.1"
 runtime = "js"
 entry = "src/main.ts"
-permissions = ["state.read", "state.write", "items.read", "items.grant", "ui.settings", "ui.hud", "storage"]
+content = "src/content.ts"
+permissions = ["state.read", "state.write", "items.read", "items.grant", "ui.settings", "ui.hud", "storage", "content.add", "content.read"]
 multiplayer = "all"
 
 [game]
 builds = ["*"]
+
+[[settings]]
+id = "shelf_plan"
+type = "text"
+label = "Shop shelves (kept by the mod)"
+help = "Which tier each shop shelf of a family shows, kept by the mod from what Link has. It changes the shelves at the next start: leave it as it is."
+maxLength = 4096
+restart = true
+default = ""

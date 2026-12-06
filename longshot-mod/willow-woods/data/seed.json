@@ -136,5 +136,12 @@
       "toName": "Water Temple"
     }
   ],
-  "progressive": true
+  "progressive": true,
+  "shelves": [
+    {
+      "file": "Banc/TestMarket/TestMarket_Static.bcett.byml.zs",
+      "actor": "Shop_Rando_test_1",
+      "item": "Item_Wallet_Large"
+    }
+  ]
 }
