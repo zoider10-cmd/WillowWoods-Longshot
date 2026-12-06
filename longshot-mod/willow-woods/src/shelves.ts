@@ -1,8 +1,10 @@
 // The shop shelves of a family (Progressive items): the running mod's half (shelfplan.ts says the whole). In play, it
 // finds each shelf's placement in its map (read.placements, once a session: the actor is the seed's shelf actor, or a
 // tier's when an earlier plan changed it, and its id the same), then keeps the plan setting to what Link's levels ask
-// for. The shelves change at the next start: the game reads a map's placements as it is started.
-import { state, update } from "longshot/game";
+// for, at each save: the plan is what the last save holds (the owner's run, 2026-12-06: a wallet bought and not saved,
+// then the save loaded without it, and the shelves were the bought wallet's). The shelves change at the next start: the
+// game reads a map's placements as it is started.
+import { saveWriting, state, update } from "longshot/game";
 import { read } from "longshot/content";
 import { get, set } from "longshot/settings";
 import log from "longshot/log";
@@ -18,6 +20,7 @@ let seedId = "";
 const ids = new Map<string, string | null>();   // (file|actor -> its placement id; null: not found)
 let finding = false;
 let frame = 0;
+let wanted: string | null = null;   // (the plan for what Link has now, kept at the next save)
 
 async function findIds(): Promise<void> {
   for (const s of shelves) {
@@ -55,11 +58,16 @@ function step(): void {
   if (state().mode !== "play") return;   // (only with a save in play: the title's levels are none)
   if (!finding) { finding = true; findIds().catch((e) => log.warn(`shelves: ${e}`)); return; }
   if (shelves.some((s) => !ids.has(`${s.file}|${s.actor}`))) return;
-  const text = planText(seedId, planFor(shelves, (s) => ids.get(`${s.file}|${s.actor}`) ?? null, levelsNow()));
-  if (text === get(PLAN_SETTING)) return;
+  wanted = planText(seedId, planFor(shelves, (s) => ids.get(`${s.file}|${s.actor}`) ?? null, levelsNow()));
+}
+
+/** At a save: the plan kept is what this save holds. */
+function keep(): void {
+  const text = wanted;
+  if (text === null || text === get(PLAN_SETTING)) return;
   try {
     set(PLAN_SETTING, text);
-    log.info(`shelves: the plan is now ${text} (the shelves change at the next start)`);
+    log.info(`shelves: saved: the plan is now ${text} (the shelves change at the next start)`);
   } catch (e) { log.warn(`shelves: the plan could not be kept: ${e}`); }
 }
 
@@ -69,5 +77,6 @@ export function startShelves(seed: string, list: readonly Shelf[]): void {
   shelves = list;
   seedId = seed;
   update.on(step);
+  saveWriting.on(keep);
   log.info(`shelves: ${list.length} shelves of a family`);
 }
