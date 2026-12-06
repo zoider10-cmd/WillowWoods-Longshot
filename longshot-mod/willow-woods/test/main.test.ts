@@ -8,7 +8,7 @@ import { startWin, WON_FLAG } from "../src/win.ts";
 import { shown } from "../src/junk.ts";
 import { bossesFoundIn, doorLine, doorsFoundIn, inBossRoom, type Door } from "../src/doors.ts";
 import { checkOfLabel, fit, mapChecks, markShape, pictureRect, picturesFor, spread, type MapCheck, type Picture } from "../src/areamap.tsx";
-import { bossDungeon, look, warpOutDoor, warpOutPlace } from "../src/warp.ts";
+import { bossDungeon, look, rodeOut, warpOutDoor, warpOutPlace } from "../src/warp.ts";
 import { chestOpened, familyOf, level, netGives, nextOf } from "../src/progressive.ts";
 import { areaHint, hintArea, HEARD_FLAG, nearestStone, type Hint } from "../src/hints.ts";
 
@@ -490,12 +490,17 @@ export default {
     assert.deepEqual(p?.at, [-44.3, 109.72, -17.63]);
     assert.equal(bossDungeon("WaterTemple_Adult"), "WaterTemple");
     assert.equal(bossDungeon("KokiriForest_Child"), null);
-    const none = { atBoss: null, rode: false };
-    const riding = look(none, "InsideJabuJabuBelly", "movie", true, true);
-    assert.deepEqual(riding, { atBoss: "InsideJabuJabuBelly", rode: true }, "a scene in the room, alive: a ride");
-    assert.deepEqual(look(riding, "InsideJabuJabuBelly", "loading", false, true), riding, "the warp's load, still in the map: kept");
-    assert.deepEqual(look(riding, "InsideJabuJabuBelly", "play", true, true), { atBoss: "InsideJabuJabuBelly", rode: false }, "play again: the boss's opening scene, no ride");
-    assert.deepEqual(look(none, "InsideJabuJabuBelly", "movie", true, false), none, "a death's scenes: no ride");
+    const J = "InsideJabuJabuBelly";
+    const none = { atBoss: null, sceneAt: null };
+    const opening = look(look(none, J, "play", true, true, 0), J, "movie", true, true, 1);
+    assert.deepEqual(opening, { atBoss: J, sceneAt: 1 }, "a scene in the room, alive");
+    const fought = look(opening, J, "play", true, true, 100);
+    assert.equal(rodeOut(fought, 100), false, "the opening scene long before: the fight, no ride");
+    const ride = look(fought, J, "movie", true, true, 200);
+    const after = look(look(ride, J, "play", true, true, 205), J, "loading", false, true, 206);
+    assert.equal(rodeOut(after, 207), true, "the ride's scene, a moment in play in the room, the load (the owner's run)");
+    assert.equal(rodeOut(look(after, J, "play", false, true, 210), 210), false, "back out of the room in play: no ride");
+    assert.deepEqual(look(none, J, "movie", true, false, 5), none, "a death's scenes: no ride");
   },
 
   "a ride out of the boss's room is followed out to the door's outside (the test seed: Morpha fought from the Fire Temple's room)": { fake: true, timeout: 1200, run: async (game, assert) => {
@@ -503,6 +508,8 @@ export default {
     await game.frames(10);
     game.setState({ mode: "movie" });
     await game.frames(30);
+    game.setState({ mode: "play" });
+    await game.frames(20);
     game.setState({ mode: "loading" }).setPlayer({ position: { x: 0, y: 0, z: 0 } });
     await game.frames(10);
     game.enterMap("LakeHylia_Adult", { age: "adult" });

@@ -60,7 +60,7 @@ let doors: readonly Door[] = [];
 let bosses: readonly Door[] = [];
 let now = 0;
 let atBoss: string | null = null;   // (the dungeon whose boss's room Link stood in at the last look in a dungeon)
-let rode = false;                   // (and a scene playing then, Link alive)
+let sceneAt: number | null = null;  // (when a scene last played there, Link alive: the ride's)
 let age: "child" | "adult" | null = null;
 let pending: { boss: string; age: "child" | "adult" | null; since: number } | null = null;
 let settled = 0;
@@ -72,32 +72,42 @@ export function bossDungeon(map: string | null): string | null {
 
 let lastSaid = "";
 
-/** What the watch keeps from a look in a boss's dungeon: in play, whether Link stands in the boss's room (a ride not
- *  begun); in a scene, a ride once he is in the room and alive; in a load or the pause, what it had (the warp's fade
- *  and load are still in the dungeon's map, the owner's run 2026-12-06: no ride was seen when a load was a look). */
-export function look(was: { atBoss: string | null; rode: boolean }, dungeon: string, mode: string, inRoom: boolean,
-                     alive: boolean): { atBoss: string | null; rode: boolean } {
-  if (mode === "play") return { atBoss: inRoom ? dungeon : null, rode: false };
-  if (mode === "movie" && inRoom && alive) return { atBoss: dungeon, rode: true };
+const RIDE_WITHIN = 60;   // (seconds: a scene in the boss's room this long before Link leaves the dungeon from it)
+
+/** What the watch keeps from a look in a boss's dungeon, `now` in seconds: whether Link stands in the boss's room, and
+ *  when a scene last played there with him alive (the warp's ride; the owner's run, 2026-12-06: the ride's scene, then
+ *  a moment in play in the room, then the load). In a load or the pause, what it had (the warp's fade and load are
+ *  still in the dungeon's map). */
+export function look(was: { atBoss: string | null; sceneAt: number | null }, dungeon: string, mode: string, inRoom: boolean,
+                     alive: boolean, now: number): { atBoss: string | null; sceneAt: number | null } {
+  if (mode === "play") return inRoom ? { atBoss: dungeon, sceneAt: was.atBoss === dungeon ? was.sceneAt : null } : { atBoss: null, sceneAt: null };
+  if (mode === "movie" && inRoom && alive) return { atBoss: dungeon, sceneAt: now };
   return was;
+}
+
+/** Whether leaving the dungeon now, after `kept`, was a warp's ride: from the boss's room, a scene there not long before. */
+export function rodeOut(kept: { atBoss: string | null; sceneAt: number | null }, now: number): boolean {
+  return kept.atBoss !== null && kept.sceneAt !== null && now - kept.sceneAt <= RIDE_WITHIN;
 }
 
 function step(f: { dt: number }): void {
   now += f.dt;
   const st = state();
-  if (st.mode === "title") { atBoss = null; rode = false; pending = null; return; }
+  if (st.mode === "title") { atBoss = null; sceneAt = null; pending = null; return; }
   const dungeon = bossDungeon(st.map);
   if (dungeon) {
     const p = player.state();
     const inRoom = !!p && inBossRoom(dungeon, p.position);
-    ({ atBoss, rode } = look({ atBoss, rode }, dungeon, st.mode, inRoom, (p?.life ?? 0) > 0));
+    ({ atBoss, sceneAt } = look({ atBoss, sceneAt }, dungeon, st.mode, inRoom, (p?.life ?? 0) > 0, now));
     if (st.age) age = st.age;
     pending = null;
-    const said = `${st.map} ${st.mode}${inRoom ? ", in the boss's room" : ""}${rode ? ", riding" : ""}`;
-    if (said !== lastSaid && (inRoom || rode)) log.info(`warp: ${said}`);
+    const riding = rodeOut({ atBoss, sceneAt }, now);
+    const said = `${st.map} ${st.mode}${inRoom ? ", in the boss's room" : ""}${riding ? ", a scene there just now" : ""}`;
+    if (said !== lastSaid && (inRoom || riding)) log.info(`warp: ${said}`);
     lastSaid = said;
     return;
   }
+  const rode = rodeOut({ atBoss, sceneAt }, now);
   if (lastSaid) { log.info(`warp: out of the dungeon into ${st.map ?? "no map"} (${st.mode})${rode ? ", after a ride" : ""}`); lastSaid = ""; }
   if (atBoss && rode) {
     pending = { boss: atBoss, age, since: now };
@@ -105,7 +115,7 @@ function step(f: { dt: number }): void {
     log.info(`warp: ${atBoss}'s boss's warp ridden${age ? ` as ${age === "child" ? "a child" : "an adult"}` : ""}`);
   }
   atBoss = null;
-  rode = false;
+  sceneAt = null;
   if (!pending) return;
   if (now - pending.since > GIVE_UP) {
     log.warn(`warp: ${pending.boss}'s warp's scenes did not end in five minutes: Link is left where he is`);
