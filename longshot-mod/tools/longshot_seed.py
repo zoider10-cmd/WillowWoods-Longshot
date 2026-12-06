@@ -77,7 +77,8 @@ def lines_of(settings):
     out = {}
     for row in settings:
         value = row.get("value")
-        out[row["id"]] = str(int(value)) if isinstance(value, (int, float)) and not isinstance(value, bool) else str(value or "").strip()
+        # (a toggle is its line's 0 or 1, a choice its index, a text as typed)
+        out[row["id"]] = str(int(value)) if isinstance(value, (bool, int, float)) else str(value or "").strip()
     return out
 
 

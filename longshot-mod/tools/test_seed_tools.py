@@ -28,6 +28,8 @@ def test_table():
     assert text.count("[[settings]]") == 3, "the two settings and the seed's number"
     assert 'id = "rando_chests"' in text and 'options = ["Off", "Overworld", "Dungeons", "All"]' in text
     assert 'help = "Which chests. \\"All\\" is every chest."' in text, text
+    quests = text[text.index('id = "rando_quests"'):]
+    assert 'type = "toggle"' in quests and "default = false" in quests and "options" not in quests, "Off and On: a tick box"
     try:
         make_settings_mod.manifest(rows * 40)
     except ValueError:
@@ -38,8 +40,9 @@ def test_table():
 
 def test_lines():
     lines = longshot_seed.lines_of([{"id": "rando_chests", "value": 3}, {"id": "rando_seed", "value": " 42 "},
-                                    {"id": "rando_quests", "value": 0}, {"id": "rando_x", "value": None}])
-    assert lines == {"rando_chests": "3", "rando_seed": "42", "rando_quests": "0", "rando_x": ""}, lines
+                                    {"id": "rando_quests", "value": True}, {"id": "rando_magic", "value": False},
+                                    {"id": "rando_x", "value": None}])
+    assert lines == {"rando_chests": "3", "rando_seed": "42", "rando_quests": "1", "rando_magic": "0", "rando_x": ""}, lines
 
 
 def test_merged():

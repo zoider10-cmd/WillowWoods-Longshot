@@ -37,11 +37,10 @@ default = 0
 
 [[settings]]
 id = "rando_quests"
-type = "choice"
+type = "toggle"
 label = "Quest rewards"
 help = "What some characters give takes part with the chests: Darunia, mini-games (the frogs of Zora's River among them), side quests, the Gold Skulltula family and the three Great Fairies of the spells (a fairy may then give only an item there is one of)."
-options = ["Off", "On"]
-default = 0
+default = false
 
 [[settings]]
 id = "rando_songs"
@@ -53,11 +52,10 @@ default = 0
 
 [[settings]]
 id = "rando_heart_pieces"
-type = "choice"
+type = "toggle"
 label = "Heart Pieces"
 help = "The 14 Pieces of Heart lying in the world and the 8 Heart Containers the bosses leave take part as chests do: each can give any item of the shuffle but keys and songs. One that gives another item shows that item lying there and in its scene, and the heart is somewhere else. Pieces given by a character or held by a chest are not these."
-options = ["Off", "On"]
-default = 0
+default = false
 
 [[settings]]
 id = "rando_shops"
@@ -93,51 +91,45 @@ default = 0
 
 [[settings]]
 id = "rando_major"
-type = "choice"
+type = "toggle"
 label = "Major items"
 help = "The big items in chests (Kokiri Sword, Bow, Megaton Hammer and the like) are shuffled too, placed so the game can be finished."
-options = ["Off", "On"]
-default = 0
+default = false
 
 [[settings]]
 id = "rando_open_deku"
-type = "choice"
+type = "toggle"
 label = "Open Deku Tree"
 help = "A new game's way to the Great Deku Tree is open from the start: Mido lets Link by without a sword and a shield."
-options = ["Off", "On"]
-default = 0
+default = false
 
 [[settings]]
 id = "rando_open_forest"
-type = "choice"
+type = "toggle"
 label = "Open forest exit"
 help = "A new game's way out of Kokiri Forest is open from the start: Link can leave before the Deku Tree is done."
-options = ["Off", "On"]
-default = 0
+default = false
 
 [[settings]]
 id = "rando_skip_intro"
-type = "choice"
+type = "toggle"
 label = "Skip opening"
 help = "A new game starts in Link's house, without the narration and Navi's flight."
-options = ["Off", "On"]
-default = 0
+default = false
 
 [[settings]]
 id = "rando_frogs"
-type = "choice"
+type = "toggle"
 label = "Frogs"
 help = "With Quest rewards: the frogs of Zora's River take part too."
-options = ["Off", "On"]
-default = 0
+default = false
 
 [[settings]]
 id = "rando_light_arrows"
-type = "choice"
+type = "toggle"
 label = "Light Arrows"
 help = "With Quest rewards: the Light Arrows Zelda gives take part too, and can be anywhere."
-options = ["Off", "On"]
-default = 0
+default = false
 
 [[settings]]
 id = "rando_start_rupees"
@@ -149,35 +141,31 @@ default = 0
 
 [[settings]]
 id = "rando_progressive"
-type = "choice"
+type = "toggle"
 label = "Progressive items"
 help = "An upgrade found gives the next one Link has not: bomb bags, the bow and quivers, the slingshot and bullet bags, Hookshot and Longshot, strength, scales, wallets, stick and nut bags, magic. A chest still shows the item it was shuffled as."
-options = ["Off", "On"]
-default = 0
+default = false
 
 [[settings]]
 id = "rando_skip_cutscenes"
-type = "choice"
+type = "toggle"
 label = "Skip cutscenes"
 help = "Cutscenes are passed over as soon as they start, with the game's own skip: Saria's goodbye, the Deku Tree's story and the like. The scenes made of talk (Saria's first words, the owl's) lose their talk, camera moves and waits and keep what they do. Song lessons go straight to the song. Chests, item scenes, the Great Fairies and the Royal Family's Tomb still play. Not the title, the opening narration or the credits."
-options = ["Off", "On"]
-default = 0
+default = false
 
 [[settings]]
 id = "rando_shop_shelves"
-type = "choice"
+type = "toggle"
 label = "Every shop shelf"
 help = "With Shops. Off: four shelves of each shop sell a shuffled item, and what a game buys again and again stays for sale (bombs, arrows, nuts, potions, shields, tunics). On: every shelf of the six shops does, each sold once; those supplies then come from grass, pots and enemies."
-options = ["Off", "On"]
-default = 0
+default = false
 
 [[settings]]
 id = "rando_sword_shield"
-type = "choice"
+type = "toggle"
 label = "Shuffle sword and shield"
 help = "The Kokiri Sword in its chest and the Deku Shield on the Kokiri shop's shelf. Off: both stay where the game has them. On: the sword's chest takes part with Major items and the shield's shelf with Shops, and the way past Mido asks for both unless Open Deku Tree is on."
-options = ["Off", "On"]
-default = 0
+default = false
 
 [[settings]]
 id = "rando_open_door"
@@ -197,19 +185,17 @@ default = 0
 
 [[settings]]
 id = "rando_rupee_fill"
-type = "choice"
+type = "toggle"
 label = "Rupees fill the wallet"
 help = "A rupee lying in the world or dropped by grass, pots and enemies fills the wallet to what it holds. Not chests, shops or prizes."
-options = ["Off", "On"]
-default = 0
+default = false
 
 [[settings]]
 id = "rando_skulltulas_day"
-type = "choice"
+type = "toggle"
 label = "Gold Skulltulas by day"
 help = "The 30 Gold Skulltulas that come out only at night are there by day too. Moves no item."
-options = ["Off", "On"]
-default = 0
+default = false
 
 [[settings]]
 id = "rando_ganon_bridge"
@@ -221,19 +207,17 @@ default = 0
 
 [[settings]]
 id = "rando_hints"
-type = "choice"
+type = "toggle"
 label = "Gossip Stone hints"
 help = "Talking to a Gossip Stone gives one of the seed's hints, each said by two stones: where a needed item is, an area on the way of the hero (it holds a needed item), or a foolish one (it holds none). No Mask of Truth needed. Moves no item: it can be turned on for a seed being played."
-options = ["Off", "On"]
-default = 0
+default = false
 
 [[settings]]
 id = "rando_ageless"
-type = "choice"
+type = "toggle"
 label = "Either age's swords"
 help = "The Kokiri Sword and the Master Sword can be equipped by both ages: young Link with the Master Sword, adult Link with the Kokiri Sword. The logic does not count on it. Moves no item."
-options = ["Off", "On"]
-default = 0
+default = false
 
 [[settings]]
 id = "rando_letter"
@@ -245,27 +229,24 @@ default = 0
 
 [[settings]]
 id = "rando_magic"
-type = "choice"
+type = "toggle"
 label = "Magic and the fairies' gifts"
 help = "The Great Fairies of the improved spin attack, doubled magic and halved damage join the shuffle (as the spell fairies do with Quest rewards), and magic becomes two items of the shuffle: the first gives the magic meter, the second doubles it. The Lens of Truth, the spells and the magic arrows no longer give magic by themselves. Needs Quest rewards."
-options = ["Off", "On"]
-default = 0
+default = false
 
 [[settings]]
 id = "rando_ageless_items"
-type = "choice"
+type = "toggle"
 label = "Either age's items"
 help = "Each age can use the other's items: young Link the Bow and its arrows, the Hammer, the Hookshots and the Iron and Hover Boots; adult Link the Slingshot, the Boomerang and Deku Sticks; both the Kokiri and Mirror Shields. Not the Biggoron's Sword for young Link. Known quirks: adult Link's Boomerang may hang in the air after it comes back (choose another item, then the Boomerang again); Link's model may look stretched for a moment or in some cutscenes. The logic does not count on it. Moves no item."
-options = ["Off", "On"]
-default = 0
+default = false
 
 [[settings]]
 id = "rando_chest_size"
-type = "choice"
+type = "toggle"
 label = "Chest size matches contents"
 help = "A chest holding a major item (one the seed's logic needs, a song or magic) is a big chest; any other is a small chest, so a chest's size tells you whether it is worth opening. Moves no item: it can be turned on for a seed being played. Big chests keep their long opening."
-options = ["Off", "On"]
-default = 0
+default = false
 
 [[settings]]
 id = "rando_bridge_medallions"
@@ -277,59 +258,52 @@ default = 0
 
 [[settings]]
 id = "rando_master_sword"
-type = "choice"
+type = "toggle"
 label = "Shuffle the Master Sword"
 help = "The Master Sword is an item of the shuffle, found in a chest or given like any other item, and the pedestal gives what the seed put there the first time young Link goes through time. Adult Link may travel without it; the logic asks for it wherever only an adult can go. Needs Open Door of Time."
-options = ["Off", "On"]
-default = 0
+default = false
 
 [[settings]]
 id = "rando_infinite_ammo"
-type = "choice"
+type = "toggle"
 label = "Infinite ammo"
 help = "Deku Sticks, Deku Nuts, bombs, Bombchus, arrows and Deku Seeds are not used up: a moment after one is used, Link has as many as before (the bag filled again). Only what Link already carries: it gives nothing he has none of. Moves no item: it can be turned on for a seed being played."
-options = ["Off", "On"]
-default = 0
+default = false
 
 [[settings]]
 id = "rando_epona_song"
-type = "choice"
+type = "toggle"
 label = "Epona by Epona's Song"
 help = "The first time adult Link plays Epona's Song where he can ride, Epona becomes his horse and comes: no ranch, no races. The Epona quest is done as well, as after Ingo's races (Ingo and Talon move on, the trade goes on, the horseback archery opens); Malon still teaches her song to young Link. Moves no item: it can be turned on for a seed being played."
-options = ["Off", "On"]
-default = 0
+default = false
 
 [[settings]]
 id = "rando_castle_guards"
-type = "choice"
+type = "toggle"
 label = "Castle guards let Link pass"
 help = "When a castle guard spots young Link on the way to Zelda, he goes back to his post and Link carries on: no talk, no being sent back to the start. The castle, Malon, Talon and everything else there are as the game has them. Moves no item: it can be turned on for a seed being played."
-options = ["Off", "On"]
-default = 0
+default = false
 
 [[settings]]
 id = "rando_free_scarecrow"
-type = "choice"
+type = "toggle"
 label = "Free Scarecrow's Song"
 help = "The Scarecrow's Song is known from the start, as L R L R L: play it at Pierre's spots to call him, with no visits to Bonooru. A save that already has a Scarecrow's Song of its own keeps it. Moves no item: it can be turned on for a seed being played."
-options = ["Off", "On"]
-default = 0
+default = false
 
 [[settings]]
 id = "rando_ocarinas"
-type = "choice"
+type = "toggle"
 label = "Shuffle the ocarinas"
 help = "Saria's Fairy Ocarina (her goodbye on the bridge) and Zelda's Ocarina of Time (at the moat) are items of the shuffle, found anywhere; every check that needs a song then needs the Fairy Ocarina too. Needs Songs (Song spots or Anywhere)."
-options = ["Off", "On"]
-default = 0
+default = false
 
 [[settings]]
 id = "rando_ageless_tunics"
-type = "choice"
+type = "toggle"
 label = "Either age's tunics"
 help = "Young Link can wear the Goron and Zora Tunics: equip them from the Equipment screen; the Goron Tunic keeps the heat off, the Zora Tunic lets him breathe underwater. He keeps his own clothes: a tunic does not show on him. The logic does not count on it. Moves no item."
-options = ["Off", "On"]
-default = 0
+default = false
 
 [[settings]]
 id = "rando_water_gate"
@@ -341,27 +315,24 @@ default = 0
 
 [[settings]]
 id = "rando_any_fish"
-type = "choice"
+type = "toggle"
 label = "Any fish wins"
 help = "At the fishing pond, any fish you hand in wins the prize, young Link's and adult Link's, whatever its size; the loach and the sinking lure win it too. Moves no item: it can be turned on for a seed being played."
-options = ["Off", "On"]
-default = 0
+default = false
 
 [[settings]]
 id = "rando_skull_kid_fast"
-type = "choice"
+type = "toggle"
 label = "Faster Skull Kid game"
 help = "The Skull Kids' ocarina game in the Lost Woods is one turn of 6 notes; winning it gives its check. The rupee prizes of the longer game are gone. Moves no item: it can be turned on for a seed being played."
-options = ["Off", "On"]
-default = 0
+default = false
 
 [[settings]]
 id = "rando_skip_tower"
-type = "choice"
+type = "toggle"
 label = "Skip the tower escape"
 help = "After Ganondorf falls, Link goes straight to the field below the tower, as if he had run out of the collapsing castle, and the Ganon fight follows. Moves no item."
-options = ["Off", "On"]
-default = 0
+default = false
 
 [[settings]]
 id = "rando_fairy_prices"
@@ -373,43 +344,38 @@ default = 0
 
 [[settings]]
 id = "rando_archery_wins"
-type = "choice"
+type = "toggle"
 label = "Archery games won"
 help = "At the end of a round of the Market's and Kakariko's shooting galleries and of the Gerudo horseback archery, Link wins the prize whatever his score: the galleries' prize, and at the horseback archery the 1000 and 1500 points prizes (the Piece of Heart first, then the quiver's). At Bombchu Bowling, a round that runs out of Bombchus is won too. Moves no item: it can be turned on for a seed being played."
-options = ["Off", "On"]
-default = 0
+default = false
 
 [[settings]]
 id = "rando_fast_push"
-type = "choice"
+type = "toggle"
 label = "Faster block pushing"
 help = "Link pushes and pulls the movable blocks twice as fast: the Forest Temple's, Dodongo's Cavern's, the Fire, Shadow and Spirit Temples' blocks, the Armos and Goron statues and the graveyard's tombstones. Moves no item: it can be turned on for a seed being played."
-options = ["Off", "On"]
-default = 0
+default = false
 
 [[settings]]
 id = "rando_soil_bottle"
-type = "choice"
+type = "toggle"
 label = "Soil Skulltulas without bugs"
 help = "With a bottle got (empty or full), the Gold Skulltula in each of the ten patches of bean soil is there without letting bugs out on the soil: walk up to it and it comes out. The rules ask for a bottle either way. Moves no item: it can be turned on for a seed being played."
-options = ["Off", "On"]
-default = 0
+default = false
 
 [[settings]]
 id = "rando_gerudo_guards"
-type = "choice"
+type = "toggle"
 label = "Gerudo guards don't jail Link"
 help = "When a Gerudo guard at the fortress catches adult Link, she goes back to her post and Link stays where he is: no talk, no being thrown in the cell or out of the fortress. The fortress, its carpenters and its checks are as the game has them. Moves no item: it can be turned on for a seed being played."
-options = ["Off", "On"]
-default = 0
+default = false
 
 [[settings]]
 id = "rando_house_hints"
-type = "choice"
+type = "toggle"
 label = "Skulltula House hints"
 help = "Talking to the cursed man in Kakariko's House of Skulltula, his line about the next reward goes on with what each reward (10, 20, 30, 40 and 50 tokens) gives in this seed, so you know which are worth collecting for. Words in English in every language, as the Gossip Stones' hints. Moves no item: it can be turned on for a seed being played."
-options = ["Off", "On"]
-default = 0
+default = false
 
 [[settings]]
 id = "rando_maps"
@@ -429,27 +395,24 @@ default = 0
 
 [[settings]]
 id = "rando_fast_crawl"
-type = "choice"
+type = "toggle"
 label = "Link crawls faster"
 help = "Link crawls through the crawlspaces twice as fast (Kokiri Forest's to the Lost Woods, the Deku Tree's, the castle's hole and the others). His crawl's animation keeps its own pace, so he slides a little. Moves no item: it can be turned on for a seed being played."
-options = ["Off", "On"]
-default = 0
+default = false
 
 [[settings]]
 id = "rando_pots"
-type = "choice"
+type = "toggle"
 label = "Pots"
 help = "Every pot in the game (about 520) is a check: the first time it is broken it drops an item of the shuffle (what a Gold Skulltula may drop), and it shows on the Tracker. A broken pot is back when you leave its area and come back; its item is given only once. Most pots borrow the logic of the nearest chest or Gold Skulltula, so a pot's rule may be off here and there."
-options = ["Off", "On"]
-default = 0
+default = false
 
 [[settings]]
 id = "rando_keyrings"
-type = "choice"
+type = "toggle"
 label = "Key rings"
 help = "With Dungeon keys on Anywhere: each dungeon's small keys are one item, a key ring, in place of a key each. Found anywhere, it gives every small key of its dungeon at once. The chests the other keys left hold blue rupees. Off: a key each, as before. Not tried in play yet."
-options = ["Off", "On"]
-default = 0
+default = false
 
 [[settings]]
 id = "rando_entrances"
@@ -461,51 +424,45 @@ default = 0
 
 [[settings]]
 id = "rando_entrances_mix"
-type = "choice"
+type = "toggle"
 label = "Mix child and adult dungeons"
 help = "With Dungeon entrances on Both and Either age's items on: a child's dungeon can be behind an adult's door and an adult's behind a child's, each only where it can be finished. Young Link in an adult's temple is little tried: his model may look wrong in its scenes. Don't change Either age's items or tunics during such a seed. Needs Dungeon entrances: Both and Either age's items. Not tried in play yet."
-options = ["Off", "On"]
-default = 0
+default = false
 
 [[settings]]
 id = "rando_boss_shuffle"
-type = "choice"
+type = "toggle"
 label = "Boss shuffle"
 help = "Walking into a boss's room sends you to another boss's fight. Gohma and King Dodongo trade places (with the Door of Time open and Open forest exit); Phantom Ganon, Volvagia, Morpha, Bongo Bongo and Twinrova change among themselves. With Either age's items, the two groups mix. After the fight, the Heart Container, reward and warp are that boss's own, and you come out of the dungeon you walked into. The seed can always be finished; the spoiler says who is where. Barinade and Ganondorf stay. Not tried in play yet."
-options = ["Off", "On"]
-default = 0
+default = false
 
 [[settings]]
 id = "rando_jabu_adult"
-type = "choice"
+type = "toggle"
 label = "Jabu-Jabu as an adult"
 help = "Adult Link can enter Jabu-Jabu's Belly by the pillar on Zora's Fountain's ice, and inside it the Bow and the Hookshot do what the Boomerang does to the tentacles. Nowhere else do they change. Not finished: Barinade's first phase still needs the Boomerang, and the items are still placed for young Link with the Boomerang, so an adult's way through is not counted on. Off: Jabu-Jabu is the game's own, for young Link, with no adult door. Not tried in play yet."
-options = ["Off", "On"]
-default = 0
+default = false
 
 [[settings]]
 id = "rando_no_logic"
-type = "choice"
+type = "toggle"
 label = "No logic"
 help = "On: every item goes anywhere it can physically be, with no thought for what you need to reach it, and Dungeon entrances and Boss shuffle drop their safety rules too. A seed made this way may be impossible to finish. The Tracker still shows its usual rules, but they no longer promise anything. Not tried in play yet."
-options = ["Off", "On"]
-default = 0
+default = false
 
 [[settings]]
 id = "rando_gerudo_card"
-type = "choice"
+type = "toggle"
 label = "Shuffle the Gerudo's Card"
 help = "The carpenters' thanks after the rescue at Gerudo's Fortress is a check, and the Gerudo's Card is an item of the shuffle, found in a chest, as a character's gift or as a Piece of Heart lying in the world. Finding it makes the Gerudo friendly without the rescue; the rescue still does too. The card is needed for nothing. Not tried in play yet."
-options = ["Off", "On"]
-default = 0
+default = false
 
 [[settings]]
 id = "rando_low_health"
-type = "choice"
+type = "toggle"
 label = "No low-health warning"
 help = "Off: the game's warning, as it has it. On: it is gone: no beep when Link's hearts run low, the hearts don't flash, and Link has no tired pose, pained face or red pulse. Getting hurt still looks and sounds as it does. Moves no item: it can be turned on for a seed being played."
-options = ["Off", "On"]
-default = 0
+default = false
 
 [[settings]]
 id = "rando_triforce_hunt"

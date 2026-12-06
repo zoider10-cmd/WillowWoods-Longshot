@@ -6,7 +6,9 @@ the same choices and the same help as the Willow Woods launcher's Randomizer pag
 
 Each setting is a choice whose id is its line's key in hookshot_options.ini (rando_chests) and whose value is the line's
 number: tools/longshot_seed.py reads them through `Longshot.exe mod settings` and writes the options file the seed maker
-reads. One more, a text: the seed's number (empty: a new one each time). Longshot allows a mod 64 settings: the table's
+reads. A setting whose choices are Off and On is a toggle (off 0, on 1): a tick box takes a mouse click, where the list
+a choice opens under the pointer took none in Longshot 4.0 (the owner, 2026-12-06: a click on an option only closed
+it; the keys and the controller step a choice as before). One more, a text: the seed's number (empty: a new one each time). Longshot allows a mod 64 settings: the table's
 63 and the seed. The mod has no script: it is its settings alone.
 """
 import argparse
@@ -16,6 +18,7 @@ import re
 MOD_ID = "willowwoods/seed-settings"
 SEED_ID = "rando_seed"
 LIMIT = 64
+TOGGLE = ["Off", "On"]   # (a setting of these two choices is a toggle)
 STRING = re.compile(r'"((?:[^"\\]|\\.)*)"')
 
 HEAD = '''#:schema https://longshot.magicbean.dev/schemas/mod.schema.json
@@ -83,6 +86,10 @@ def manifest(rows):
             raise ValueError("%s is not an id Longshot takes" % key)
         if len(set(choices)) != len(choices):
             raise ValueError("%s has a choice twice" % key)
+        if choices == TOGGLE:
+            out.append('\n[[settings]]\nid = "%s"\ntype = "toggle"\nlabel = %s\nhelp = %s\ndefault = false\n' % (
+                key, toml(cut(label, 128)), toml(cut(help_text, 1024))))
+            continue
         out.append('\n[[settings]]\nid = "%s"\ntype = "choice"\nlabel = %s\nhelp = %s\noptions = [%s]\ndefault = 0\n' % (
             key, toml(cut(label, 128)), toml(cut(help_text, 1024)), ", ".join(toml(cut(c, 128)) for c in choices)))
     return "".join(out)
