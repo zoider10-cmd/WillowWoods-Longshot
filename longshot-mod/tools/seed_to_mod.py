@@ -1,5 +1,6 @@
 """Copies what Willow Woods's script mod needs from a seed (the folder tools/rando/rando_seed.py writes, mods/rando-seed)
-into the mod's data/seed.json: the seed's id, its starting items and the flags a setting keeps set.
+into the mod's data/seed.json: the seed's id, its starting items, the flags a setting keeps set, and its checks (area, name
+and placement id, from checks.txt, for the Checks page: never what a check gives).
 
   python -I tools/seed_to_mod.py <the seed's folder> <the willow-woods mod folder> [--open-door] [--open-deku] [--open-forest]
 
@@ -36,7 +37,16 @@ def read_seed(folder):
                 if len(parts) >= 3:
                     item["ammo"], item["count"] = parts[1], int(parts[2])
                 start.append(item)
-    return {"seed": m.group(1) if m else stamp, "stamp": stamp, "startItems": start}
+    checks = []
+    path = os.path.join(folder, "checks.txt")
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                parts = line.rstrip("\r\n").split("|")
+                if line.startswith("#") or len(parts) < 7 or not re.fullmatch(r"[0-9a-f]{16}", parts[6]):
+                    continue
+                checks.append({"area": parts[0], "name": parts[1], "id": parts[6]})
+    return {"seed": m.group(1) if m else stamp, "stamp": stamp, "startItems": start, "checks": checks}
 
 
 def main():
@@ -57,7 +67,8 @@ def main():
     with open(out, "w", encoding="utf-8", newline="\n") as f:
         json.dump(data, f, indent=2)
         f.write("\n")
-    print("wrote %s: seed %s, %d starting items, %d flags" % (out, data["seed"], len(data["startItems"]), len(data["flags"])))
+    print("wrote %s: seed %s, %d starting items, %d flags, %d checks" % (out, data["seed"], len(data["startItems"]),
+                                                                        len(data["flags"]), len(data["checks"])))
 
 
 if __name__ == "__main__":

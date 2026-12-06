@@ -4,7 +4,8 @@
 // contributors, GPL-3.0-or-later):
 // - the seed's starting items, given once to a save that lacks them (host/hos_main.c oot_start_items);
 // - the flags a setting keeps set in a save made before it (Open Door of Time: oot_time_door);
-// - the cutscenes skipped (oot_skip_cutscene_locked), by name, the list of the map Link is in (src/skips.ts).
+// - the cutscenes skipped (oot_skip_cutscene_locked), by name, the list of the map Link is in (src/skips.ts);
+// - the Checks page: the seed's checks by area, and which are done (src/checklist.tsx).
 // The R item wheel's fix (bug 57) is no script: the mod willow-woods-wheel holds it as a code patch.
 // What the seed asks for is data/seed.json, written by tools/seed_to_mod.py from the seed's folder.
 
@@ -14,11 +15,13 @@ import { json } from "longshot/files";
 import log from "longshot/log";
 import { skips } from "longshot/rules";
 import { skipsFor } from "./skips.ts";
+import { startChecklist, type Check } from "./checklist.tsx";
 
 export interface StartItem { item: string; ammo?: string; count?: number }
 export interface Seed {
   seed: string; startItems: StartItem[]; flags: Record<string, number>;
   skips?: Record<string, string[]>;      // (map name's start -> the events skipped there: tools/skip_table.py)
+  checks?: Check[];                      // (the Checks page's: area, name, placement id)
 }
 
 let seed: Seed | null = null;
@@ -92,7 +95,8 @@ function armSkips(s: Seed, map: string | null): void {
 
 json("data/seed.json").then((v) => {
   seed = v as unknown as Seed;
-  log.info(`seed ${seed.seed}: ${seed.startItems.length} starting items, ${Object.keys(seed.flags).length} flags`);
+  log.info(`seed ${seed.seed}: ${seed.startItems.length} starting items, ${Object.keys(seed.flags).length} flags, ${seed.checks?.length ?? 0} checks`);
+  startChecklist(seed.checks ?? []);
 }, (e) => log.warn(`no data/seed.json (${e}): the seed's starting items and flags are left out`));
 
 update.on(() => {

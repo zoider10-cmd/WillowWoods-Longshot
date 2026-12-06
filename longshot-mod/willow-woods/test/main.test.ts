@@ -1,6 +1,7 @@
 // Willow Woods's tests: `Longshot.exe mod test` runs them over Longshot's fake game (no game run). Map names are made up.
 import type { Tests } from "longshot/testing";
 import { LIMIT, skipsFor } from "../src/skips.ts";
+import { byArea } from "../src/checklist.tsx";
 
 export default {
   "gives the seed's starting items once, and not one Link holds": { fake: true, run: async (game, assert) => {
@@ -54,6 +55,23 @@ export default {
     game.enterMap("test-field");
     await game.frames(5);
     assert.ok(game.logs.some((l) => l.text.includes("skips: no list for map test-field")));
+    assert.deepEqual(game.faults, [], "no fault");
+  } },
+
+  "checks are grouped by area, in the seed's order": async (_game, assert) => {
+    const a = byArea([{ area: "B", name: "1", id: "1" }, { area: "A", name: "2", id: "2" }, { area: "B", name: "3", id: "3" }]);
+    assert.deepEqual(a.map((x) => [x.name, x.checks.map((c) => c.name)]), [["B", ["1", "3"]], ["A", ["2"]]]);
+  },
+
+  "the Checks page lists the areas and their counts (the fake game has no placement flags to mark one done)": { fake: true, run: async (game, assert) => {
+    game.enterMap("test-field").setPlayer({ life: 12, maxLife: 12 });
+    game.ui.host("willowwoods/willow-woods");
+    await game.waitFor(() => game.ui.query("Test Forest") !== null, 600);
+    await game.frames(40);
+    const text = game.ui.text();
+    assert.ok(text.includes("Test Forest") && text.includes("Test Field"), text);
+    assert.ok(text.includes("0 of 3") && text.includes("0 / 2") && text.includes("0 / 1"), text);
+    assert.deepEqual(game.ui.reachable().missed.map((n) => n.props?.focusKey ?? n.kind), [], "every area reached by the pad");
     assert.deepEqual(game.faults, [], "no fault");
   } },
 } satisfies Tests;

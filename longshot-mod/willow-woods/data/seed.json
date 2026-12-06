@@ -24,5 +24,22 @@
     "test-forest-temple": [
       "Dm_TestTemple_0010"
     ]
-  }
+  },
+  "checks": [
+    {
+      "area": "Test Forest",
+      "name": "Chest by the tree",
+      "id": "00000000000000a1"
+    },
+    {
+      "area": "Test Forest",
+      "name": "Big chest",
+      "id": "00000000000000a2"
+    },
+    {
+      "area": "Test Field",
+      "name": "Heart piece",
+      "id": "00000000000000b1"
+    }
+  ]
 }
