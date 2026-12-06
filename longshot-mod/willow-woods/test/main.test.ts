@@ -45,13 +45,10 @@ export default {
     assert.deepEqual(planFor(shelves, ids, levels), [{ file: "f", id: "id-Shop_X", actor: "Shop_X_1" }]);
   },
 
-  "the shelves' plan is kept only when the game saves": { fake: true, run: async (game, assert) => {
+  "the shelves' plan is kept at once, a save or not": { fake: true, run: async (game, assert) => {
     game.enterMap("TestMarket").setPlayer({ life: 12, maxLife: 12 });
-    await game.frames(300);
-    assert.equal(game.setting("shelf_plan"), "", "not saved yet: nothing kept (a wallet bought and not saved is not the save's)");
-    game.saveGame();
-    await game.frames(5);
-    assert.equal(game.setting("shelf_plan"), "seed test", "kept at the save");
+    await game.waitFor(() => game.setting("shelf_plan") === "seed test", 900);
+    assert.ok(true);
   } },
 
   "the next start changes a shelf to the tier the plan names; another seed's plan changes nothing": { fake: true,

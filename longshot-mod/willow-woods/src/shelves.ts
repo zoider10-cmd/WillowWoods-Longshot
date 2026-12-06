@@ -1,9 +1,10 @@
 // The shop shelves of a family (Progressive items): the running mod's half (shelfplan.ts says the whole). In play, it
 // finds each shelf's placement in its map (read.placements, once a session: the actor is the seed's shelf actor, or a
 // tier's when an earlier plan changed it, and its id the same), then keeps the plan setting to what Link's levels ask
-// for, at each save: the plan is what the last save holds (the owner's run, 2026-12-06: a wallet bought and not saved,
-// then the save loaded without it, and the shelves were the bought wallet's). The shelves change at the next start: the
-// game reads a map's placements as it is started.
+// for, at once. The shelves change at the next start: the game reads a map's placements as it is started. (Kept at each
+// save instead, so a wallet bought and not saved would not move them (the owner's run, 2026-12-06), the plan was never
+// kept: saveWriting was not seen at the save menu's saves in Longshot 4.0, the same day. So it is kept at once again,
+// and a save loaded with less than the last run had shows the shelves one step on until the next start.)
 import { saveWriting, state, update } from "longshot/game";
 import { read } from "longshot/content";
 import { get, set } from "longshot/settings";
@@ -59,15 +60,16 @@ function step(): void {
   if (!finding) { finding = true; findIds().catch((e) => log.warn(`shelves: ${e}`)); return; }
   if (shelves.some((s) => !ids.has(`${s.file}|${s.actor}`))) return;
   wanted = planText(seedId, planFor(shelves, (s) => ids.get(`${s.file}|${s.actor}`) ?? null, levelsNow()));
+  keep();
 }
 
-/** At a save: the plan kept is what this save holds. */
+/** The plan kept: what Link has now. */
 function keep(): void {
   const text = wanted;
   if (text === null || text === get(PLAN_SETTING)) return;
   try {
     set(PLAN_SETTING, text);
-    log.info(`shelves: saved: the plan is now ${text} (the shelves change at the next start)`);
+    log.info(`shelves: the plan is now ${text} (the shelves change at the next start)`);
   } catch (e) { log.warn(`shelves: the plan could not be kept: ${e}`); }
 }
 
@@ -77,6 +79,6 @@ export function startShelves(seed: string, list: readonly Shelf[]): void {
   shelves = list;
   seedId = seed;
   update.on(step);
-  saveWriting.on(keep);
+  saveWriting.on(() => log.info("shelves: the game saves"));   // (to learn whether saveWriting is seen: above)
   log.info(`shelves: ${list.length} shelves of a family`);
 }
