@@ -1,0 +1,236 @@
+#:schema https://longshot.magicbean.dev/schemas/mod.schema.json
+# Written by tools/make_start_mod.py from the Willow Woods launcher's list (launcher/Launcher.cs StartItemsForm.Items).
+id = "willowwoods/start-items"
+name = "Willow Woods: starting items"
+version = "0.1.0"
+description = "A new game starts with the items ticked. They are taken out of the shuffle (a song stays in it), and the seed's logic counts them as held. They take effect when a new seed is made (Make a new seed)."
+license = "GPL-3.0-or-later"
+api = "0.1"
+multiplayer = "all"
+
+[game]
+builds = ["*"]
+
+[[settings]]
+id = "start_ks"
+type = "toggle"
+label = "Kokiri Sword"
+help = "A new game starts with: Kokiri Sword."
+default = false
+
+[[settings]]
+id = "start_ds"
+type = "toggle"
+label = "Deku Shield"
+help = "A new game starts with: Deku Shield."
+default = false
+
+[[settings]]
+id = "start_dk"
+type = "toggle"
+label = "Deku Sticks"
+help = "A new game starts with: Deku Sticks."
+default = false
+
+[[settings]]
+id = "start_dn"
+type = "toggle"
+label = "Deku Nuts"
+help = "A new game starts with: Deku Nuts."
+default = false
+
+[[settings]]
+id = "start_hy"
+type = "toggle"
+label = "Hylian Shield"
+help = "A new game starts with: Hylian Shield."
+default = false
+
+[[settings]]
+id = "start_sl"
+type = "toggle"
+label = "Fairy Slingshot"
+help = "A new game starts with: Fairy Slingshot."
+default = false
+
+[[settings]]
+id = "start_bm"
+type = "toggle"
+label = "Boomerang"
+help = "A new game starts with: Boomerang."
+default = false
+
+[[settings]]
+id = "start_bb"
+type = "toggle"
+label = "Bomb Bag"
+help = "A new game starts with: Bomb Bag."
+default = false
+
+[[settings]]
+id = "start_bw"
+type = "toggle"
+label = "Fairy Bow"
+help = "A new game starts with: Fairy Bow."
+default = false
+
+[[settings]]
+id = "start_hs"
+type = "toggle"
+label = "Hookshot"
+help = "A new game starts with: Hookshot."
+default = false
+
+[[settings]]
+id = "start_ls"
+type = "toggle"
+label = "Longshot"
+help = "A new game starts with: Longshot."
+default = false
+
+[[settings]]
+id = "start_hm"
+type = "toggle"
+label = "Megaton Hammer"
+help = "A new game starts with: Megaton Hammer."
+default = false
+
+[[settings]]
+id = "start_lt"
+type = "toggle"
+label = "Lens of Truth"
+help = "A new game starts with: Lens of Truth."
+default = false
+
+[[settings]]
+id = "start_ib"
+type = "toggle"
+label = "Iron Boots"
+help = "A new game starts with: Iron Boots."
+default = false
+
+[[settings]]
+id = "start_hb"
+type = "toggle"
+label = "Hover Boots"
+help = "A new game starts with: Hover Boots."
+default = false
+
+[[settings]]
+id = "start_gb"
+type = "toggle"
+label = "Goron's Bracelet"
+help = "A new game starts with: Goron's Bracelet."
+default = false
+
+[[settings]]
+id = "start_ss"
+type = "toggle"
+label = "Silver Scale"
+help = "A new game starts with: Silver Scale."
+default = false
+
+[[settings]]
+id = "start_fo"
+type = "toggle"
+label = "Fairy Ocarina"
+help = "A new game starts with: Fairy Ocarina."
+default = false
+
+[[settings]]
+id = "start_aw"
+type = "toggle"
+label = "Adult's Wallet"
+help = "A new game starts with: Adult's Wallet."
+default = false
+
+[[settings]]
+id = "start_df"
+type = "toggle"
+label = "Din's Fire"
+help = "A new game starts with: Din's Fire."
+default = false
+
+[[settings]]
+id = "start_zl"
+type = "toggle"
+label = "Zelda's Lullaby"
+help = "A new game starts with: Zelda's Lullaby."
+default = false
+
+[[settings]]
+id = "start_ep"
+type = "toggle"
+label = "Epona's Song"
+help = "A new game starts with: Epona's Song."
+default = false
+
+[[settings]]
+id = "start_sr"
+type = "toggle"
+label = "Saria's Song"
+help = "A new game starts with: Saria's Song."
+default = false
+
+[[settings]]
+id = "start_su"
+type = "toggle"
+label = "Sun's Song"
+help = "A new game starts with: Sun's Song."
+default = false
+
+[[settings]]
+id = "start_st"
+type = "toggle"
+label = "Song of Time"
+help = "A new game starts with: Song of Time."
+default = false
+
+[[settings]]
+id = "start_so"
+type = "toggle"
+label = "Song of Storms"
+help = "A new game starts with: Song of Storms."
+default = false
+
+[[settings]]
+id = "start_mi"
+type = "toggle"
+label = "Minuet of Forest"
+help = "A new game starts with: Minuet of Forest."
+default = false
+
+[[settings]]
+id = "start_bf"
+type = "toggle"
+label = "Bolero of Fire"
+help = "A new game starts with: Bolero of Fire."
+default = false
+
+[[settings]]
+id = "start_se"
+type = "toggle"
+label = "Serenade of Water"
+help = "A new game starts with: Serenade of Water."
+default = false
+
+[[settings]]
+id = "start_nc"
+type = "toggle"
+label = "Nocturne of Shadow"
+help = "A new game starts with: Nocturne of Shadow."
+default = false
+
+[[settings]]
+id = "start_rq"
+type = "toggle"
+label = "Requiem of Spirit"
+help = "A new game starts with: Requiem of Spirit."
+default = false
+
+[[settings]]
+id = "start_pr"
+type = "toggle"
+label = "Prelude of Light"
+help = "A new game starts with: Prelude of Light."
+default = false

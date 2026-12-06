@@ -7,6 +7,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import longshot_seed  # noqa: E402
 import make_settings_mod  # noqa: E402
+import make_start_mod  # noqa: E402
 
 HEADER = '''
 #define OOT_RANDO_SETTINGS(X) \\
@@ -67,6 +68,24 @@ def test_set_mods():
     assert by["willowwoods/child-boots"]["on"] is False, "the boots' patch with Either age's items alone"
     assert "willowwoods/seed-settings" not in by, "a mod the profile has no folder of is not listed"
     assert {m["id"]: m for m in longshot_seed.set_mods(profile, True, have)["mods"]}["willowwoods/child-boots"]["on"] is True
+
+
+def test_start_items():
+    launcher = """class Other { }
+class StartItemsForm : Form {
+    internal static readonly string[][] Items = {
+        new[] { "KS", "Kokiri Sword" }, new[] { "SL", "Fairy Slingshot" },
+        new[] { "ZL", "Zelda's Lullaby" } };
+    new[] { "XX", "not an item" }
+"""
+    rows = make_start_mod.items(launcher)
+    assert rows == [("KS", "Kokiri Sword"), ("SL", "Fairy Slingshot"), ("ZL", "Zelda's Lullaby")], rows
+    text = make_start_mod.manifest(rows)
+    assert text.count("[[settings]]") == 3 and 'id = "start_ks"' in text and "label = \"Zelda's Lullaby\"" in text, text
+    picked = [{"id": "start_ks", "value": True}, {"id": "start_sl", "value": False}, {"id": "start_zl", "value": True},
+              {"id": "other", "value": True}]
+    assert longshot_seed.start_codes(picked) == "KS,ZL", "the ticked ones, in the page's order"
+    assert longshot_seed.start_codes([]) == ""
 
 
 def test_open_flags():

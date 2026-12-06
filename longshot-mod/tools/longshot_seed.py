@@ -9,7 +9,9 @@ What it does:
      launcher keeps in its game folder (rando_on, rando_seed, rando_chests...). --options copies one there first.
      --menu-settings: the settings are the ones picked in Longshot's menu, on the page of the mod Willow Woods: seed
      settings (willow-woods-settings, made by make_settings_mod.py), read through `Longshot.exe mod settings` and
-     written into that file (its other lines, such as rando_start_items, kept); an empty seed number is a new one.
+     written into that file (its other lines kept); an empty seed number is a new one. The starting items are the
+     ones ticked on the page of the mod Willow Woods: starting items (willow-woods-start, make_start_mod.py), written
+     as the file's rando_start_items line; without that mod in the profile the file's own line is kept.
   2. The seed: Willow Woods's rando_seed.py run with those settings (it reads them from the file), writing the seed's
      mod into that folder, which is then the profile's mods/willow-woods-seed (the one before kept beside it as
      willow-woods-seed.previous).
@@ -39,8 +41,10 @@ import seed_to_mod  # noqa: E402
 WORK = "willow-woods-seed-maker"
 SEED_MOD = ("local/willow-woods-seed", "mods/willow-woods-seed")
 MODS = (("willowwoods/willow-woods", "willow-woods"), ("willowwoods/wheel-fix", "willow-woods-wheel"),
-        ("willowwoods/child-boots", "willow-woods-boots"), ("willowwoods/seed-settings", "willow-woods-settings"))
+        ("willowwoods/child-boots", "willow-woods-boots"), ("willowwoods/seed-settings", "willow-woods-settings"),
+        ("willowwoods/start-items", "willow-woods-start"))
 SETTINGS_MOD = "willowwoods/seed-settings"
+START_MOD = ("willowwoods/start-items", "willow-woods-start")
 PATCH_TOOLS = {"willow-woods-wheel": "make_wheel_patch.py", "willow-woods-boots": "make_boots_patch.py"}
 # (the script mod's files a copy leaves: the seed's own data, written after, and what a player's run made)
 KEEP = ("data", "maps")
@@ -57,10 +61,9 @@ def options(path):
     return out
 
 
-def menu_settings(longshot, profile):
-    """the seed settings mod's values as the options file's lines, {key: text}: each choice its number, the seed's
-    number as typed (empty: none)"""
-    ran = subprocess.run([longshot, "--profile", profile, "--output", "json", "mod", "settings", SETTINGS_MOD],
+def mod_settings(longshot, profile, mod):
+    """a mod's declared settings as Longshot lists them (`mod settings`): [{id, value, ...}], in the mod's order"""
+    ran = subprocess.run([longshot, "--profile", profile, "--output", "json", "mod", "settings", mod],
                          capture_output=True, text=True, encoding="utf-8", errors="replace")
     try:
         said = json.loads(ran.stdout)
@@ -69,7 +72,21 @@ def menu_settings(longshot, profile):
     if not said.get("ok"):
         raise SystemExit("Longshot did not give the seed settings (is the mod Willow Woods: seed settings in the profile?): %s"
                          % json.dumps(said)[:600])
-    return lines_of(said["result"]["settings"])
+    return said["result"]["settings"]
+
+
+def menu_settings(longshot, profile):
+    """the seed settings mod's values as the options file's lines, {key: text}: each choice its number, the seed's
+    number as typed (empty: none)"""
+    return lines_of(mod_settings(longshot, profile, SETTINGS_MOD))
+
+
+def start_codes(settings):
+    """the starting items ticked on the starting items mod's page, as the options file's rando_start_items value: the
+    codes of the toggles that are on (start_ks: KS), in the page's order ("" none)"""
+    prefix = "start_"
+    return ",".join(row["id"][len(prefix):].upper() for row in settings
+                    if str(row.get("id", "")).startswith(prefix) and row.get("value") is True)
 
 
 def lines_of(settings):
@@ -193,6 +210,9 @@ def main():
         if seed is None:
             seed = int(typed) if typed.isdigit() and int(typed) < 2 ** 31 else random.SystemRandom().randrange(2 ** 31)
         picked["rando_seed"] = str(seed)
+        # (the starting items' page, when the profile has its mod: else the options file's line is kept)
+        if os.path.isdir(os.path.join(a.profile, "mods", START_MOD[1])):
+            picked["rando_start_items"] = start_codes(mod_settings(a.longshot, a.profile, START_MOD[0]))
         old = open(ini_path, encoding="utf-8-sig", errors="replace").read() if os.path.isfile(ini_path) else ""
         with open(ini_path, "w", encoding="utf-8", newline="\n") as f:
             f.write(merged(old, picked))
