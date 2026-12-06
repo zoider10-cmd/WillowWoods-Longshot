@@ -7,7 +7,7 @@
 
 import { flags, state, update } from "longshot/game";
 import { checked, held } from "longshot/items";
-import { Icon, mount, notify, Text, useGame, useState } from "longshot/ui";
+import { Box, Icon, mount, notify, Text, useGame, useState } from "longshot/ui";
 import log from "longshot/log";
 import { Button, Checkbox, Column, Fact, Field, Link, Note, Progress, Row, Section } from "longshot/ui/kit";
 import { goThere, startGoThere, type Place } from "./goto.ts";
@@ -178,6 +178,28 @@ function AreaSection({ area, marks, words, hint, filter, junkMode, redraw }:
   );
 }
 
+// (the Doors and bosses tables: the dungeon's name at the start, where it leads at the end, every other row shaded, as
+// Willow Woods's panel; not Fact, whose label's narrow column broke the dungeons' names in two, 2026-12-06)
+function doorRows(rows: { key: string; label: string; value: string | null }[], from: string, to: string) {
+  if (rows.length === 0) return null;
+  return (
+    <Column>
+      <Box style={{ flexDirection: "row", padding: { left: 14, right: 14, top: 8 } }}>
+        <Text style={{ flexGrow: 1, color: "$muted", fontSize: "$text.small" }}>{from}</Text>
+        <Text style={{ color: "$muted", fontSize: "$text.small" }}>{to}</Text>
+      </Box>
+      {rows.map((r, i) => (
+        <Box key={r.key} style={{ flexDirection: "row", gap: 12, padding: { left: 14, right: 14, top: 3, bottom: 3 },
+                                  borderRadius: "$radius.small", ...(i % 2 ? { background: "$surfaceSunken" } : {}) }}>
+          <Text style={{ flexGrow: 1, flexShrink: 1, minSize: { width: 0 } }} maxLines={1}>{r.label}</Text>
+          <Text style={{ textWrapMode: "noWrap", color: r.value === null ? "$muted" : r.value === "itself" || r.value === "its own boss" ? "$ink" : "$inkBright" }}>
+            {r.value ?? "not found yet"}</Text>
+        </Box>
+      ))}
+    </Column>
+  );
+}
+
 // (an area a hint heard names: first in its row, as Willow Woods's area rows say it)
 const HINT_WORDS: Record<number, string> = { 1: "Foolish", 2: "Hinted" };
 
@@ -254,8 +276,9 @@ function Checks() {
       ) : null}
       {doorsSays() !== null ? (
         <Section title="Doors and bosses" id="doors" shut value={doorsSays()!}>
-          <Note tone="muted">Where a dungeon's door leads, and whose boss a boss room has, shows once Link has been through it.</Note>
-          {doorLines().map((d) => <Fact key={d.key} label={d.label} value={d.value} />)}
+          <Note tone="muted" small>Each shows once Link has been through it.</Note>
+          {doorRows(doorLines().filter((d) => !d.boss), "The door of", "leads to")}
+          {doorRows(doorLines().filter((d) => d.boss), "The boss room of", "has the boss of")}
         </Section>
       ) : null}
       {areas.map((a) => {

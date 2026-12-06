@@ -294,7 +294,7 @@ export default {
     assert.deepEqual(doorsFoundIn(doors, null), []);
     assert.equal(doorLine(doors[0], false, false), null);
     assert.equal(doorLine(doors[0], true, false), "Water Temple");
-    assert.equal(doorLine(doors[1], true, false), "its own dungeon");
+    assert.equal(doorLine(doors[1], true, false), "itself");
     assert.equal(doorLine(doors[1], true, true), "its own boss");
     const room = { x: -4.5, y: 131.4, z: -70 };   // (by the Water Temple's boss's room's start)
     assert.ok(inBossRoom("WaterTemple", room));
@@ -318,10 +318,10 @@ export default {
     game.ui.host("willowwoods/willow-woods");
     await game.waitFor(() => game.ui.query({ label: "Doors and bosses" }) !== null, 600);
     assert.ok(game.ui.text().includes("1 of 2 doors, 0 of 1 boss rooms found"), game.ui.text());
-    if (!game.ui.text().includes("Test Cave's door")) game.ui.activate(game.ui.find({ label: "Doors and bosses" }));
+    if (!game.ui.text().includes("not found yet")) game.ui.activate(game.ui.find({ label: "Doors and bosses" }));
     await game.frames(30);
     const t = game.ui.text();
-    assert.ok(t.includes("Test Cave's door") && t.includes("Test Temple"), t);
-    assert.ok(t.includes("Fire Temple's boss room"), t);
+    assert.ok(t.includes("Test Cave") && t.includes("Test Temple") && t.includes("not found yet"), t);
+    assert.ok(t.includes("The boss room of") && t.includes("Fire Temple"), t);
   } },
 } satisfies Tests;

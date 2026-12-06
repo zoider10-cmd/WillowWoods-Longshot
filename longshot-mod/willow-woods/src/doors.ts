@@ -45,15 +45,15 @@ export function doorCounts(): { doors: number; doorsFound: number; bosses: numbe
 /** A line of the table: where a door (a boss room) leads once found; null not found yet. */
 export function doorLine(d: Door, seen: boolean, boss: boolean): string | null {
   if (!seen) return null;
-  if (d.from === d.to) return boss ? "its own boss" : "its own dungeon";
+  if (d.from === d.to) return boss ? "its own boss" : "itself";
   return d.toName;
 }
 
-/** The page's lines: the doors, then the boss rooms, each with its words ("?" not found yet). */
-export function doorLines(): { key: string; label: string; value: string }[] {
+/** The page's lines: the doors, then the boss rooms, each its dungeon's name and where it leads (null not found yet). */
+export function doorLines(): { key: string; boss: boolean; label: string; value: string | null }[] {
   return [
-    ...doors.map((d) => ({ key: `door:${d.from}`, label: `${d.fromName}'s door`, value: doorLine(d, doorsSeen.has(d.from), false) ?? "?" })),
-    ...bosses.map((b) => ({ key: `boss:${b.from}`, label: `${b.fromName}'s boss room`, value: doorLine(b, bossesSeen.has(b.from), true) ?? "?" })),
+    ...doors.map((d) => ({ key: `door:${d.from}`, boss: false, label: d.fromName, value: doorLine(d, doorsSeen.has(d.from), false) })),
+    ...bosses.map((b) => ({ key: `boss:${b.from}`, boss: true, label: b.fromName, value: doorLine(b, bossesSeen.has(b.from), true) })),
   ];
 }
 
