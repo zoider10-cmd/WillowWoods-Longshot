@@ -14,6 +14,7 @@ import argparse
 import json
 import os
 import re
+import shutil
 
 # (tools/rando/rando_seed.py OPEN_DOOR: set as the flags' defaults for a new game; the script sets them again in a save
 # made before, as host/hos_main.c oot_time_door does)
@@ -128,6 +129,30 @@ def read_seed(folder):
     return out
 
 
+# (Triforce Hunt's ending, willow-woods/src/win.ts: the patches that add its flag and let the plain arrival
+# (Dm_SY_BancChangeArrive) go on to the seed's WillowTriforceWin. Only a Triforce Hunt seed has that event: with the
+# patches and a seed without it, every plain arrival (Dodongo's Cavern's door, a teleport into it) stayed black, the
+# game in play under the loading fade (the owner, 2026-12-06). So they are the mod's patches only for such a seed.)
+TRIFORCE_PATCHES = "triforce-patches"
+
+
+def triforce_patches(mod, on):
+    """the mod's patches/ holds the Triforce Hunt's patches when on, and none of them when not; the file names written"""
+    src = os.path.join(mod, TRIFORCE_PATCHES)
+    names = []
+    for root, _, files in os.walk(src):
+        for name in files:
+            rel = os.path.relpath(os.path.join(root, name), src)
+            out = os.path.join(mod, "patches", rel)
+            if on:
+                os.makedirs(os.path.dirname(out), exist_ok=True)
+                shutil.copyfile(os.path.join(root, name), out)
+                names.append(rel.replace(os.sep, "/"))
+            elif os.path.exists(out):
+                os.remove(out)
+    return names
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("seed")
@@ -146,6 +171,8 @@ def main():
     with open(out, "w", encoding="utf-8", newline="\n") as f:
         json.dump(data, f, indent=2)
         f.write("\n")
+    patched = triforce_patches(a.mod, "triforce" in data)
+    print("Triforce Hunt's patches: %s" % (", ".join(patched) if patched else "none (not a Triforce Hunt seed)"))
     print("wrote %s: seed %s, %d starting items, %d flags, %d checks, %d hints, %d doors, %d boss rooms" % (
         out, data["seed"], len(data["startItems"]), len(data["flags"]), len(data["checks"]), len(data.get("hints", [])),
         len(data.get("doors", [])), len(data.get("bosses", []))))

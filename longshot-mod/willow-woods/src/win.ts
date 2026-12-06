@@ -1,6 +1,7 @@
 // Triforce Hunt's win: the seed's own event WillowTriforceWin (the game's ending and credits, tools/rando/rando_seed.py
 // triforce_win_flow). Willow Woods asked for it from host code (host/hos_main.c oot_triforce_hunt); a script mod has no
-// call to start an event, so the mod's patches/ do it: a flag of the game's list (WillowTriforceWon, not saved) and, at
+// call to start an event, so the mod's patches/ do it (written there by tools/seed_to_mod.py from triforce-patches/ for a Triforce
+// Hunt seed alone: a seed without WillowTriforceWin left every plain arrival black): a flag of the game's list (WillowTriforceWon, not saved) and, at
 // the start of a map's plain arrival (Dm_SY_BancChangeArrive's EntryPoint0), a check of it that clears it and plays the
 // event. The script sets the flag and takes Link to Hyrule Field, whose arrival is that plain one.
 

@@ -7,3 +7,6 @@ types/longshot-env.d.ts
 types/mod.schema.json
 # Never commit anything made from the game (docs/modding/tools.md).
 *.skeleton.gltf
+# Written by tools/seed_to_mod.py from triforce-patches/ for a Triforce Hunt seed alone (a seed without the ending
+# scene WillowTriforceWin left every plain arrival black, 2026-12-06): never kept here.
+patches/
