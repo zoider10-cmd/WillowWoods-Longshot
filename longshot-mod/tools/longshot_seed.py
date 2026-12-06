@@ -2,11 +2,14 @@
 
   python -I tools/longshot_seed.py --profile <the Longshot profile's folder> --rando <the folder rando_seed.py is in>
         [--options <a hookshot_options.ini>] [--seed N] [--romfs <the game's RomFS, extracted>] [--mods <this repository>]
-        [--longshot <Longshot.exe>]
+        [--longshot <Longshot.exe>] [--menu-settings]
 
 What it does:
   1. The settings: <profile>/willow-woods-seed-maker/hookshot_options.ini, the same file and lines the Willow Woods
      launcher keeps in its game folder (rando_on, rando_seed, rando_chests...). --options copies one there first.
+     --menu-settings: the settings are the ones picked in Longshot's menu, on the page of the mod Willow Woods: seed
+     settings (willow-woods-settings, made by make_settings_mod.py), read through `Longshot.exe mod settings` and
+     written into that file (its other lines, such as rando_start_items, kept); an empty seed number is a new one.
   2. The seed: Willow Woods's rando_seed.py run with those settings (it reads them from the file), writing the seed's
      mod into that folder, which is then the profile's mods/willow-woods-seed (the one before kept beside it as
      willow-woods-seed.previous).
@@ -23,6 +26,7 @@ Longshot is by the MagicBeanDev team and Longshot's contributors.
 import argparse
 import json
 import os
+import random
 import re
 import shutil
 import subprocess
@@ -35,7 +39,8 @@ import seed_to_mod  # noqa: E402
 WORK = "willow-woods-seed-maker"
 SEED_MOD = ("local/willow-woods-seed", "mods/willow-woods-seed")
 MODS = (("willowwoods/willow-woods", "willow-woods"), ("willowwoods/wheel-fix", "willow-woods-wheel"),
-        ("willowwoods/child-boots", "willow-woods-boots"))
+        ("willowwoods/child-boots", "willow-woods-boots"), ("willowwoods/seed-settings", "willow-woods-settings"))
+SETTINGS_MOD = "willowwoods/seed-settings"
 PATCH_TOOLS = {"willow-woods-wheel": "make_wheel_patch.py", "willow-woods-boots": "make_boots_patch.py"}
 # (the script mod's files a copy leaves: the seed's own data, written after, and what a player's run made)
 KEEP = ("data", "maps")
@@ -50,6 +55,46 @@ def options(path):
             if eq and key and not key.startswith(("#", ";")):
                 out[key.strip()] = value.strip()
     return out
+
+
+def menu_settings(longshot, profile):
+    """the seed settings mod's values as the options file's lines, {key: text}: each choice its number, the seed's
+    number as typed (empty: none)"""
+    ran = subprocess.run([longshot, "--profile", profile, "--output", "json", "mod", "settings", SETTINGS_MOD],
+                         capture_output=True, text=True, encoding="utf-8", errors="replace")
+    try:
+        said = json.loads(ran.stdout)
+    except ValueError:
+        raise SystemExit("Longshot did not give the seed settings: %s" % (ran.stdout + ran.stderr)[-600:])
+    if not said.get("ok"):
+        raise SystemExit("Longshot did not give the seed settings (is the mod Willow Woods: seed settings in the profile?): %s"
+                         % json.dumps(said)[:600])
+    return lines_of(said["result"]["settings"])
+
+
+def lines_of(settings):
+    """`mod settings`' list as the options file's lines: a choice's index, a text as it is"""
+    out = {}
+    for row in settings:
+        value = row.get("value")
+        out[row["id"]] = str(int(value)) if isinstance(value, (int, float)) and not isinstance(value, bool) else str(value or "").strip()
+    return out
+
+
+def merged(old, new):
+    """the options file's text: its lines kept, those of `new` put in their place or added, the randomizer on"""
+    new = dict(new, rando_on="1")
+    out, seen = [], set()
+    for line in old.splitlines():
+        key = line.partition("=")[0].strip()
+        if key in new:
+            if key not in seen:
+                out.append("%s=%s" % (key, new[key]))
+                seen.add(key)
+        else:
+            out.append(line)
+    out += ["%s=%s" % (k, v) for k, v in new.items() if k not in seen]
+    return "\n".join(out) + "\n"
 
 
 def game_running():
@@ -123,6 +168,7 @@ def main():
     p.add_argument("--romfs", help="the game's RomFS, extracted")
     p.add_argument("--mods", help="this repository: its Willow Woods mods are copied into the profile first")
     p.add_argument("--longshot", default=os.environ.get("LONGSHOT_BUILDER_EXE"), help="Longshot.exe, to extract the RomFS with")
+    p.add_argument("--menu-settings", action="store_true", help="the settings picked in Longshot's menu (needs --longshot)")
     a = p.parse_args()
     profile_path = os.path.join(a.profile, "profile.json")
     if not os.path.isfile(profile_path):
@@ -137,6 +183,18 @@ def main():
     ini_path = os.path.join(work, "hookshot_options.ini")
     if a.options:
         shutil.copyfile(a.options, ini_path)
+    seed = a.seed
+    if a.menu_settings:
+        if not a.longshot:
+            raise SystemExit("--menu-settings needs --longshot <Longshot.exe>")
+        picked = menu_settings(a.longshot, a.profile)
+        typed = picked.pop("rando_seed", "")
+        if seed is None:
+            seed = int(typed) if typed.isdigit() and int(typed) < 2 ** 31 else random.SystemRandom().randrange(2 ** 31)
+        picked["rando_seed"] = str(seed)
+        old = open(ini_path, encoding="utf-8-sig", errors="replace").read() if os.path.isfile(ini_path) else ""
+        with open(ini_path, "w", encoding="utf-8", newline="\n") as f:
+            f.write(merged(old, picked))
     if not os.path.isfile(ini_path):
         raise SystemExit("no settings: give --options <a hookshot_options.ini> once (kept as %s)" % ini_path)
     ini = options(ini_path)
@@ -153,12 +211,14 @@ def main():
             print("extracting the game's RomFS once (a few minutes)...")
             subprocess.run([a.longshot, "extract-romfs", "--game", profile["game"], "--out", romfs], check=True)
     # (the seed: rando_seed.py reads the settings from the folder's options file and writes <folder>/mods/rando-seed)
-    cmd = [sys.executable, "-I", "-X", "utf8", script, romfs, "--game", work] + (["--seed", str(a.seed)] if a.seed is not None else [])
+    cmd = [sys.executable, "-I", "-X", "utf8", script, romfs, "--game", work] + (["--seed", str(seed)] if seed is not None else [])
     ran = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
     with open(os.path.join(work, "last_seed.txt"), "w", encoding="utf-8") as f:
         f.write(ran.stdout + ran.stderr)
     made = os.path.join(work, "mods", "rando-seed")
     if ran.returncode or not os.path.isfile(os.path.join(made, "rando_stamp.txt")):
+        if ini.get("rando_chests", "0") == "0":
+            raise SystemExit("no seed was made: Chests is Off in the settings, and the shuffle starts from the chests")
         raise SystemExit("the seed was not made (the whole of what it said: %s):\n%s" % (os.path.join(work, "last_seed.txt"), (ran.stdout + ran.stderr)[-900:]))
     mods_dir = os.path.join(a.profile, "mods")
     os.makedirs(mods_dir, exist_ok=True)

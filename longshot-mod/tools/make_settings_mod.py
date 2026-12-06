@@ -1,0 +1,106 @@
+"""Writes the Willow Woods seed settings mod's mod.toml from Willow Woods's settings table (gpu/vk/oot_rando.h's
+OOT_RANDO_SETTINGS: each X(NAME, label, ini key, help, choices...)), so the Longshot menu's page has the same settings,
+the same choices and the same help as the Willow Woods launcher's Randomizer page.
+
+  python -I tools/make_settings_mod.py <Willow Woods's gpu/vk/oot_rando.h> <the willow-woods-settings folder>
+
+Each setting is a choice whose id is its line's key in hookshot_options.ini (rando_chests) and whose value is the line's
+number: tools/longshot_seed.py reads them through `Longshot.exe mod settings` and writes the options file the seed maker
+reads. One more, a text: the seed's number (empty: a new one each time). Longshot allows a mod 64 settings: the table's
+63 and the seed. The mod has no script: it is its settings alone.
+"""
+import argparse
+import os
+import re
+
+MOD_ID = "willowwoods/seed-settings"
+SEED_ID = "rando_seed"
+LIMIT = 64
+STRING = re.compile(r'"((?:[^"\\]|\\.)*)"')
+
+HEAD = '''#:schema https://longshot.magicbean.dev/schemas/mod.schema.json
+# Written by tools/make_settings_mod.py from Willow Woods's settings table (gpu/vk/oot_rando.h): change it there.
+id = "%s"
+name = "Willow Woods: seed settings"
+version = "0.1.0"
+description = "The Willow Woods randomizer's settings, as in the Willow Woods launcher. They take effect when a new seed is made (Make a new seed), not in the game that is running."
+license = "GPL-3.0-or-later"
+api = "0.1"
+multiplayer = "all"
+
+[game]
+builds = ["*"]
+
+[[settings]]
+id = "%s"
+type = "text"
+label = "Seed number"
+help = "The seed's number, 0 to 2147483647. Empty: a new one each time a seed is made. The same number and settings make the same seed."
+maxLength = 10
+default = ""
+'''
+
+
+def unescape(text):
+    """a C string's text"""
+    return re.sub(r"\\(.)", lambda m: {"n": "\n", "t": "\t"}.get(m.group(1), m.group(1)), text)
+
+
+def table(header):
+    """the settings of OOT_RANDO_SETTINGS, in order: (ini key, label, help, [choices])"""
+    start = header.index("#define OOT_RANDO_SETTINGS(X)")
+    body = header[start:header.index("\n\n", start)].replace("\\\n", "\n")
+    rows = []
+    for part in body.split("X(")[1:]:
+        strings = [unescape(s) for s in STRING.findall(part)]
+        if len(strings) < 5:
+            raise ValueError("a setting with fewer than two choices: %r" % part[:60])
+        rows.append((strings[1], strings[0], strings[2], strings[3:]))
+    return rows
+
+
+def toml(text):
+    """a TOML basic string: one line (the menu's help box wraps it), no control character"""
+    text = " ".join(text.split())
+    return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def cut(text, most):
+    """text of at most `most` bytes, cut at a word"""
+    if len(text.encode("utf-8")) <= most:
+        return text
+    while len(text.encode("utf-8")) > most - 3:
+        text = text[:text.rindex(" ")]
+    return text + "..."
+
+
+def manifest(rows):
+    if len(rows) + 1 > LIMIT:
+        raise ValueError("%d settings and the seed: Longshot allows a mod %d" % (len(rows), LIMIT))
+    out = [HEAD % (MOD_ID, SEED_ID)]
+    for key, label, help_text, choices in rows:
+        if not re.fullmatch(r"[a-z][a-z0-9_]{0,63}", key):
+            raise ValueError("%s is not an id Longshot takes" % key)
+        if len(set(choices)) != len(choices):
+            raise ValueError("%s has a choice twice" % key)
+        out.append('\n[[settings]]\nid = "%s"\ntype = "choice"\nlabel = %s\nhelp = %s\noptions = [%s]\ndefault = 0\n' % (
+            key, toml(cut(label, 128)), toml(cut(help_text, 1024)), ", ".join(toml(cut(c, 128)) for c in choices)))
+    return "".join(out)
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("header")
+    p.add_argument("out")
+    a = p.parse_args()
+    with open(a.header, encoding="utf-8") as f:
+        rows = table(f.read())
+    os.makedirs(a.out, exist_ok=True)
+    path = os.path.join(a.out, "mod.toml")
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(manifest(rows))
+    print("wrote %s: %d settings and the seed's number" % (path, len(rows)))
+
+
+if __name__ == "__main__":
+    main()

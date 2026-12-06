@@ -1,0 +1,79 @@
+"""Checks of the seed maker's own parts (tools/longshot_seed.py, tools/make_settings_mod.py), with no game and no
+Longshot: python -I -B tools/test_seed_tools.py
+"""
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import longshot_seed  # noqa: E402
+import make_settings_mod  # noqa: E402
+
+HEADER = '''
+#define OOT_RANDO_SETTINGS(X) \\
+    X(CHESTS, "Chests", "rando_chests", \\
+      "Which chests. \\"All\\" is every chest.", \\
+      "Off", "Overworld", "Dungeons", "All") \\
+    X(QUESTS, "Quest rewards", "rando_quests", \\
+      "What some characters give.", \\
+      "Off", "On")
+
+'''
+
+
+def test_table():
+    rows = make_settings_mod.table(HEADER)
+    assert rows == [("rando_chests", "Chests", 'Which chests. "All" is every chest.', ["Off", "Overworld", "Dungeons", "All"]),
+                    ("rando_quests", "Quest rewards", "What some characters give.", ["Off", "On"])], rows
+    text = make_settings_mod.manifest(rows)
+    assert text.count("[[settings]]") == 3, "the two settings and the seed's number"
+    assert 'id = "rando_chests"' in text and 'options = ["Off", "Overworld", "Dungeons", "All"]' in text
+    assert 'help = "Which chests. \\"All\\" is every chest."' in text, text
+    try:
+        make_settings_mod.manifest(rows * 40)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("more settings than Longshot allows a mod were written")
+
+
+def test_lines():
+    lines = longshot_seed.lines_of([{"id": "rando_chests", "value": 3}, {"id": "rando_seed", "value": " 42 "},
+                                    {"id": "rando_quests", "value": 0}, {"id": "rando_x", "value": None}])
+    assert lines == {"rando_chests": "3", "rando_seed": "42", "rando_quests": "0", "rando_x": ""}, lines
+
+
+def test_merged():
+    old = "rando_on=0\nrando_chests=1\nrando_start_items=KS,SL\nvsync=1\n"
+    text = longshot_seed.merged(old, {"rando_chests": "3", "rando_quests": "1"})
+    assert text == "rando_on=1\nrando_chests=3\nrando_start_items=KS,SL\nvsync=1\nrando_quests=1\n", text
+    assert longshot_seed.merged("", {"rando_chests": "3"}) == "rando_chests=3\nrando_on=1\n"
+
+
+def test_set_mods():
+    profile = {"mods": [{"id": "local/willow-woods-seed-old", "path": "mods/x", "on": True},
+                        {"id": "willowwoods/willow-woods", "path": "mods/willow-woods", "on": False, "granted": ["storage"]},
+                        {"id": "other/mod", "path": "mods/other", "on": True}]}
+    have = {"willow-woods", "willow-woods-wheel", "willow-woods-boots"}
+    mods = longshot_seed.set_mods(profile, False, have)["mods"]
+    by = {m["id"]: m for m in mods}
+    assert mods[0] == {"id": "local/willow-woods-seed", "path": "mods/willow-woods-seed", "on": True}
+    assert by["local/willow-woods-seed-old"]["on"] is False, "another Willow Woods seed is switched off"
+    assert by["willowwoods/willow-woods"]["on"] is True and by["willowwoods/willow-woods"]["granted"] == ["storage"]
+    assert by["other/mod"]["on"] is True, "another mod is left"
+    assert by["willowwoods/wheel-fix"]["on"] is True
+    assert by["willowwoods/child-boots"]["on"] is False, "the boots' patch with Either age's items alone"
+    assert "willowwoods/seed-settings" not in by, "a mod the profile has no folder of is not listed"
+    assert {m["id"]: m for m in longshot_seed.set_mods(profile, True, have)["mods"]}["willowwoods/child-boots"]["on"] is True
+
+
+def test_open_flags():
+    assert longshot_seed.open_flags({"rando_open_door": "1", "rando_open_deku": "0"}) == (True, False, False)
+    assert longshot_seed.open_flags({"rando_open_door": "2", "rando_open_forest": "1"}) == (False, False, True), \
+        "the Door of Time by the Song of Time is not open from the start"
+
+
+if __name__ == "__main__":
+    for name, fn in sorted(globals().items()):
+        if name.startswith("test_") and callable(fn):
+            fn()
+            print("ok - %s" % name)
