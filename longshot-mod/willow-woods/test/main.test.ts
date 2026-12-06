@@ -7,7 +7,7 @@ import { inFolder, mapFor, SETTLE_SAME, SETTLE_TRAVEL } from "../src/goto.ts";
 import { startWin, WON_FLAG } from "../src/win.ts";
 import { shown } from "../src/junk.ts";
 import { bossesFoundIn, doorLine, doorsFoundIn, inBossRoom, type Door } from "../src/doors.ts";
-import { fit, mapChecks, markShape, pictureRect, picturesFor, spread, type MapCheck, type Picture } from "../src/areamap.tsx";
+import { checkOfLabel, fit, mapChecks, markShape, pictureRect, picturesFor, spread, type MapCheck, type Picture } from "../src/areamap.tsx";
 import { familyOf, level, nextOf } from "../src/progressive.ts";
 import { areaHint, hintArea, HEARD_FLAG, nearestStone, type Hint } from "../src/hints.ts";
 
@@ -397,9 +397,23 @@ export default {
     const ops = game.ui.canvas(canvas) as { op: string; text?: string }[];
     assert.ok(ops.some((o) => o.op === "rect"), JSON.stringify(ops).slice(0, 400));
     assert.ok(ops.some((o) => o.op === "text" && o.text === "Link"), "Link is in this map: " + JSON.stringify(ops).slice(0, 600));
-    assert.ok(ops.some((o) => o.op === "text" && String(o.text) === "1"), "the first check's number: " + JSON.stringify(ops).slice(0, 600));
     assert.ok(game.ui.text().includes("1. Chest by the tree"), game.ui.text());
+    // (the row the player is on: its check large with its number; the others dots, no number)
+    game.ui.hover(game.ui.find({ focusKey: "check:00000000000000a1" }));
+    await game.waitFor(() => (game.ui.canvas(game.ui.find({ kind: "Canvas" })) as { op: string; text?: string }[])
+      .some((o) => o.op === "text" && String(o.text) === "1"), 120)
+      .catch(() => assert.fail("the chosen row's number: " + JSON.stringify(game.ui.canvas(game.ui.find({ kind: "Canvas" }))).slice(0, 800)));
+    const chosen = game.ui.canvas(game.ui.find({ kind: "Canvas" })) as { op: string; text?: string }[];
+    assert.ok(!chosen.some((o) => o.op === "text" && String(o.text) === "2"), "another check's number not shown");
   } },
+  "a row's label names its area's check": async (_game, assert) => {
+    const cs = [{ id: "a", name: "Chest", ages: "CA" }, { id: "b", name: "Chest (blue rupee), by the exit", ages: "CA" }] as MapCheck[];
+    assert.equal(checkOfLabel(cs, "2. Chest (blue rupee), by the exit"), "b");
+    assert.equal(checkOfLabel(cs, "1. Chest"), "a");
+    assert.equal(checkOfLabel(cs, "3. Chest"), null, "no third");
+    assert.equal(checkOfLabel(cs, "1. Other"), null, "another area's first");
+    assert.equal(checkOfLabel(cs, "Show: All"), null);
+  },
   "an upgrade gives the next of its family Link has not": async (_game, assert) => {
     const have = (m: Record<string, number>) => (item: string) => m[item] ?? 0;
     const g = familyOf("Item_Gauntlet_Gold");

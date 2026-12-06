@@ -6,7 +6,7 @@
 // their own copy of the mod (tools/maps_to_mod.py: maps/index.json and maps/<name>.png, made from their own game on their
 // PC, never in this repository or a release); without them, the marks alone. A dungeon's picture is its every room at once.
 
-import { Canvas, useState } from "longshot/ui";
+import { Box, Canvas, useState } from "longshot/ui";
 import { json } from "longshot/files";
 import log from "longshot/log";
 import { Column, Note } from "longshot/ui/kit";
@@ -99,14 +99,24 @@ export function spread(points: readonly [number, number][], gap: number): [numbe
   return out;
 }
 
-const R = 5;           // (a mark's half size: small, so a mark sits on its check, as the game's own map's do)
-const LABEL_OFF = 11;  // (a number's place from its mark, up and to the right)
-const LABEL_GAP = 15;  // (two numbers at least this far apart)
+const DOT = 3.5;        // (a check not chosen: a small dot right on it, its colour alone, 2026-12-06's ask)
+const R = 9;           // (the chosen row's check: its mark large, its number beside it)
+const LABEL_OFF = 15;  // (the chosen mark's number, up and to the right)
+
+/** The check a row's label names (`3. Chest (blue rupee)`: the area's third), or null. */
+export function checkOfLabel(checks: readonly MapCheck[], label: string): string | null {
+  const m = /^(\d+)\. /.exec(label);
+  const c = m ? checks[Number(m[1]) - 1] : undefined;
+  return c && label === `${m![1]}. ${c.name}` ? c.id : null;
+}
 
 /** `link`: Link when he is in one of the area's maps, else null; `age`: his age ("child", "adult"; null not known).
- *  Each mark carries its check's number, the same as its row's. */
+ *  Every check is a small dot in its colour; the one whose row the player is on (the page's help says which: a Box's
+ *  onHelp) is its mark, large, with its row's number (the owner, 2026-12-06: every check's number at once crowded the
+ *  map). */
 export function AreaMap({ checks, marks, link, age }: { checks: readonly MapCheck[]; marks: string; link: LinkPlace | null; age: string | null }) {
   const [width, setWidth] = useState(600);
+  const [focus, setFocus] = useState<string | null>(null);
   const { folder, shown, elsewhere } = mapChecks(checks, link, age);
   if (!folder || shown.length === 0) return null;
   const here = link && inFolder(link.map, folder) ? link : null;
@@ -134,10 +144,7 @@ export function AreaMap({ checks, marks, link, age }: { checks: readonly MapChec
       const [px, py] = fitted(x, z);
       return pics.length ? [px - PAD, py - PAD] : [px + R, py + R];
     };
-    const spots = shown.map((c) => at(c.face![0], c.face![2]));   // (where each check is: its mark, small, right there)
-    // (its number beside it, up and to the right; numbers that would cover each other moved apart, a thin line back to
-    //  their mark: the marks themselves never move, 2026-12-06's look had big marks pushed off their chests)
-    const labels = spread(spots.map(([x, y]) => [x + LABEL_OFF, y - LABEL_OFF] as [number, number]), LABEL_GAP);
+    const spots = shown.map((c) => at(c.face![0], c.face![2]));   // (where each check is: right there)
     d.rect({ x: 0, y: 0, w: width, h: height, radius: 6, fill: "$surfaceSunken" });
     if (pics.length) d.clip({ x: 0, y: 0, w: width, h: height }, (g) => {
       for (const p of pics) {
@@ -153,43 +160,46 @@ export function AreaMap({ checks, marks, link, age }: { checks: readonly MapChec
       d.circle({ x: lx, y: ly, r: 4.5, fill: "#ffffff" });
       d.text("Link", { x: lx, y: ly + 7, color: "#ffffff", size: 13, align: "center", shadow: "#101418" });
     }
-    shown.forEach((c, i) => {
-      const [sx, sy] = spots[i], [lx, ly] = labels[i];
-      if (Math.hypot(lx - sx - LABEL_OFF, ly - sy + LABEL_OFF) < 2) return;
-      d.line({ x1: sx, y1: sy, x2: lx, y2: ly, color: "#101418cc", lineWidth: 3 });
-      d.line({ x1: sx, y1: sy, x2: lx, y2: ly, color: "#ffffffaa", lineWidth: 1 });
-    });
-    shown.forEach((c, i) => {
-      const m = markOf.get(c.id) ?? "0";
+    const ink = (c: MapCheck) => {
       const faint = here && Math.abs(c.face![1] - here.y) > FLOOR;
-      const ink = INK[m] + (faint ? "66" : "");
-      const solid = m === "L" || m === "1";
+      return INK[markOf.get(c.id) ?? "0"] + (faint ? "66" : "");
+    };
+    // (every check but the chosen one: a dot in its colour on a dark rim)
+    shown.forEach((c, i) => {
+      if (c.id === focus) return;
+      const [x, y] = spots[i];
+      d.circle({ x, y, r: DOT + 1.5, fill: "#101418" });
+      d.circle({ x, y, r: DOT, fill: ink(c) });
+    });
+    // (the chosen one, over the rest: its mark large, filled in logic or done, an outline else, and its number)
+    const i = shown.findIndex((c) => c.id === focus);
+    if (i >= 0) {
+      const c = shown[i], m = markOf.get(c.id) ?? "0", k = ink(c);
+      const fill = m === "L" || m === "1" ? k : "#101418";
       const [x, y] = spots[i];
       const shape = markShape(c.name);
-      // (a dark rim under each mark, then the mark: filled in logic or done, an outline else)
-      const fill = solid ? ink : "#101418";
       if (shape === "square") {
-        d.rect({ x: x - R - 1.5, y: y - R - 1.5, w: 2 * R + 3, h: 2 * R + 3, radius: 2, fill: "#101418" });
-        d.rect({ x: x - R, y: y - R, w: 2 * R, h: 2 * R, radius: 1, fill, stroke: ink, lineWidth: 2 });
+        d.rect({ x: x - R - 2, y: y - R - 2, w: 2 * R + 4, h: 2 * R + 4, radius: 3, fill: "#101418" });
+        d.rect({ x: x - R, y: y - R, w: 2 * R, h: 2 * R, radius: 2, fill, stroke: k, lineWidth: 3 });
       } else if (shape === "diamond") {
-        const q = R + 2;
-        d.path({ points: [x, y - q - 2, x + q + 2, y, x, y + q + 2, x - q - 2, y], closed: true, fill: "#101418" });
-        d.path({ points: [x, y - q, x + q, y, x, y + q, x - q, y], closed: true, fill, stroke: ink, lineWidth: 2 });
+        const q = R + 3;
+        d.path({ points: [x, y - q - 3, x + q + 3, y, x, y + q + 3, x - q - 3, y], closed: true, fill: "#101418" });
+        d.path({ points: [x, y - q, x + q, y, x, y + q, x - q, y], closed: true, fill, stroke: k, lineWidth: 3 });
       } else {
-        d.circle({ x, y, r: R + 1.5, fill: "#101418" });
-        d.circle({ x, y, r: R, fill, stroke: ink, lineWidth: 2 });
+        d.circle({ x, y, r: R + 2, fill: "#101418" });
+        d.circle({ x, y, r: R, fill, stroke: k, lineWidth: 3 });
       }
-      if (m === "J") d.line({ x1: x - R, y1: y + R, x2: x + R, y2: y - R, color: ink, lineWidth: 2 });
-      const [lx, ly] = labels[i];
-      d.text(numberOf.get(c.id) ?? "", { x: lx, y: ly - 8, size: 14, weight: "bold", align: "center",
+      if (m === "J") d.line({ x1: x - R, y1: y + R, x2: x + R, y2: y - R, color: k, lineWidth: 3 });
+      d.text(numberOf.get(c.id) ?? "", { x: x + LABEL_OFF, y: y - LABEL_OFF - 10, size: 20, weight: "bold", align: "center",
         color: INK[m], shadow: "#101418", shadowRing: true, tabular: true });
-    });
+    }
   };
   return (
     <Column>
+      <Box onHelp={(h: { label: string }) => { const id = checkOfLabel(checks, h.label); setFocus((was) => (was === id ? was : id)); }} />
       <Canvas style={{ size: { width: "100%", height }, margin: { top: 8 } }}
         onLayout={(e: { width: number }) => { if (Math.abs(e.width - width) > 1) setWidth(e.width); }} onDraw={draw} />
-      <Note tone="muted" small>{`Each mark has its row's number. Green: in logic. Grey: done. Yellow: after temples. Red: not yet. Square: a chest; diamond: a Gold Skulltula.${here ? "" : " Link is not in this map."}${elsewhere ? ` ${elsewhere} more in another map of this area.` : ""}`}</Note>
+      <Note tone="muted" small>{`Each dot is a check. The row you are on shows large, with its number. Green: in logic. Grey: done. Yellow: after temples. Red: not yet. Large square: a chest; diamond: a Gold Skulltula.${here ? "" : " Link is not in this map."}${elsewhere ? ` ${elsewhere} more in another map of this area.` : ""}`}</Note>
     </Column>
   );
 }
