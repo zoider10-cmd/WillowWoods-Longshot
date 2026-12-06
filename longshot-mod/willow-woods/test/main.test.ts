@@ -345,6 +345,9 @@ export default {
       assert.ok(px >= 0 && px <= 300 && py >= 0 && py <= 200, `${x},${z} -> ${px},${py}`);
     }
     assert.ok(at(100, 0)[0] > at(0, 0)[0] && at(0, 50)[1] > at(0, 0)[1], "east to the right, south down");
+    const wide = fit([[0, 0], [300, 216]], 1000 + 36, 720 + 36);
+    assert.deepEqual(wide(0, 0).map(Math.round), [18, 18], "a picture fills its box: its corner at the pad");
+    assert.deepEqual(wide(300, 216).map(Math.round), [1018, 738], "and its other corner");
     const apart = spread([[50, 50], [51, 50], [50, 52], [200, 50]], 20);
     for (let i = 0; i < apart.length; i++)
       for (let j = 0; j < i; j++)

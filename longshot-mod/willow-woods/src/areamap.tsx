@@ -16,6 +16,7 @@ export interface MapCheck { id: string; name: string; folder?: string; ages?: st
 export interface LinkPlace { map: string; x: number; y: number; z: number; age: "child" | "adult" | null }
 
 const HEIGHT = 300;
+const PICTURE_MAX = 520;   // (the tallest a map with its picture is drawn)
 const PAD = 18;
 const FLOOR = 6;   // (Link's height and a check's this far apart: another floor, drawn faint)
 
@@ -77,8 +78,8 @@ export function fit(points: readonly [number, number][], w: number, h: number, l
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
   for (const [x, z] of points) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
   if (!isFinite(x0)) { x0 = z0 = -10; x1 = z1 = 10; }
-  const span = Math.max(x1 - x0, z1 - z0, least);
-  const scale = Math.min(w - 2 * PAD, h - 2 * PAD) / span;
+  // (the scale that fits both ways: a wide area fills the width, a tall one the height)
+  const scale = Math.min((w - 2 * PAD) / Math.max(x1 - x0, least), (h - 2 * PAD) / Math.max(z1 - z0, least));
   const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
   return (x, z) => [w / 2 + (x - cx) * scale, h / 2 + (z - cz) * scale];
 }
@@ -98,7 +99,7 @@ export function spread(points: readonly [number, number][], gap: number): [numbe
   return out;
 }
 
-const R = 12;   // (a mark's half size: the check's number fits in it)
+const R = 11;   // (a mark's half size: the check's number fits in it)
 
 /** `link`: Link when he is in one of the area's maps, else null; `age`: his age ("child", "adult"; null not known).
  *  Each mark carries its check's number, the same as its row's. */
@@ -111,19 +112,28 @@ export function AreaMap({ checks, marks, link, age }: { checks: readonly MapChec
   const numberOf = new Map(checks.map((c, i) => [c.id, i + 1]));
   const pts: [number, number][] = shown.map((c) => [c.face![0], c.face![2]]);
   if (here) pts.push([here.x, here.z]);
-  // (as tall as the marks' spread asks, between a short strip and HEIGHT)
-  let zs = 0, xs = 0;
-  if (pts.length > 1) {
-    xs = Math.max(...pts.map((p) => p[0])) - Math.min(...pts.map((p) => p[0]));
-    zs = Math.max(...pts.map((p) => p[1])) - Math.min(...pts.map((p) => p[1]));
-  }
-  const height = Math.round(Math.max(140, Math.min(HEIGHT, xs > 0 ? (width - 2 * PAD) * zs / xs + 2 * PAD + 2 * R : HEIGHT)));
   const pics = picturesFor(pictures, folder, here?.age ?? age);
+  // (the view: with a picture, the whole of it, as the game's own map shows the area, at the page's width; without, the
+  //  marks and Link, as tall as their spread asks, between a short strip and HEIGHT)
+  const view: [number, number][] = pics.length
+    ? pics.flatMap((p) => { const r = pictureRect(p); return [[r.x0, r.z0], [r.x1, r.z1]] as [number, number][]; })
+    : pts;
+  let zs = 0, xs = 0;
+  if (view.length > 1) {
+    xs = Math.max(...view.map((p) => p[0])) - Math.min(...view.map((p) => p[0]));
+    zs = Math.max(...view.map((p) => p[1])) - Math.min(...view.map((p) => p[1]));
+  }
+  const height = pics.length
+    ? Math.round(Math.min(PICTURE_MAX, width * zs / Math.max(xs, 1)))
+    : Math.round(Math.max(140, Math.min(HEIGHT, xs > 0 ? (width - 2 * PAD) * zs / xs + 2 * PAD + 2 * R : HEIGHT)));
   const draw = (d: Parameters<NonNullable<Parameters<typeof Canvas>[0]["onDraw"]>>[0]) => {
-    // (with a picture, at least 60 m across: some of the ground round the marks shows)
-    const fitted = fit(pts, width - 2 * R, height - 2 * R, pics.length ? 60 : 20);
-    const at = (x: number, z: number): [number, number] => { const [px, py] = fitted(x, z); return [px + R, py + R]; };
-    const placed = spread(shown.map((c) => at(c.face![0], c.face![2])), 2 * R + 3);
+    const fitted = pics.length ? fit(view, width + 2 * PAD, height + 2 * PAD) : fit(pts, width - 2 * R, height - 2 * R);
+    const at = (x: number, z: number): [number, number] => {
+      const [px, py] = fitted(x, z);
+      return pics.length ? [px - PAD, py - PAD] : [px + R, py + R];
+    };
+    const spots = shown.map((c) => at(c.face![0], c.face![2]));   // (where each check is)
+    const placed = spread(spots, 2 * R + 3);                       // (where its mark goes: moved where marks crowd)
     d.rect({ x: 0, y: 0, w: width, h: height, radius: 6, fill: "$surfaceSunken" });
     if (pics.length) d.clip({ x: 0, y: 0, w: width, h: height }, (g) => {
       for (const p of pics) {
@@ -139,6 +149,15 @@ export function AreaMap({ checks, marks, link, age }: { checks: readonly MapChec
       d.circle({ x: lx, y: ly, r: 7, fill: "#ffffff" });
       d.text("Link", { x: lx, y: ly + 10, color: "#ffffff", size: 14, align: "center", shadow: "#101418" });
     }
+    // (a mark moved off its check: a thin line from the mark to a dot where the check is)
+    shown.forEach((c, i) => {
+      const [sx, sy] = spots[i], [x, y] = placed[i];
+      if (Math.hypot(sx - x, sy - y) < 3) return;
+      const ink = INK[markOf.get(c.id) ?? "0"];
+      d.line({ x1: sx, y1: sy, x2: x, y2: y, color: "#101418", lineWidth: 4 });
+      d.line({ x1: sx, y1: sy, x2: x, y2: y, color: ink, lineWidth: 2 });
+      d.circle({ x: sx, y: sy, r: 4, fill: ink, stroke: "#101418", lineWidth: 1.5 });
+    });
     shown.forEach((c, i) => {
       const m = markOf.get(c.id) ?? "0";
       const faint = here && Math.abs(c.face![1] - here.y) > FLOOR;
