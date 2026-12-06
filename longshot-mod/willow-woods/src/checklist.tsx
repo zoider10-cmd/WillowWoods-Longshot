@@ -9,9 +9,10 @@ import { flags, state, update } from "longshot/game";
 import { checked, held } from "longshot/items";
 import { mount, notify, useGame } from "longshot/ui";
 import log from "longshot/log";
-import { Column, Fact, Link, Note, Progress, Section } from "longshot/ui/kit";
+import { Checkbox, Choice, Column, Fact, Field, Link, Note, Progress, Section } from "longshot/ui/kit";
 import { goThere, startGoThere, type Place } from "./goto.ts";
 import { startWin } from "./win.ts";
+import { FILTERS, isJunk, junkVersion, shown, startJunk, toggleJunk } from "./junk.ts";
 import { inLogic, LOGIC_ITEMS, STORY_TEMPLES, TEMPLE_SCENES, type Have, type Logic } from "./logic.ts";
 
 export interface Check extends Partial<Omit<Place, "name">> {
@@ -149,15 +150,21 @@ function step(): void {
 
 // (what it shows comes in its props: a part whose props did not change is not drawn again, seen 2026-12-06: the total
 // went to 4 while Kokiri Forest's rows stayed at 0)
-function AreaSection({ area, marks, words }: { area: Area; marks: string; words: string }) {
+function AreaSection({ area, marks, words, filter, junkMode }:
+    { area: Area; marks: string; words: string; filter: number; junkMode: boolean }) {
   const n = [...marks].filter((m) => m === "1").length;
   const now = [...marks].filter((m) => m === "L").length;
   const why = words.split("|");
   return (
     <Section title={area.name} id={`area:${area.name}`} shut value={`${n} / ${area.checks.length}${now ? `, ${now} in logic` : ""}`}>
       {area.checks.map((c, i) => {
+        if (!shown(marks[i], filter)) return null;
         const value = MARK_WORDS[marks[i]] ?? "-";
         const help = why[i] || undefined;
+        if (junkMode)
+          return <Link key={c.id} label={c.name} value={value} focusKey={`check:${c.id}`}
+            help={marks[i] === "J" ? "Junk: press to count it again." : "Press to mark it junk: left out of the checks in logic."}
+            onPress={() => toggleJunk(c.id)} />;
         // (a check the seed gives a place for is a row that takes Link there; one with none only says it)
         return c.folder && c.ages && c.at
           ? <Link key={c.id} label={c.name} value={value} focusKey={`check:${c.id}`}
@@ -170,26 +177,32 @@ function AreaSection({ area, marks, words }: { area: Area; marks: string; words:
 }
 
 // (a check's mark: done, in logic, held but the story holds it back, out of logic or not known)
-const MARK_WORDS: Record<string, string> = { "1": "Done", L: "In logic", A: "After temples", "0": "-" };
+const MARK_WORDS: Record<string, string> = { "1": "Done", L: "In logic", A: "After temples", J: "Junk", "0": "-" };
 
 /** An area's marks, one character a check in its order ("1" done, "L" in logic, "A" held but waiting for temples, "0"
- *  else), and what each not done says (its logic's words, apart by "|"). */
-export function areaMarks(area: Area, isDone: (id: string) => boolean, logicOf: (id: string) => Logic | undefined): { marks: string; words: string } {
+ *  else; "J" junk, not done), and what each not done says (its logic's words, apart by "|"). */
+export function areaMarks(area: Area, isDone: (id: string) => boolean, logicOf: (id: string) => Logic | undefined,
+                          junk: (id: string) => boolean = () => false): { marks: string; words: string } {
   let marks = "";
   const words: string[] = [];
   for (const c of area.checks) {
     const l = logicOf(c.id);
-    marks += isDone(c.id) ? "1" : l?.state === "in" ? "L" : l?.state === "after" ? "A" : "0";
+    marks += isDone(c.id) ? "1" : junk(c.id) ? "J" : l?.state === "in" ? "L" : l?.state === "after" ? "A" : "0";
     words.push(isDone(c.id) || !l ? "" : l.words);
   }
   return { marks, words: words.join("|") };
 }
 
+// (the Show row and the junk switch: this session's, the page's own)
+let filter = 0;
+let junkMode = false;
+let pageVersion = 0;
+
 function Checks() {
-  useGame(() => version);
+  useGame(() => version * 1000003 + junkVersion() * 101 + pageVersion);
   const total = areas.reduce((n, a) => n + a.checks.length, 0);
   const l = logicNow();
-  const now = all.filter((c) => !done.has(c.id) && l.get(c.id)?.state === "in").length;
+  const now = all.filter((c) => !done.has(c.id) && !isJunk(c.id) && l.get(c.id)?.state === "in").length;
   if (total === 0)
     return <Note tone="muted">This seed lists no checks (data/seed.json has none).</Note>;
   // (no Page of its own: in the Mods tab it is a part of the mod's page, which scrolls)
@@ -201,10 +214,20 @@ function Checks() {
         <Fact label="In logic now" value={`${now}`} />
         {triforce ? <Fact label="Triforce Pieces" value={`${pieces} of ${triforce.need}${triforce.total > triforce.need ? ` (${triforce.total} in the seed)` : ""}`} /> : null}
         {triforce && pieces >= triforce.need ? <Note>Every piece needed is found: the seed is won.</Note> : null}
+        <Field label="Show">
+          <Choice label="Show" options={FILTERS} value={filter} focusKey="show"
+            help="Which checks the areas list: every one, those not done (junk left out), or those Link can get now."
+            onChange={(i) => { filter = i; pageVersion++; }} />
+        </Field>
+        <Checkbox label="Mark junk" value={junkMode} focusKey="junk-mode"
+          help="On: pressing a check marks it junk (or counts it again) instead of going there. Junk is kept with the save."
+          onChange={(v) => { junkMode = v; pageVersion++; }} />
       </Section>
       {areas.map((a) => {
-        const m = areaMarks(a, (id) => done.has(id), (id) => l.get(id));
-        return <AreaSection key={a.name} area={a} marks={m.marks} words={m.words} />;
+        const m = areaMarks(a, (id) => done.has(id), (id) => l.get(id), isJunk);
+        // (a shorter list leaves out an area with nothing in it)
+        if (filter > 0 && ![...m.marks].some((k) => shown(k, filter))) return null;
+        return <AreaSection key={a.name} area={a} marks={m.marks} words={m.words} filter={filter} junkMode={junkMode} />;
       })}
     </Column>
   );
@@ -217,6 +240,7 @@ export function startChecklist(checks: readonly Check[], hunt: Triforce | null =
   all = areas.flatMap((a) => a.checks);
   update.on(step);
   startGoThere();
+  startJunk();
   checked.on((e) => { for (const c of all) if (c.id === e.id) look(c); });
   mount(<Checks />, { surface: "settings" });
 }

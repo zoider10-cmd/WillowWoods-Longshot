@@ -7,7 +7,7 @@ license = "GPL-3.0-or-later"
 api = "0.1"
 runtime = "js"
 entry = "src/main.ts"
-permissions = ["state.read", "state.write", "items.read", "items.grant", "ui.settings", "ui.hud"]
+permissions = ["state.read", "state.write", "items.read", "items.grant", "ui.settings", "ui.hud", "storage"]
 multiplayer = "all"
 
 [game]

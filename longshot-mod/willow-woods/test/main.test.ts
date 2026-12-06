@@ -5,6 +5,7 @@ import { areaMarks, byArea, chestFlag, pieceWords, piecesHeld } from "../src/che
 import { afterWords, inLogic, missingWords, wayHeld, type Have } from "../src/logic.ts";
 import { inFolder, mapFor } from "../src/goto.ts";
 import { startWin, WON_FLAG } from "../src/win.ts";
+import { shown } from "../src/junk.ts";
 
 export default {
   "gives the seed's starting items once, and not one Link holds": { fake: true, run: async (game, assert) => {
@@ -130,6 +131,37 @@ export default {
     game.ui.activate(game.ui.find({ focusKey: "check:00000000000000a1" }));
     await game.frames(5);
     assert.ok(game.logs.some((l) => l.text.includes("go there: Going to Chest by the tree")), game.logs.map((l) => l.text).join(" | "));
+    assert.deepEqual(game.faults, [], "no fault");
+  } },
+
+  "junk is its own mark, and the Show row's lists leave out what they should": async (_game, assert) => {
+    const [a] = byArea([{ area: "A", name: "1", id: "1" }, { area: "A", name: "2", id: "2" }]);
+    const l = { state: "in", words: "In logic" } as const;
+    assert.equal(areaMarks(a, () => false, () => l, (id) => id === "2").marks, "LJ", "junk over in logic");
+    assert.equal(areaMarks(a, () => true, () => l, () => true).marks, "11", "done over junk");
+    assert.deepEqual(["1", "L", "A", "J", "0"].map((m) => shown(m, 0)), [true, true, true, true, true]);
+    assert.deepEqual(["1", "L", "A", "J", "0"].map((m) => shown(m, 1)), [false, true, true, false, true]);
+    assert.deepEqual(["1", "L", "A", "J", "0"].map((m) => shown(m, 2)), [false, true, false, false, false]);
+  },
+
+  "Mark junk makes a press mark the check, and In logic only then leaves it out": { fake: true, run: async (game, assert) => {
+    game.enterMap("test-forest_Child", { age: "child" }).setPlayer({ life: 12, maxLife: 12 });
+    game.ui.host("willowwoods/willow-woods");
+    await game.waitFor(() => game.ui.query({ focusKey: "junk-mode" }) !== null, 600);
+    if (game.ui.query({ focusKey: "check:00000000000000a1" }) === null) game.ui.activate(game.ui.find({ label: "Test Forest" }));
+    await game.frames(40);
+    game.ui.activate(game.ui.find({ focusKey: "junk-mode" }));
+    await game.frames(5);
+    game.ui.activate(game.ui.find({ focusKey: "check:00000000000000a1" }));   // (its rule "-": in logic until junk)
+    await game.frames(10);
+    assert.ok(game.ui.text().includes("Junk"), game.ui.text());
+    assert.ok(!game.logs.some((l) => l.text.includes("go there:")), "no Go there while marking");
+    assert.ok(game.ui.text().includes("In logic now 0"), game.ui.text());
+    game.ui.activate(game.ui.find({ focusKey: "check:00000000000000a1" }));   // (again: counts again)
+    await game.frames(10);
+    assert.ok(game.ui.text().includes("In logic now 1"), game.ui.text());
+    game.ui.activate(game.ui.find({ focusKey: "junk-mode" }));                 // (off again, for the tests after)
+    await game.frames(5);
     assert.deepEqual(game.faults, [], "no fault");
   } },
 
