@@ -26,10 +26,13 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
-TOOLS = ("longshot_play.py", "seed_builder.py", "update_check.py", "longshot_seed.py", "seed_to_mod.py", "skip_table.py", "make_wheel_patch.py", "make_boots_patch.py", "make_clock_patch.py", "ring_fix.py", "vine_catch.py")
+TOOLS = ("longshot_play.py", "seed_builder.py", "update_check.py", "longshot_seed.py", "seed_to_mod.py", "skip_table.py", "make_wheel_patch.py", "make_boots_patch.py", "make_clock_patch.py", "ring_fix.py", "vine_catch.py", "map_pictures.py")
+# (Willow Woods's map picture finder, beside map_pictures.py in the package: the repository's nx2)
+NX2 = ("map_assets.py", "wheel_assets.py")
 MODS = ("willow-woods", "willow-woods-wheel", "willow-woods-boots", "willow-woods-settings", "willow-woods-start", "willow-woods-crawl", "willow-woods-scarecrow", "willow-woods-pots", "willow-woods-clock", "willow-woods-quests", "willow-woods-tunics")
 # (a mod's folders that are this PC's alone: the seed's data and the map pictures, made of the game; the API's types and
 # the tests, a developer's; a code patch's file, written again by its tool as the mods are installed)
@@ -40,7 +43,7 @@ LIB_NOT = ("site-packages", "test", "idlelib", "turtledemo", "ensurepip", "venv"
 # (tools/rando's folders the seed maker does not load: the Archipelago world's source, whose README names a folder of
 # the PC it was written on)
 RANDO_NOT = ("archipelago", "install.ps1")   # (and Willow Woods's own installer script, no use here)
-SITE = ("zstandard",)   # (the one package the seed maker needs beside the standard library)
+SITE = ("zstandard", "texture2ddecoder")   # (the seed maker's zstandard; the map pictures' ASTC decoder, map_pictures.py)
 
 PLAY = """@echo off
 rem Willow Woods on Longshot: makes a seed when the seed builder's settings changed, then starts the game.
@@ -107,7 +110,8 @@ After that
 - "Play Willow Woods.bat" starts the game. When you changed the settings, it makes a new seed first.
 - "Make a new seed.bat" makes a new seed with the same settings.
 - A new seed needs a new game: a save belongs to the seed it was started with.
-- The Checks page (Longshot's menu, Mods, Willow Woods) lists the seed's checks and takes Link to them.
+- The Checks page (Longshot's menu, Mods, Willow Woods) lists the seed's checks and takes Link to them, on the
+  game's own map of each area: the maps are made from your game once, with the first seed (about 10 seconds).
 
 What it changes on your PC: only the Longshot profile you chose (the Willow Woods mods in it, their entries in its
 list of mods, and a folder "willow-woods-seed-maker" in it with the settings, the seed maker's copy of the game's files
@@ -115,7 +119,8 @@ and the seed before; never its saves, your other mods or the permissions you gav
 are made from your own game and stay on your PC.
 
 Willow Woods and these mods: GPL-3.0-or-later. Longshot and its mod API are by the MagicBeanDev team and Longshot's
-contributors. The Python in "python" is under the PSF licence (python/LICENSE.txt).
+contributors. The Python in "python" is under the PSF licence (python/LICENSE.txt); texture2ddecoder in it, which
+decodes the game's map pictures for the Checks page, is by K0lb3, MIT licence (its licence is in its .dist-info folder).
 """
 SEED_NONE = {"seed": "none", "stamp": "no seed made yet", "startItems": [], "flags": {}, "checks": []}
 
@@ -181,6 +186,19 @@ def copy_rando(repo, ref, dst):
     return licence.stdout if licence.returncode == 0 else b""
 
 
+def unpack_wheel(wheel, site):
+    """a wheel's files into site-packages (a wheel is a zip of them, its licence in its .dist-info)"""
+    with zipfile.ZipFile(wheel) as z:
+        for name in z.namelist():
+            parts = name.split("/")
+            if name.endswith("/") or ".." in parts or name.startswith("/") or ":" in name:
+                continue
+            out = os.path.join(site, *parts)
+            os.makedirs(os.path.dirname(out), exist_ok=True)
+            with open(out, "wb") as f:
+                f.write(z.read(name))
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("--out", required=True)
@@ -191,6 +209,8 @@ def main():
     p.add_argument("--release", help="the release's tag (v0.1.0-pre5), written in VERSION.txt for the seed builder's Update "
                    "button (left out: a test build, which has no Update button)")
     p.add_argument("--tkinter", help="a tkinter package folder for the seed builder (left out: found, tkinter_folder)")
+    p.add_argument("--wheel", action="append", default=[], help="a package's wheel (.whl) unpacked into the package's Python "
+                   "(texture2ddecoder's, cp311-abi3 win_amd64, for the map pictures, when --python has none)")
     a = p.parse_args()
     if os.path.exists(a.out) and os.listdir(a.out):
         raise SystemExit("%s is not empty: give a new folder" % a.out)
@@ -199,10 +219,18 @@ def main():
     if not tk:
         raise SystemExit("no tkinter found for the seed builder's window: give --tkinter <a Python's Lib/tkinter>")
     copy_python(a.python, os.path.join(a.out, "python"), tk)
+    site = os.path.join(a.out, "python", "Lib", "site-packages")
+    for wheel in a.wheel:
+        unpack_wheel(wheel, site)
+    missing = [name for name in SITE if not any(n.lower().startswith(name) and not n.endswith(".dist-info") for n in os.listdir(site))]
+    if missing:
+        raise SystemExit("the package's Python has no %s: give --wheel <its .whl> (or a --python that has it)" % ", ".join(missing))
     licence = copy_rando(a.willow_woods, a.ref, os.path.join(a.out, "rando"))
     os.makedirs(os.path.join(a.out, "tools"))
     for name in TOOLS:
         shutil.copyfile(os.path.join(HERE, name), os.path.join(a.out, "tools", name))
+    for name in NX2:
+        shutil.copyfile(os.path.join(os.path.dirname(REPO), "nx2", name), os.path.join(a.out, "tools", name))
     for mod in MODS:
         shutil.copytree(os.path.join(REPO, mod), os.path.join(a.out, "mods", mod), ignore=clean(MOD_NOT))
     # (the script mod reads data/seed.json as it starts: one that says no seed is made yet, until the first is)

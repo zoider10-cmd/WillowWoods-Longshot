@@ -100,5 +100,7 @@ project and its release author can be named.
 
 - **DoctorTwitch**: the controller pictures ([GameBanana mod 737074](https://gamebanana.com/mods/737074), CC BY-NC-ND 4.0).
 - **captainducky66 (Ducky)**: Discord Rich Presence, .nx support, the performance monitor (through Mako).
+- **K0lb3**: [texture2ddecoder](https://github.com/K0lb3/texture2ddecoder) (MIT), which decodes the game's map pictures for
+  the Longshot port's Checks page, on the player's PC; shipped in the port's package.
 
 Willow Woods' own changes were written with Claude (Anthropic) at the request of its owner.

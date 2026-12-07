@@ -40,6 +40,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import ring_fix  # noqa: E402
 import vine_catch  # noqa: E402
+import map_pictures  # noqa: E402
 import seed_to_mod  # noqa: E402
 import skip_table  # noqa: E402
 
@@ -730,6 +731,14 @@ def main(argv=None):
         data["bossFlag"] = said.group(1)
     seed_to_mod.write_seed(script_mod, data)
     write_qol(script_mod, ini)
+    # (the Checks page's map pictures, made from the player's own game once a profile: map_pictures.py. Never in the way of
+    # the seed: without them the page draws its marks alone)
+    try:
+        n, new = map_pictures.make(romfs, script_mod, a.rando)
+        if new:
+            print("the Checks page's maps: %d pictures made from your game" % n)
+    except Exception as e:
+        print("the Checks page's maps: no pictures (%s: %s); its marks alone" % (type(e).__name__, e))
     seed_to_mod.triforce_patches(script_mod, "triforce" in data)
     ageless_items = bool(re.search(r"\b(1)\b", ini.get("rando_ageless_items", "0"))) or ini.get("rando_ageless") == "2"
     tunics = ini.get("rando_ageless_tunics") == "1" and os.path.isfile(os.path.join(seed_dir, *TUNIC_ACTOR.split("/")))

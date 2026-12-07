@@ -1,10 +1,14 @@
 """Checks of the seed maker's own parts (tools/longshot_seed.py, tools/make_settings_mod.py), with no game and no
 Longshot: python -I -B tools/test_seed_tools.py
 """
+import json
 import os
 import sys
+import tempfile
+import zlib
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
 import longshot_seed  # noqa: E402
 import make_settings_mod  # noqa: E402
 import make_start_mod  # noqa: E402
@@ -620,6 +624,43 @@ def test_romfs_keep():
                 raise AssertionError("no game file: stopped")
             except SystemExit as e:
                 assert "game file" in str(e), e
+
+
+def test_map_pictures():
+    """the Checks page's map pictures: a PNG of the decoded pixels, halved when over Longshot's 4 MiB, and made once a
+    profile (map_pictures.made: every picture of its index there, of this version)"""
+    import map_pictures as MP
+    import struct as st
+    w, h = 6, 4
+    rgba = bytes((x * 40, y * 60, 7, 255)[c] for y in range(h) for x in range(w) for c in range(4))
+    data = MP.png(w, h, rgba)
+    assert data[:8] == b"\x89PNG\r\n\x1a\n" and st.unpack(">II", data[16:24]) == (w, h)
+    at = data.index(b"IDAT")
+    size = st.unpack(">I", data[at - 4:at])[0]
+    raw = zlib.decompress(data[at + 4:at + 4 + size])
+    assert raw == b"".join(b"\0" + rgba[y * w * 4:(y + 1) * w * 4] for y in range(h)), "rows with filter 0, straight RGBA"
+    assert MP.rgba_of(bytes((1, 2, 3, 4))) == bytes((3, 2, 1, 4)), "texture2ddecoder gives BGRA"
+    hw, hh, half = MP.halved(w, h, rgba)
+    four = [rgba[0:4], rgba[4:8], rgba[w * 4:w * 4 + 4], rgba[w * 4 + 4:w * 4 + 8]]
+    assert (hw, hh) == (3, 2) and half[:4] == bytes(sum(p[c] for p in four) // 4 for c in range(4)), "each pixel the mean of its four"
+    assert MP.mean(bytes((255, 1, 0)), bytes((255, 2, 255))) == bytes((255, 1, 127)), "no carry into the next byte"
+    with tempfile.TemporaryDirectory() as tmp:
+        out = os.path.join(tmp, "maps")
+        os.makedirs(out)
+        assert MP.made(out) == 0
+        with open(os.path.join(out, "index.json"), "w") as f:
+            json.dump([{"src": "maps/A.png"}], f)
+        with open(os.path.join(out, MP.MADE), "w") as f:
+            f.write("map pictures %d 1\n" % MP.VERSION)
+        assert MP.made(out) == 0, "a picture of the index missing: made again"
+        open(os.path.join(out, "A.png"), "wb").close()
+        assert MP.made(out) == 1
+        with open(os.path.join(out, MP.MADE), "w") as f:
+            f.write("map pictures %d 1\n" % (MP.VERSION + 1))
+        assert MP.made(out) == 0, "another version's: made again"
+    import make_package
+    assert "texture2ddecoder" in make_package.SITE and "map_pictures.py" in make_package.TOOLS
+    assert all(os.path.isfile(os.path.join(HERE, "..", "..", "nx2", n)) for n in make_package.NX2)
 
 
 if __name__ == "__main__":
