@@ -40,6 +40,7 @@ export interface Seed {
   // file of at most 262144 bytes, and the owner's seed of 864 checks was past it, tools/seed_to_mod.py PART)
   checkParts?: number;
   keyrings?: Record<string, number>;     // (Key rings: the keys each dungeon's ring is, keyrings.txt)
+  pickupTiers?: string[];                // (Progressive items: the tiers the seed made pick-ups, skull_tiers.txt)
   bossFlag?: string;                     // (Boss shuffle: the flag its rooms' doors share, tools/longshot_seed.py)
 }
 
@@ -127,7 +128,8 @@ readSeed().then((v) => {
   seed = v;
   log.info(`seed ${seed.seed}: ${seed.startItems.length} starting items, ${Object.keys(seed.flags).length} flags, ${seed.checks?.length ?? 0} checks${seed.triforce ? `, Triforce Hunt ${seed.triforce.need} of ${seed.triforce.total}` : ""}`);
   if (seed.progressive)
-    startProgressive((seed.checks ?? []).filter((c) => c.upgrade).map((c) => ({ id: c.id, item: c.upgrade!, name: c.name, folder: c.folder })));
+    startProgressive((seed.checks ?? []).filter((c) => c.upgrade).map((c) => ({ id: c.id, item: c.upgrade!, name: c.name, folder: c.folder,
+      kind: c.pot ? "pot" as const : /^Gold Skulltula/.test(c.name) ? "skull" as const : undefined })), seed.pickupTiers ?? []);
   if (seed.progressive) startShelves(seed.seed, seed.shelves ?? []);
   if (seed.magic) startMagic();
   startPots((seed.checks ?? []).filter((c) => c.pot && c.folder).map((c) => ({ id: c.id, item: c.pot!, folder: c.folder! })));

@@ -269,6 +269,13 @@ def test_pots():
         by = {c["id"]: c for c in seed_to_mod.read_seed(d)["checks"]}
     assert by["c2924ed4052c6496"]["pot"] == "Item_Token_Gold", "a pot's check says what the pot holds"
     assert "pot" not in by["00000000000000a1"], "a chest is no pot"
+    with tempfile.TemporaryDirectory() as d:
+        def w2(name, text):
+            with open(os.path.join(d, name), "w", encoding="utf-8", newline="\n") as f:
+                f.write(text)
+        w2("rando_stamp.txt", "placement 61 seed 7 progressive 1\n")
+        w2("skull_tiers.txt", "# head\nItem_BombBag_Small\nItem_Wallet_Large\n")
+        assert seed_to_mod.read_seed(d)["pickupTiers"] == ["Item_BombBag_Small", "Item_Wallet_Large"], "the tiers made pick-ups"
 
 
 def test_add_pots():

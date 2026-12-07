@@ -128,6 +128,10 @@ def read_seed(folder):
         out["magic"] = True
     if re.search(r"\bprogressive 1\b", stamp):   # (rando_progressive: the stamp's words, tools/rando/rando_seed.py)
         out["progressive"] = True
+        # (the family tiers the seed made pick-ups beside a Gold Skulltula's drop: skull_tiers.txt, src/progressive.ts)
+        tiers = [line.strip() for line in read_lines(folder, "skull_tiers.txt")]
+        if tiers:
+            out["pickupTiers"] = tiers
     else:
         for c in checks:
             c.pop("upgrade", None)
@@ -245,8 +249,12 @@ def add_pots(mod, seed):
         for n in range(parts):
             with open(os.path.join(folder, "checks-%d.json" % n), encoding="utf-8") as f:
                 data["checks"].extend(json.load(f))
-    pots = {c["id"]: c["pot"] for c in read_seed(seed)["checks"] if "pot" in c}
+    fresh = read_seed(seed)
+    pots = {c["id"]: c["pot"] for c in fresh["checks"] if "pot" in c}
     marked = 0
+    if "pickupTiers" in fresh and "pickupTiers" not in data:   # (and the pick-up tiers, src/progressive.ts)
+        data["pickupTiers"] = fresh["pickupTiers"]
+        marked += 1
     for check in data.get("checks", []):
         if check.get("id") in pots and "pot" not in check:
             check["pot"] = pots[check["id"]]

@@ -15,7 +15,7 @@
 //   the next when the family's level did not go up.
 
 import { flags, state, update } from "longshot/game";
-import { checked, grant, granted, held } from "longshot/items";
+import { checked, grant, granted, held, remove } from "longshot/items";
 import { rewards } from "longshot/rules";
 import log from "longshot/log";
 import { chestFlag } from "./checklist.tsx";
@@ -57,10 +57,35 @@ export function nextOf(family: number, count: (item: string) => number): string 
   return f[Math.min(level(family, count), f.length - 1)][0];
 }
 
-/** A check holding an upgrade: its placement id, and the item the seed put there. */
-export interface Upgrade { id: string; item: string; name?: string; folder?: string }
+/** A check holding an upgrade: its placement id, and the item the seed put there. kind: a Gold Skulltula's drop or a
+ *  pot's falls as a pick-up (left out: a chest or a gift). */
+export interface Upgrade { id: string; item: string; name?: string; folder?: string; kind?: "skull" | "pot" }
+
+/** What a check's reward rule gives, or null for no rule (Willow Woods's skull_tiers.txt, host/hos_main.c: "a tier that
+ *  is no pick-up could not be taken"). A chest: the family's next. A Gold Skulltula's drop: the next only where the seed
+ *  made that tier a pick-up (`tiers`); else its own item stays. A pot: always its own, its falling pick-up. Where the
+ *  item stays, what Link takes is put right as it reaches the pouch (dropFix). */
+export function ruleGives(kind: Upgrade["kind"], next: string, tiers: ReadonlySet<string>): string | null {
+  if (kind === "pot") return null;
+  if (kind === "skull") return tiers.has(next) ? next : null;
+  return next;
+}
+
+/** A drop's pick-up taken (its name, "_Fall" or not) when Link had `before` of its family: what to take back and what
+ *  to give instead, so that he has the family's next. null: no family's item, or the right one already. A tier above
+ *  the next is taken back and the next given; a tier he had already brings the next (nothing when the family is whole). */
+export function dropFix(taken: string, before: number): { family: number; take: string | null; give: string | null } | null {
+  const name = taken.endsWith("_Fall") ? taken.slice(0, -"_Fall".length) : taken;
+  const family = familyOf(name);
+  if (family < 0) return null;
+  const f = FAMILIES[family];
+  const got = f.findIndex((tier) => tier.includes(name));
+  if (got === before) return null;
+  return { family, take: got > before ? name : null, give: before < f.length ? f[before][0] : null };
+}
 
 let upgrades: readonly Upgrade[] = [];
+let pickups: ReadonlySet<string> = new Set();   // (the tiers the seed made pick-ups: skull_tiers.txt)
 const counts = new Map<string, number>();
 const chestRules = new Map<string, { give: string; rule: { remove(): boolean } }>();
 const giveRules = new Map<string, { give: string; rule: { remove(): boolean } }>();
@@ -98,7 +123,7 @@ function set(rules: Map<string, { give: string; rule: { remove(): boolean } }>, 
 function apply(): void {
   for (const u of upgrades) {
     const f = familyOf(u.item);
-    if (f >= 0) set(chestRules, u.id, nextOf(f, count), { location: u.id });
+    if (f >= 0) set(chestRules, u.id, ruleGives(u.kind, nextOf(f, count), pickups), { location: u.id });
   }
   FAMILIES.forEach((f, i) => {
     const next = nextOf(i, count);
@@ -148,7 +173,7 @@ function watchChests(): void {
 
 function onChecked(e: { id: string }): void {
   const u = upgrades.find((x) => x.id === e.id);
-  if (!u) return;
+  if (!u || u.kind) return;   // (a drop is put right as its pick-up is taken: onTaken)
   if (opened.some((o) => o.id === e.id)) return;
   const f = familyOf(u.item);
   if (f < 0) return;
@@ -156,6 +181,21 @@ function onChecked(e: { id: string }): void {
   const before = Math.min(level(f, count), ...history.map((h) => h[f]));
   opened.push({ id: e.id, family: f, before, at: frame, sawMovie: false });
   log.info(`progressive: ${u.item}'s check ${e.id} opened, ${FAMILIES[f][0][0]} family at ${before}`);
+}
+
+/** A pick-up reached the pouch: a drop of a family's item that is not the family's next is swapped for it. */
+function onTaken(e: { item: string; count: number; reason: string; mod: string | null }): void {
+  if (e.mod !== null || e.reason !== "pickedUp") return;
+  const name = e.item.endsWith("_Fall") ? e.item.slice(0, -"_Fall".length) : e.item;
+  const f = familyOf(name);
+  if (f < 0) return;
+  // (the lowest of the last 3 s: what Link had before this pick-up)
+  const before = Math.min(...history.map((h) => h[f]), level(f, count));
+  const fix = dropFix(e.item, before);
+  if (!fix) return;
+  log.info(`progressive: a drop's ${e.item} taken, ${FAMILIES[f][0][0]} family at ${before}: ${fix.take ? `${fix.take} taken back, ` : ""}${fix.give ?? "nothing"} given`);
+  if (fix.take) { try { remove(fix.take); } catch (err) { log.warn(`progressive: ${fix.take} not taken back: ${err}`); } }
+  if (fix.give) void grant(fix.give).catch((err) => log.warn(`progressive: ${fix.give} not granted: ${err}`));
 }
 
 function settle(): void {
@@ -194,11 +234,13 @@ function step(): void {
 }
 
 /** Starts it for a seed made with Progressive items: the seed's checks that hold an upgrade. */
-export function startProgressive(list: readonly Upgrade[]): void {
+export function startProgressive(list: readonly Upgrade[], pickupTiers: readonly string[] = []): void {
   upgrades = list;
+  pickups = new Set(pickupTiers);
   read();
   apply();
   checked.on(onChecked);
+  granted.on(onTaken);
   // (what the game reports reaching the pouch, for the log: the net does not rest on it, as a tier Link has already
   // was not reported in the owner's run)
   granted.on((e) => { if (familyOf(e.item) >= 0 || /shot|Gauntlet|Bag|Quiver|Scale|Wallet/.test(e.item))

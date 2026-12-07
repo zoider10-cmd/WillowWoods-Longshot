@@ -11,7 +11,7 @@ import { shown } from "../src/junk.ts";
 import { bossesFoundIn, doorLine, doorsFoundIn, inBossRoom, type Door } from "../src/doors.ts";
 import { checkOfLabel, mapSpot, fit, mapChecks, markShape, pictureRect, picturesFor, spread, type MapCheck, type Picture } from "../src/areamap.tsx";
 import { bossDungeon, look, rodeOut, warpOutDoor, warpOutPlace } from "../src/warp.ts";
-import { chestOpened, FAMILIES, familyOf, level, netGives, nextOf } from "../src/progressive.ts";
+import { chestOpened, dropFix, FAMILIES, familyOf, level, netGives, nextOf, ruleGives } from "../src/progressive.ts";
 import { mapOfFile, parsePlan, planText, shelfActor } from "../src/shelfplan.ts";
 import { planFor } from "../src/shelves.ts";
 import { BOSS_GO, bossPlace, roomOf } from "../src/bosses.ts";
@@ -68,6 +68,27 @@ export default {
     assert.ok(away(map) && adds(map, rings) === 1, "a map away: its flag");
   },
 
+
+  "progressive drops: a rule only where the tier is a pick-up, and a drop taken is put right": (game, assert) => {
+    const tiers = new Set(["Item_BombBag_Small", "Item_BombBag_Medium", "Item_Gauntlet_Goron"]);
+    assert.equal(ruleGives(undefined, "Item_Range_Bow", tiers), "Item_Range_Bow", "a chest gives any tier");
+    assert.equal(ruleGives("skull", "Item_BombBag_Medium", tiers), "Item_BombBag_Medium", "a Skulltula drops a tier the seed made a pick-up");
+    assert.equal(ruleGives("skull", "Item_Range_Bow", tiers), null, "the Bow is no pick-up: the Skulltula keeps its own item");
+    assert.equal(ruleGives("pot", "Item_BombBag_Medium", tiers), null, "a pot keeps its own falling pick-up");
+    assert.equal(dropFix("Item_Token_Gold_Fall", 0), null, "no family's item");
+    assert.equal(dropFix("Item_BombBag_Small", 0), null, "the family's next already");
+    assert.equal(dropFix("Item_Gauntlet_Goron_Fall", 0), null, "a falling pick-up by its item's name");
+    const quiver = dropFix("Item_Quiver_Medium", 0)!;
+    assert.equal(quiver.take, "Item_Quiver_Medium", "a quiver with no Bow: taken back");
+    assert.equal(quiver.give, "Item_Range_Bow", "and the Bow given");
+    const again = dropFix("Item_BombBag_Small_Fall", 1)!;
+    assert.equal(again.take, null, "a tier he has already: nothing to take back");
+    assert.equal(again.give, "Item_BombBag_Medium", "the next given");
+    const whole = dropFix("Item_Scale_Silver", 2)!;
+    assert.ok(whole.take === null && whole.give === null, "the family whole: nothing more");
+    const far = dropFix("Item_Gauntlet_Gold_Fall", 1)!;
+    assert.ok(far.take === "Item_Gauntlet_Gold" && far.give === "Item_Gauntlet_Silver", "two tiers ahead: the one between");
+  },
 
   "a pot of the shuffle: collected at the break or when its item is taken, and where its rule is": (game, assert) => {
     assert.ok(atBreak("TBox_DekuNutBundle") && atBreak("Item_ScrubBusinessSeed"), "a supply: collected when the pot breaks");
