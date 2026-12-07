@@ -281,7 +281,27 @@ def run_window(paths):
     top = ttk.Frame(root, padding=(10, 8))
     top.pack(fill="x")
     ttk.Label(top, text="Profile:").pack(side="left")
-    ttk.Label(top, text=profile_name(paths.profile), font=("TkDefaultFont", 9, "bold")).pack(side="left", padx=(4, 18))
+    ttk.Label(top, text=profile_name(paths.profile), font=("TkDefaultFont", 9, "bold")).pack(side="left", padx=(4, 6))
+
+    def change_profile():
+        """another Longshot profile: the window made again for it (its own settings and seed). Longshot's launcher keeps
+        no record of the profile picked there that this could follow (the owner switched in it and the old one still
+        showed, 2026-12-07)"""
+        if str(make_b.cget("state")) == "disabled":
+            messagebox.showinfo("Seed builder", "Wait until the seed builder is done, then change the profile.")
+            return
+        found = paths.profiles()
+        if paths.profile and not any(os.path.normcase(f) == os.path.normcase(paths.profile) for _n, f in found):
+            found.append((profile_name(paths.profile), paths.profile))
+        picked = ask_profile(root, found)
+        if not picked or os.path.normcase(picked) == os.path.normcase(paths.profile or ""):
+            return
+        paths.profile = picked
+        paths.keep()
+        paths.again = True
+        root.destroy()
+    change_b = ttk.Button(top, text="Change...", command=change_profile)
+    change_b.pack(side="left", padx=(0, 18))
     ttk.Label(top, text="Seed number:").pack(side="left")
     seed_var = tk.StringVar()
     seed_entry = ttk.Entry(top, textvariable=seed_var, width=14)
@@ -543,7 +563,10 @@ def ask_profile(root, found):
         if box.curselection():
             picked["folder"] = found[box.curselection()[0]][1]
         win.destroy()
+    box.bind("<Double-Button-1>", lambda _e: ok())
     ttk.Button(win, text="Use this profile", command=ok).pack(pady=10)
+    root.update_idletasks()   # (over the seed builder's window, not in the screen's corner: 2026-12-07)
+    win.geometry("+%d+%d" % (max(0, root.winfo_rootx() + 40), max(0, root.winfo_rooty() + 60)))
     win.grab_set()
     root.wait_window(win)
     return picked.get("folder")
@@ -591,7 +614,12 @@ def main(argv=None):
     if not a.console:
         hide_console()
     try:
-        run_window(Paths(a))
+        paths = Paths(a)
+        while True:   # (made again after Change... picked another profile)
+            paths.again = False
+            run_window(paths)
+            if not paths.again:
+                break
     except Exception as e:   # (the console is hidden: what went wrong said in a box, not lost)
         import traceback
         said = traceback.format_exc()[-1500:]
