@@ -8807,6 +8807,20 @@ START_ITEMS = {
     "MI": ("Item_Melody_ForestMinuet", ("Item_Melody_ForestMinuet",), None), "BF": ("Item_Melody_FireBolero", ("Item_Melody_FireBolero",), None),
     "SE": ("Item_Melody_WaterSerenade", ("Item_Melody_WaterSerenade",), None), "NC": ("Item_Melody_ShadowNocturne", ("Item_Melody_ShadowNocturne",), None),
     "RQ": ("Item_Melody_SpiritRequiem", ("Item_Melody_SpiritRequiem",), None), "PR": ("Item_Melody_LightPrelude", ("Item_Melody_LightPrelude",), None),
+    # (the rest of the game's items, asked 2026-12-07: "the starting items menu is missing some items, the master and
+    #  biggoron swords are some of them". Each by the seed's name the rules and the pool know it by, and the game side's
+    #  name it is given by, gpu/vk/oot_cheat_items.h; a higher tier holds the lower ones for the rules, START_ALSO)
+    "MW": ("Weapon_Sword_Master", ("Weapon_Sword_Master",), None), "GK": ("Item_Sword_Giant", ("Weapon_Sword_Giant",), None),
+    "BG": ("Item_Sword_Biggoron", ("Weapon_Sword_Biggoron",), None), "MS": (MS, ("Weapon_Shield_Mirror",), None),
+    "GT": (GT, ("Armor_Adult_Goron",), None), "ZT": (ZT, ("Armor_Adult_Zora",), None),
+    "SG": (SG, ("Armor_Adult_Gauntlet_Silver",), None), "GG": (GG, ("Armor_Adult_Gauntlet_Gold",), None),
+    "GS": (GOLD_SCALE, (GOLD_SCALE,), None), "GW": ("Item_Wallet_Large", ("Item_Wallet_Large",), None),
+    "IS": ("Item_FairyBless_MP", ("Item_FairyBless_MP",), None), "MG": ("Item_FairyBless_MPDouble", ("Item_FairyBless_MPDouble",), None),
+    "DD": ("Item_FairyBless_DefenseDouble", ("Item_FairyBless_DefenseDouble",), None),
+    "FA": ("Item_Arrow_Fire", ("Item_Arrow_Fire",), None), "IA": ("Item_Arrow_Ice", ("Item_Arrow_Ice",), None),
+    "LA": ("Item_Arrow_Light", ("Item_Arrow_Light",), None), "FW": ("Item_FaroreWind", ("Item_FaroreWind",), None),
+    "NL": ("Item_NayruLove", ("Item_NayruLove",), None), "BO": (BOTTLE, (BOTTLE,), None),
+    "AG": ("Item_AgonyStone", ("Item_AgonyStone",), None),
 }
 # ---- Test pins (asked 2026-11-21, for testing only) ----
 # While PIN_FILE lies beside this script, every seed made puts the items it names in the spots it names (place's
@@ -8922,7 +8936,9 @@ def pin_carve(groups, pinned):
     return [(its - items, hashes - where) for its, hashes in groups]
 
 
-START_ALSO = {"LS": ("Item_Hookshot",)}   # (the Longshot held: the Hookshot too, as the rules count the family)
+START_ALSO = {"LS": ("Item_Hookshot",),   # (the Longshot held: the Hookshot too, as the rules count the family)
+              "SG": ("Item_Gauntlet_Goron",), "GG": ("Item_Gauntlet_Goron", SG),   # (and so the higher tiers of the others)
+              "GS": ("Item_Scale_Silver",), "GW": ("Item_Wallet_Medium",)}
 # (Deku Sticks and Deku Nuts, asked 2026-11-21: the bag with 10 sticks or 20 nuts. Supplies, not one of a kind: none
 #  leaves the pool, and the rules ask for neither)
 START_SUPPLIES = frozenset({"DK", "DN"})

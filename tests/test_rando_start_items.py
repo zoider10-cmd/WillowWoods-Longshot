@@ -26,6 +26,12 @@ def main():
     check(S.start_codes(" sl, KS,zz,ZL ") == ["KS", "SL", "ZL"], "the options line's codes are not read in the table's order, unknown ones left out")
     held = S.start_held(["SL", "LS"])
     check(S.SL in held and S.LONG in held and "Item_Hookshot" in held, "the Longshot to start does not hold the Hookshot too")
+    # (the rest of the game's items, 2026-12-07: a higher tier holds the lower ones for the rules)
+    tiers = S.start_held(["GG", "GS", "GW"])
+    check({S.GG, S.SG, "Item_Gauntlet_Goron", "Item_Scale_Gold", "Item_Scale_Silver", "Item_Wallet_Large", "Item_Wallet_Medium"} <= tiers,
+          "a higher tier to start does not hold the lower ones: %r" % (sorted(tiers),))
+    check(all(c in S.START_ITEMS for c in ("MW", "GK", "BG", "MS", "GT", "ZT", "SG", "GG", "GS", "GW", "IS", "MG", "DD", "FA", "IA", "LA", "FW", "NL", "BO", "AG")),
+          "a starting item the owner asked for is missing (the swords, the shields, tunics, upgrades, magic, arrows, spells, a bottle, the stone)")
     got = S.start_need(S.either([{S.SL}, {S.BB, S.BM}]), held)
     check(got == S.NONE, "a way left with nothing does not make the check ask for nothing: %r" % (got,))
     check(S.start_need(frozenset((S.SL, S.BB)), held) == frozenset((S.BB,)), "a held item is still asked for")
