@@ -30,7 +30,7 @@ export interface Check extends Partial<Omit<Place, "name">> {
   face?: [number, number, number];   // (the check itself, where the area's map draws it: seed_to_mod.py)
   hole?: [number, number, number];   // (a grotto's check: its hole in the area, where the map draws it instead)
   rule?: string; after?: string[]; key?: { dungeon: string; boss: boolean };   // (the Tracker's logic: logic.ts)
-  pot?: string;   // (a pot of the shuffle: what it holds, pots.ts)
+  pot?: string; potLook?: string;   // (a pot of the shuffle: what it holds, and the game's pot it was, pots.ts)
 }
 export interface Triforce { need: number; total: number }
 export interface Area { name: string; checks: Check[] }

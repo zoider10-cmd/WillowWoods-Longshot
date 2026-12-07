@@ -115,6 +115,8 @@ def read_seed(folder):
         parts = line.split("|")
         if len(parts) >= 2 and parts[1] in by_id and items.get(parts[1]):
             by_id[parts[1]]["pot"] = items[parts[1]]
+            if len(parts) >= 3 and parts[2].strip():
+                by_id[parts[1]]["potLook"] = parts[2].strip()   # (the game's pot it was: a collected pot is made it again)
     out = {"seed": m.group(1) if m else stamp, "stamp": stamp, "startItems": start, "checks": checks}
     # (Key rings: keyrings.txt, "<dungeon>|<the keys its ring is>": a dungeon's small key of the shuffle is its ring)
     rings = {}
@@ -250,14 +252,16 @@ def add_pots(mod, seed):
             with open(os.path.join(folder, "checks-%d.json" % n), encoding="utf-8") as f:
                 data["checks"].extend(json.load(f))
     fresh = read_seed(seed)
-    pots = {c["id"]: c["pot"] for c in fresh["checks"] if "pot" in c}
+    pots = {c["id"]: (c["pot"], c.get("potLook")) for c in fresh["checks"] if "pot" in c}
     marked = 0
     if "pickupTiers" in fresh and "pickupTiers" not in data:   # (and the pick-up tiers, src/progressive.ts)
         data["pickupTiers"] = fresh["pickupTiers"]
         marked += 1
     for check in data.get("checks", []):
-        if check.get("id") in pots and "pot" not in check:
-            check["pot"] = pots[check["id"]]
+        if check.get("id") in pots and ("pot" not in check or (pots[check["id"]][1] and "potLook" not in check)):
+            check["pot"] = pots[check["id"]][0]
+            if pots[check["id"]][1]:
+                check["potLook"] = pots[check["id"]][1]
             marked += 1
     if marked:
         write_seed(mod, data)

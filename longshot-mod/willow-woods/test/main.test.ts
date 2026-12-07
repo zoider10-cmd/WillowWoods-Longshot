@@ -1,7 +1,7 @@
 // Willow Woods's tests: `Longshot.exe mod test` runs them over Longshot's fake game (no game run). Map names are made up.
 import type { Tests } from "longshot/testing";
 import { ammoBack, pickupAmmo, pickupExtra } from "../src/qol.ts";
-import { atBreak, placesOf, potDone, potOf } from "../src/pots.ts";
+import { atBreak, isOwnPot, placesOf, potDone, potOf } from "../src/pots.ts";
 import { LIMIT, skipsFor } from "../src/skips.ts";
 import { areaMarks, byArea, chestFlag, pieceWords, piecesHeld } from "../src/checklist.tsx";
 import { afterWords, inLogic, missingWords, wayHeld, type Have } from "../src/logic.ts";
@@ -102,6 +102,7 @@ export default {
     assert.deepEqual(placesOf({ id: "c2924ed4052c6496", item: "x", folder: "KakarikoVillage" }),
       ["KakarikoVillage/c2924ed4052c6496", "KakarikoVillage_Child/c2924ed4052c6496", "KakarikoVillage_Adult/c2924ed4052c6496"]);
     assert.equal(potDone("0000000000000000"), null, "a check that is no pot");
+    assert.ok(isOwnPot("Obj_PotR383") && !isOwnPot("Obj_Pot_A_08") && !isOwnPot("Obj_PotR383B"), "the shuffle's coloured pot, not the game's");
   },
 
   "pick-ups and infinite ammo: which pick-up, how many more, what is given back": (game, assert) => {

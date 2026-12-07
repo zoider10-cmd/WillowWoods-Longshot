@@ -10,18 +10,23 @@
 //   pick-up reaches the pouch (the game adds it under a name ending in "_Fall": Item_Token_Gold_Fall, seen in the test
 //   copy 2026-12-06), so an item that fell out of reach is still the pot's when the pot is back;
 // - a collected pot that is back gives a green rupee: a reward rule for its place (rules.rewards; seen in the test copy
-//   2026-12-06: the Market's pot holding the Empty Bottle, with the rule, gave one green rupee). It keeps its colour.
+//   2026-12-06: the Market's pot holding the Empty Bottle, with the rule, gave one green rupee);
+// - and a collected pot that is back is the game's own again (Willow Woods read it as the game's pot, red, as its map
+//   loaded): the mod takes the coloured one away and puts the game's pot (pot_looks.txt's third field, `look`) in its
+//   place, each time its map loads (actors.despawn and spawn; the owner, 2026-12-07: "they respawn with their blue
+//   color"). The game's pot drops what the game's pots drop.
 // The game tells a pot's break as a place checked (items.checked, its id the pot's, "resets": it comes back), and its
 // flag reads true while it is broken (flags.placement).
 // A save from before this record: a pot that is broken when the save is loaded is taken as collected.
 
 import { flags, state, update } from "longshot/game";
+import { despawn, list, spawn } from "longshot/actors";
 import { checked, granted } from "longshot/items";
 import { rewards } from "longshot/rules";
 import { save } from "longshot/storage";
 import log from "longshot/log";
 
-export interface Pot { id: string; item: string; folder: string }
+export interface Pot { id: string; item: string; folder: string; look?: string }
 
 /** What a pot holds that the game drops as its own pick-up (rando_seed.py POT_WORLD): collected at the break. */
 export const SUPPLIES: readonly string[] = ["TBox_DekuNutBundle", "Item_DekuStickBundle_Small", "Item_ScrubBusinessSeed",
@@ -53,6 +58,35 @@ let open: { id: string; item: string; map: string | null; at: number }[] = [];
 let clock = 0;
 let looked = true;     // (false: a save with no record yet, its broken pots still to be taken as collected, in play)
 let changed = 0;
+const swapped = new Set<string>();   // (collected pots made the game's own in this map's load)
+let swapMap: string | null = null, swapSince = 0;
+const SWAP_AFTER = 0.5;   // (seconds in play after a map is there before its pots are looked at)
+
+/** Whether an actor is a pot of the shuffle (its own coloured actor), not the game's. */
+export function isOwnPot(file: string): boolean { return /^Obj_PotR\d{3}$/.test(file); }
+
+/** The collected pots of the map Link is in, there and whole: the coloured actor taken away, the game's pot put in its
+ * place. A pot being lifted is left (despawn refuses it) and tried again. */
+function swapCollected(): void {
+  const st = state();
+  if (st.map !== swapMap) { swapMap = st.map; swapSince = 0; swapped.clear(); }
+  if (st.mode !== "play" || !st.map) return;
+  swapSince += 1 / 60;
+  if (swapSince < SWAP_AFTER) return;
+  for (const id of collected) {
+    const p = pots.get(id);
+    if (!p?.look || swapped.has(id) || !(st.map === p.folder || st.map.startsWith(p.folder + "_"))) continue;
+    const a = list({ placement: id })[0];
+    if (!a) continue;
+    if (!isOwnPot(a.file) || !a.position) { swapped.add(id); continue; }
+    if (!despawn(a.actor)) continue;
+    swapped.add(id);
+    const r = a.rotation;
+    spawn({ type: p.look, position: a.position, rotation: r ? { yaw: r.yaw, pitch: r.pitch, roll: r.roll } : undefined }).then(
+      (key) => { if (!key) log.warn(`pots: the game's pot ${p.look} not made in ${a.file}'s place`); },
+      (e) => log.warn(`pots: ${p.look} not made: ${e}`));
+  }
+}
 
 /** Whether a check is a pot of the shuffle, and collected: null when it is no pot. */
 export function potDone(id: string): boolean | null { return pots.has(id) ? collected.has(id) : null; }
@@ -114,6 +148,7 @@ export function startPots(list: readonly Pot[]): void {
   });
   update.on((f) => {
     clock += f.dt;
+    try { swapCollected(); } catch (e) { log.warn(`pots: ${e}`); }
     const st = state();
     if (open.length) open = open.filter((o) => o.map === st.map && clock - o.at < OPEN_FOR);
     if (looked || st.mode !== "play") return;

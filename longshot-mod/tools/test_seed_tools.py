@@ -292,6 +292,7 @@ def test_pots():
         w("pot_looks.txt", "# head\nObj_PotR403|c2924ed4052c6496|Obj_Pot_A_08|\nObj_PotR404|ffffffffffffffff|Obj_Pot_A_08|\n")
         by = {c["id"]: c for c in seed_to_mod.read_seed(d)["checks"]}
     assert by["c2924ed4052c6496"]["pot"] == "Item_Token_Gold", "a pot's check says what the pot holds"
+    assert by["c2924ed4052c6496"]["potLook"] == "Obj_Pot_A_08", "and the game's pot it was"
     assert "pot" not in by["00000000000000a1"], "a chest is no pot"
     with tempfile.TemporaryDirectory() as d:
         def w2(name, text):
@@ -321,6 +322,7 @@ def test_add_pots():
         with open(os.path.join(mod, "data", "seed.json"), encoding="utf-8") as f:
             now = json.load(f)
         assert now["checks"][0]["pot"] == "Item_Token_Gold" and "pot" not in now["checks"][1]
+        assert now["checks"][0]["potLook"] == "Obj_Pot_A_08"
         assert now["flags"] == {"X": 1} and now["skips"] == {"M": ["E"]}, "what the kept data had beside is left"
         assert seed_to_mod.add_pots(mod, seed) == 0, "marked already: nothing written"
 
