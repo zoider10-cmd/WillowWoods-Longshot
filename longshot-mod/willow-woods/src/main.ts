@@ -132,7 +132,7 @@ readSeed().then((v) => {
       kind: c.pot ? "pot" as const : /^Gold Skulltula/.test(c.name) ? "skull" as const : undefined })), seed.pickupTiers ?? []);
   if (seed.progressive) startShelves(seed.seed, seed.shelves ?? []);
   if (seed.magic) startMagic();
-  startPots((seed.checks ?? []).filter((c) => c.pot && c.folder).map((c) => ({ id: c.id, item: c.pot!, folder: c.folder!, look: c.potLook })));
+  startPots((seed.checks ?? []).filter((c) => c.pot && c.folder).map((c) => ({ id: c.id, item: c.pot!, folder: c.folder!, look: c.potLook, actor: c.potActor })));
   startChecklist(seed.checks ?? [], seed.triforce ?? null, seed.hints ?? [], seed.doors ?? [], seed.bosses ?? [], seed.bossFlag ?? null, seed.keyrings ?? {});
 }, (e) => log.warn(`the seed's data could not be read (${e}): its starting items, flags and checks are left out`));
 

@@ -26,7 +26,7 @@ import { rewards } from "longshot/rules";
 import { save } from "longshot/storage";
 import log from "longshot/log";
 
-export interface Pot { id: string; item: string; folder: string; look?: string }
+export interface Pot { id: string; item: string; folder: string; look?: string; actor?: string }
 
 /** What a pot holds that the game drops as its own pick-up (rando_seed.py POT_WORLD): collected at the break. */
 export const SUPPLIES: readonly string[] = ["TBox_DekuNutBundle", "Item_DekuStickBundle_Small", "Item_ScrubBusinessSeed",
@@ -59,27 +59,29 @@ let clock = 0;
 let looked = true;     // (false: a save with no record yet, its broken pots still to be taken as collected, in play)
 let changed = 0;
 const swapped = new Set<string>();   // (collected pots made the game's own in this map's load)
-let swapMap: string | null = null, swapSince = 0;
+let swapMap: string | null = null, swapSince = 0, swapFault = false, swapTick = 0;
 const SWAP_AFTER = 0.5;   // (seconds in play after a map is there before its pots are looked at)
 
 /** Whether an actor is a pot of the shuffle (its own coloured actor), not the game's. */
 export function isOwnPot(file: string): boolean { return /^Obj_PotR\d{3}$/.test(file); }
 
 /** The collected pots of the map Link is in, there and whole: the coloured actor taken away, the game's pot put in its
- * place. A pot being lifted is left (despawn refuses it) and tried again. */
+ * place (once a map's load). The coloured one is taken away again whenever it is there: taken just after the map's
+ * load, the game made it again (the test copy, 2026-12-07: both pots in one place). A pot being lifted is left
+ * (despawn refuses it) and tried again. */
 function swapCollected(): void {
   const st = state();
   if (st.map !== swapMap) { swapMap = st.map; swapSince = 0; swapped.clear(); }
   if (st.mode !== "play" || !st.map) return;
   swapSince += 1 / 60;
   if (swapSince < SWAP_AFTER) return;
+  if (++swapTick % 15) return;   // (four looks a second)
   for (const id of collected) {
     const p = pots.get(id);
-    if (!p?.look || swapped.has(id) || !(st.map === p.folder || st.map.startsWith(p.folder + "_"))) continue;
-    const a = list({ placement: id })[0];
-    if (!a) continue;
-    if (!isOwnPot(a.file) || !a.position) { swapped.add(id); continue; }
-    if (!despawn(a.actor)) continue;
+    if (!p?.look || !p.actor || !(st.map === p.folder || st.map.startsWith(p.folder + "_"))) continue;
+    const a = list({ file: p.actor })[0];   // (its own actor: one pot each)
+    if (!a || !isOwnPot(a.file) || !a.position) continue;
+    if (!despawn(a.actor) || swapped.has(id)) continue;
     swapped.add(id);
     const r = a.rotation;
     spawn({ type: p.look, position: a.position, rotation: r ? { yaw: r.yaw, pitch: r.pitch, roll: r.roll } : undefined }).then(
@@ -148,7 +150,7 @@ export function startPots(list: readonly Pot[]): void {
   });
   update.on((f) => {
     clock += f.dt;
-    try { swapCollected(); } catch (e) { log.warn(`pots: ${e}`); }
+    try { swapCollected(); } catch (e) { if (!swapFault) { swapFault = true; log.warn(`pots: ${e}`); } }
     const st = state();
     if (open.length) open = open.filter((o) => o.map === st.map && clock - o.at < OPEN_FOR);
     if (looked || st.mode !== "play") return;
