@@ -11,7 +11,12 @@ a Longshot mod changes the instructions themselves, so that the boots' kind alon
   f_81033f20 (the made actor handed to the equipment): kinds 8..10 return 0 for a child -> 8 and 10
   f_804d6eb0 (the boots' effect each frame): a child returns -> never
 
-  python -I tools/make_boots_patch.py <the mod's exefs folder> [--exefs <a dump's exefs, to check the old words>]
+  python -I tools/make_boots_patch.py <the mod's exefs folder> [--tunics] [--exefs <a dump's exefs, to check the old words>]
+
+--tunics (the young Link's tunics mod's patch, willow-woods-tunics, which takes the boots' place when a seed has Either
+age's tunics: two code patches at the same words cannot both be on) lets the tunics through too, so only the gauntlets
+stop a child, and lets a child's Equip on a tunic through on the Equipment page (TUNIC_WORDS). The name of the tunic he
+then wears is made his own actor's by that mod's rules, not here.
 
 The file is named for main's build id (e0f3ccfa), as Atmosphere and Longshot read it; offsets count the NSO header.
 With the patch and a seed without Either age's items, a child cannot set boots in the menu (the pouch table's marks are
@@ -38,6 +43,19 @@ WORDS = (
     (0x804D6ED8, 0x360000E0, 0x14000007, "tbz w0,#0,+0x1c -> b +0x1c"),
 )
 
+# (--tunics: kinds 8 and 9 through, 10 alone stopped; the words the game's own are left out)
+TUNIC_WORDS = (
+    (0x82E16D90, 0x540007C8, 0x540007C1, "b.hi -> b.ne   (cmp w8,#2 kept: kind 10 alone skipped)"),
+    (0x82E223B4, 0x1A9F17E8, 0x7A490A80, "cset w8,eq -> ccmp w20,#9,#0,eq   (hi: (kind & 10) == 8 and kind > 9)"),
+    (0x82E223B8, 0x0A0802C8, 0x1A9F82C8, "and w8,w22,w8 -> csel w8,w22,wzr,hi   (w22: IsChild)"),
+    (0x8103401C, 0x71000D1F, 0x7100091F, "cmp w8,#3 -> cmp w8,#2"),
+    (0x81034020, 0x540000A2, 0x540000A1, "b.hs -> b.ne   (kind 10 alone returns 0)"),
+    (0x804D6ED8, 0x360000E0, 0x14000007, "tbz w0,#0,+0x1c -> b +0x1c"),
+    # (the Equipment page's Equip, f_833da470: a child (w25) whose item's category (w1) is 4, Armor, is refused; Willow
+    # Woods asked its host there, nx2/oot_patches.py patch_tunic_menu. A category of 0xfff is none: never refused)
+    (0x833DA6A0, 0x7100103F, 0x713FFC3F, "cmp w1,#4 -> cmp w1,#0xfff"),
+)
+
 
 def ips32(records):
     out = bytearray(b"IPS32")
@@ -49,24 +67,26 @@ def ips32(records):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("out")
+    p.add_argument("--tunics", action="store_true", help="the tunics' patch (TUNIC_WORDS): kinds 8 and 9 through")
     p.add_argument("--exefs", help="a dump's exefs folder: the words at the sites are checked to be the game's")
     a = p.parse_args()
+    words = TUNIC_WORDS if a.tunics else WORDS
     if a.exefs:
         import sys
         here = os.path.dirname(os.path.abspath(__file__))
         sys.path.insert(0, os.path.join(here, "..", "..", "nx2"))
         import kit, nso2, nso  # noqa: F401
         main_mod = [m for m in nso.load_exefs(a.exefs) if m.name == "main"][0]
-        for at, old, _new, what in WORDS:
+        for at, old, _new, what in words:
             word = struct.unpack_from("<I", main_mod.image, at - MAIN_BASE)[0]
             if word != old:
                 raise SystemExit("the game's word at %#x is %08x, not %08x (%s): another build?" % (at, word, old, what))
-        print("the game's %d words are as expected" % len(WORDS))
+        print("the game's %d words are as expected" % len(words))
     os.makedirs(a.out, exist_ok=True)
     path = os.path.join(a.out, BUILD_ID + ".ips")
     with open(path, "wb") as f:
-        f.write(ips32([(at - MAIN_BASE + NSO_HEADER, struct.pack("<I", new)) for at, _old, new, _what in WORDS]))
-    print("wrote %s: %d instructions" % (path, len(WORDS)))
+        f.write(ips32([(at - MAIN_BASE + NSO_HEADER, struct.pack("<I", new)) for at, _old, new, _what in words]))
+    print("wrote %s: %d instructions" % (path, len(words)))
 
 
 if __name__ == "__main__":

@@ -76,6 +76,12 @@ def test_set_mods():
     assert crawl(None) is False, "no setting known: a mod not listed before starts off"
     song = lambda setting: {m["id"]: m for m in longshot_seed.set_mods(profile, None, have | {"willow-woods-scarecrow"}, None, setting)["mods"]}["willowwoods/free-scarecrow"]["on"]
     assert song(True) is True and song(False) is False and song(None) is False, "the song's mod on with Free Scarecrow's Song alone"
+    have_tunics = have | {"willow-woods-tunics"}
+    tun = lambda items, setting: {m["id"]: m["on"] for m in longshot_seed.set_mods(profile, items, have_tunics, tunics=setting)["mods"]}
+    assert tun(True, True) == tun(False, True) and tun(True, True)["willowwoods/child-tunics"] is True
+    assert tun(True, True)["willowwoods/child-boots"] is False, "the tunics' patch holds the boots': the boots' mod off beside it"
+    assert tun(True, False)["willowwoods/child-boots"] is True and tun(True, False)["willowwoods/child-tunics"] is False
+    assert longshot_seed.PATCH_TOOLS["willow-woods-tunics"] == ("make_boots_patch.py", "--tunics")
     import tempfile
     with tempfile.TemporaryDirectory() as d:
         assert longshot_seed.scarecrow_free(d) is False

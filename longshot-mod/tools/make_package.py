@@ -30,7 +30,7 @@ import tarfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 TOOLS = ("longshot_play.py", "seed_builder.py", "update_check.py", "longshot_seed.py", "seed_to_mod.py", "skip_table.py", "make_wheel_patch.py", "make_boots_patch.py", "make_clock_patch.py", "ring_fix.py", "vine_catch.py")
-MODS = ("willow-woods", "willow-woods-wheel", "willow-woods-boots", "willow-woods-settings", "willow-woods-start", "willow-woods-crawl", "willow-woods-scarecrow", "willow-woods-pots", "willow-woods-clock", "willow-woods-quests")
+MODS = ("willow-woods", "willow-woods-wheel", "willow-woods-boots", "willow-woods-settings", "willow-woods-start", "willow-woods-crawl", "willow-woods-scarecrow", "willow-woods-pots", "willow-woods-clock", "willow-woods-quests", "willow-woods-tunics")
 # (a mod's folders that are this PC's alone: the seed's data and the map pictures, made of the game; the API's types and
 # the tests, a developer's; a code patch's file, written again by its tool as the mods are installed)
 MOD_NOT = ("data", "maps", "types", "test", "node_modules", "exefs", "patches")
@@ -93,9 +93,9 @@ First time
    game's files are made ready for the seed maker once (a few minutes). It needs about 27 GB free on the drive of
    Longshot's profiles (usually C:, in %LOCALAPPDATA%\\Longshot), and 14 GB stay there.
 3. The game starts. Longshot's menu opens on its Mods tab and asks to allow each Willow Woods mod's permissions, and
-   warns about three small code patches (the R item wheel, young Link's boots, the day's clock) and three mods that
+   warns about small code patches (the R item wheel, young Link's boots or tunics, the day's clock) and mods that
    write the game's memory (free Scarecrow's Song, pots that come back, the story steps of Ganon's bridge and
-   Kakariko's gate): accept them to use them. If the Mods tab shows nothing to accept, wait a few seconds at the title
+   Kakariko's gate, young Link's tunics, which hooks the game's code too): accept them to use them. If the Mods tab shows nothing to accept, wait a few seconds at the title
    and open the menu again. Longshot may rebuild the game once (a few minutes). Then start a new game.
 
 After that

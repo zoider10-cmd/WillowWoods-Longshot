@@ -1,0 +1,17 @@
+# Young Link's tunics (Willow Woods's Either age's tunics, bug 107): the place the game reads the tunic worn, in the
+# core's site format (Longshot's game/sites/sites.toml). src/main.ts hears it and writes the name.
+format = 1
+
+[[site]]
+name = "tunics.equipName"
+doc = "A name of the player's equipment table was read (w20 its hash; x19 where its text's place was written)"
+at = "before"
+shape = "event"
+thread = "serial"
+args = ["x19:ptr:out", "w20:u32:hash"]
+# e0f3ccfa: f_80a9a860 reads a name of the player's table by its hash (w3, kept in w20) and writes the place of its text
+# to x1's first word (x1 kept in x19). Both ways out of it that found the name meet here, before x19 and x20 are given
+# back: Willow Woods hooked the same place (nx2/oot_patches.py patch_equip_name, L_80a9a8f4).
+signature_offset = 0x94
+signature = "a9434ff4 a94257f6 52800020 f9400bf7"   # (ldp x20, x19, [sp, #0x30]; ldp x22, x21, [sp, #0x20]; mov w0, #1; ldr x23, [sp, #0x10])
+builds.e0f3ccfa = { fn = "f_80a9a860", offset = 0x94 }

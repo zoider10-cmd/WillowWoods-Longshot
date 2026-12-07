@@ -53,7 +53,8 @@ PREVIOUS = "previous-seed"
 MODS = (("willowwoods/willow-woods", "willow-woods"), ("willowwoods/wheel-fix", "willow-woods-wheel"),
         ("willowwoods/child-boots", "willow-woods-boots"), ("willowwoods/fast-crawl", "willow-woods-crawl"),
         ("willowwoods/free-scarecrow", "willow-woods-scarecrow"), ("willowwoods/pots-return", "willow-woods-pots"),
-        ("willowwoods/day-clock", "willow-woods-clock"), ("willowwoods/story-steps", "willow-woods-quests"))
+        ("willowwoods/day-clock", "willow-woods-clock"), ("willowwoods/story-steps", "willow-woods-quests"),
+        ("willowwoods/child-tunics", "willow-woods-tunics"))
 # (the settings' and the starting items' pages: their mod.toml files declare the seed builder's rows, and the values
 # are the seed builder's own, PICKED in the seed maker's folder. They are no longer mods of the profile: in Longshot's
 # menu their drop-downs could not be opened, and reading their 130 rows ran Longshot's menu past its time each frame,
@@ -62,8 +63,12 @@ MODS = (("willowwoods/willow-woods", "willow-woods"), ("willowwoods/wheel-fix", 
 PAGES = (("willowwoods/seed-settings", "willow-woods-settings"), ("willowwoods/start-items", "willow-woods-start"))
 PICKED = "picked.json"
 RANDO = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tools", "rando"))   # (this repository's seed maker)
-PATCH_TOOLS = {"willow-woods-wheel": "make_wheel_patch.py", "willow-woods-boots": "make_boots_patch.py",
-               "willow-woods-clock": "make_clock_patch.py"}
+# (each code patch mod's maker and its arguments: the tunics' is the boots' patch with the tunics let through too)
+PATCH_TOOLS = {"willow-woods-wheel": ("make_wheel_patch.py",), "willow-woods-boots": ("make_boots_patch.py",),
+               "willow-woods-clock": ("make_clock_patch.py",), "willow-woods-tunics": ("make_boots_patch.py", "--tunics")}
+# (the seed's actor of young Link's plain tunic, the newest of his tunics' actors: a seed made with Either age's tunics
+# has it, tools/rando/rando_seed.py TUNIC_CHILD)
+TUNIC_ACTOR = "romfs/Pack/Actor/Armor_Child_Normal.pack.zs"
 # (the script mod's files a copy leaves: the seed's own data, written after, and what a player's run made)
 KEEP = ("data", "maps")
 # (the RomFS folders the seed maker reads nothing of: a seed made without them was the same in every file as one made
@@ -494,12 +499,12 @@ def open_flags(ini):
     return ini.get("rando_open_door") == "1", ini.get("rando_open_deku") == "1", ini.get("rando_open_forest") == "1"
 
 
-def set_mods(profile, ageless_items, have, crawl=None, scarecrow=None, pots=None, steps=None):
+def set_mods(profile, ageless_items, have, crawl=None, scarecrow=None, pots=None, steps=None, tunics=None):
     """profile.json's list as the seed asks: the seed's mod first and on, other Willow Woods seeds off, each Willow Woods
     mod the profile has (have: their folders) on, the boots' with Either age's items alone, the crawl's with Link crawls
     faster alone, the song's with Free Scarecrow's Song alone, the story steps' with Ganon's Castle bridge or Kakariko
-    gate Open alone (crawl, scarecrow, pots, steps None: left as it is). The granted lists
-    are kept."""
+    gate Open alone, the tunics' with a seed of Either age's tunics alone, and then the boots' off: its patch is in the
+    tunics' (crawl, scarecrow, pots, steps, tunics None: left as it is). The granted lists are kept."""
     mods = list(profile.get("mods", []))
     if ageless_items is not None:   # (a seed is made: its mod first and on, the seeds' entries of before out)
         mods = [m for m in mods if m.get("id") != SEED_MOD[0] and not str(m.get("id", "")).startswith(OLD_SEED_IDS)]
@@ -510,6 +515,10 @@ def set_mods(profile, ageless_items, have, crawl=None, scarecrow=None, pots=None
         was = next((m for m in mods if m.get("id") == mod_id), None)
         if folder == "willow-woods-boots":
             on = ageless_items if ageless_items is not None else bool(was and was.get("on"))
+            if tunics:
+                on = False
+        elif folder == "willow-woods-tunics":
+            on = tunics if tunics is not None else bool(was and was.get("on"))
         elif folder == "willow-woods-crawl":
             on = crawl if crawl is not None else bool(was and was.get("on"))
         elif folder == "willow-woods-scarecrow":
@@ -529,14 +538,14 @@ def set_mods(profile, ageless_items, have, crawl=None, scarecrow=None, pots=None
     return profile
 
 
-def list_mods(profile_path, mods_dir, ageless_items, crawl=None, scarecrow=None, pots=None, steps=None):
+def list_mods(profile_path, mods_dir, ageless_items, crawl=None, scarecrow=None, pots=None, steps=None, tunics=None):
     """profile.json's list set for the Willow Woods mods the profile has (set_mods), the file before kept beside it.
     ageless_items None: no seed is made yet, so the seed's mod is not listed and the boots' is left as it is."""
     with open(profile_path, encoding="utf-8") as f:
         profile = json.load(f)
     have = {folder for _id, folder in MODS if os.path.isdir(os.path.join(mods_dir, folder))}
     before = json.dumps(profile, sort_keys=True)
-    profile = set_mods(profile, ageless_items, have, crawl, scarecrow, pots, steps)
+    profile = set_mods(profile, ageless_items, have, crawl, scarecrow, pots, steps, tunics)
     if json.dumps(profile, sort_keys=True) == before:
         return
     shutil.copyfile(profile_path, profile_path + ".before-seed")
@@ -569,7 +578,8 @@ def copy_mods(repo, mods_dir):
             else:
                 shutil.copyfile(a, b)
         if folder in PATCH_TOOLS:
-            subprocess.run([sys.executable, "-I", os.path.join(HERE, PATCH_TOOLS[folder]), os.path.join(dst, "exefs")], check=True)
+            tool, *args = PATCH_TOOLS[folder]
+            subprocess.run([sys.executable, "-I", os.path.join(HERE, tool), os.path.join(dst, "exefs"), *args], check=True)
         done.append(folder)
     return done
 
@@ -722,8 +732,10 @@ def main(argv=None):
     write_qol(script_mod, ini)
     seed_to_mod.triforce_patches(script_mod, "triforce" in data)
     ageless_items = bool(re.search(r"\b(1)\b", ini.get("rando_ageless_items", "0"))) or ini.get("rando_ageless") == "2"
+    tunics = ini.get("rando_ageless_tunics") == "1" and os.path.isfile(os.path.join(seed_dir, *TUNIC_ACTOR.split("/")))
     list_mods(profile_path, mods_dir, ageless_items, ini.get("rando_fast_crawl") == "1", scarecrow_free(seed_dir),
-              write_pots(os.path.join(mods_dir, "willow-woods-pots"), seed_dir), write_steps(os.path.join(mods_dir, "willow-woods-quests"), ini))
+              write_pots(os.path.join(mods_dir, "willow-woods-pots"), seed_dir), write_steps(os.path.join(mods_dir, "willow-woods-quests"), ini),
+              tunics)
     print("seed %s is the profile's seed now (%d checks): %s" % (data["seed"], len(data["checks"]), data["stamp"]))
     print("start a new game in Longshot; a save of another seed does not fit this one")
     play(a)
