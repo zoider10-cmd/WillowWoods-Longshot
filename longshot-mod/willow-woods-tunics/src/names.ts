@@ -23,3 +23,15 @@ export function bytesOf(name: string): Uint8Array {
   for (let i = 0; i < name.length; i++) b[i] = name.charCodeAt(i);
   return b;
 }
+
+/** Every name the register may be pointed at (src/main.ts), each kept at its own 32 bytes from STAGE. */
+export const NAMES: readonly string[] = ["Armor_Child_Goron", "Armor_Child_Zora", "Armor_Child_Normal",
+  "Armor_Adult_Goron", "Armor_Adult_Zora", "Armor_Adult_Normal"];
+/** Where they are kept: past the end of main's .bss (0x4e9a4c8 bytes from main's 0x80020000, build e0f3ccfa), in the
+ *  rest of its last page, which the game never uses (main's segments: .text, .rodata, .data and .bss end there). */
+export const STAGE = 0x84eba500;
+export function stageOf(name: string): number {
+  const k = NAMES.indexOf(name);
+  if (k < 0) throw new Error(`no place kept for ${name}`);
+  return STAGE + 32 * k;
+}

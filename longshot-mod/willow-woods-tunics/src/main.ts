@@ -1,19 +1,20 @@
 // Young Link's tunics (Willow Woods's Either age's tunics, on Longshot). Three parts:
 // - exefs/: the young Link's boots' code patch with the tunics let through too, and the Equipment page's Equip on a
 //   tunic not refused a child (tools/make_boots_patch.py --tunics);
-// - sites.toml: where the game reads a name of the player's equipment table (Willow Woods hooked the same place);
-// - this script: at each read of the tunic worn (EquipArmor) the name is made his age's own actor's where its text is,
-//   as Willow Woods's host did (host/hos_main.c hos_oot_equip_name; src/names.ts). The seed makes young Link an actor
-//   of each tunic (tools/rando/rando_seed.py TUNIC_CHILD: the tunic's effect, his own clothes kept). The adult's on a
-//   child was the adult's body on bones he has not: red spikes and a lump. A write is made at the frame's end, so the
-//   name read now is the one before: the game reads it again as Link is made in a map.
+// - sites.toml: where the game gives out a name of the player's equipment table, the text's place in a register;
+// - this script: when that name is the tunic worn (EquipArmor) and not Link's age's own actor (src/names.ts), the
+//   register is pointed at the age's name, kept by this mod in the game's memory (STAGE), so the game makes the right
+//   actor at once; and the table's text is written over too, as Willow Woods's host did (host/hos_main.c
+//   hos_oot_equip_name), so every later read is right even where the register could not be changed. The seed makes
+//   young Link an actor of each tunic (tools/rando/rando_seed.py TUNIC_CHILD: the tunic's effect, his clothes kept).
+//   The adult's on a child was the adult's body on bones he has not: red spikes and a lump.
 // Longshot and its mod API are by the MagicBeanDev team and Longshot's contributors.
 
-import { state } from "longshot/game";
+import { state, update } from "longshot/game";
 import { listen } from "longshot/hooks";
-import { read, write } from "longshot/memory";
+import { read, regions, write } from "longshot/memory";
 import log from "longshot/log";
-import { EQUIP_ARMOR, bytesOf, nameFor } from "./names.ts";
+import { EQUIP_ARMOR, NAMES, STAGE, bytesOf, nameFor, stageOf } from "./names.ts";
 
 function text(at: number): string {
   const b = new Uint8Array(read(at, 24));
@@ -22,19 +23,38 @@ function text(at: number): string {
   return s;
 }
 
-let hits = 0;
-listen("tunics.equipName", (a) => {
-  if (Number(a.hash) >>> 0 !== EQUIP_ARMOR) return;
-  const out = Number(a.out);
+// The names kept in the game's memory: written once at the start, used once read back as written.
+let staged = false, stageSaid = false;
+function stage(): void {
+  if (staged) return;
   try {
-    const at = Number(new DataView(read(out, 8)).getBigUint64(0, true));
-    if (!at) return;
-    const now = text(at);
-    const age = state().age;
-    const want = nameFor(now, age);
-    if (hits++ < 40) log.info(`tunics: the tunic worn read: "${now}" (Link ${age ?? "not in a save"})${want ? `: made "${want}"` : ""}`);
-    if (want) write(at, bytesOf(want));
+    if (!stageSaid) {
+      const r = regions().find((x) => x.start <= STAGE && STAGE + NAMES.length * 32 <= x.start + x.size);
+      log.info(`tunics: the names' place ${STAGE.toString(16)}: ${r ? `${r.kind}, ${r.writable ? "writable" : "not writable"}` : "in no region"}`);
+      stageSaid = true;
+      if (!r || !r.writable) { staged = true; stageOk = false; return; }
+    }
+    if (NAMES.every((n) => text(stageOf(n)) === n)) { staged = true; stageOk = true; log.info("tunics: the names are in place"); return; }
+    NAMES.forEach((n) => write(stageOf(n), bytesOf(n)));
   } catch (e) {
-    log.warn(`tunics: the tunic worn not read: ${e}`);
+    staged = true; stageOk = false;
+    log.warn(`tunics: the names could not be kept in the game's memory (${e}): the table's text alone is written`);
+  }
+}
+let stageOk = false;
+update.on(stage);
+
+let said = 0;
+listen("tunics.equipText", (a) => {
+  if (Number(a.hash) >>> 0 !== EQUIP_ARMOR) return;
+  const at = Number(a.text);
+  try {
+    const now = text(at), age = state().age, want = nameFor(now, age);
+    if (said++ < 40) log.info(`tunics: the tunic worn read: "${now}" (Link ${age ?? "not in a save"})${want ? `: "${want}"${stageOk ? ", now" : ""}` : ""}`);
+    if (!want) return;
+    write(at, bytesOf(want));
+    if (stageOk) a.text = stageOf(want);
+  } catch (e) {
+    if (said++ < 40) log.warn(`tunics: the tunic worn not read: ${e}`);
   }
 });

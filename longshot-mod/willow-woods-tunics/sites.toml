@@ -1,17 +1,20 @@
-# Young Link's tunics (Willow Woods's Either age's tunics, bug 107): the place the game reads the tunic worn, in the
-# core's site format (Longshot's game/sites/sites.toml). src/main.ts hears it and writes the name.
+# Young Link's tunics (Willow Woods's Either age's tunics, bug 107): the place the game gives out a name of the player's
+# equipment table, in the core's site format (Longshot's game/sites/sites.toml). src/main.ts hears it as a filter.
 format = 1
 
 [[site]]
-name = "tunics.equipName"
-doc = "A name of the player's equipment table was read (w20 its hash; x19 where its text's place was written)"
+name = "tunics.equipText"
+doc = "A name of the player's equipment table found: x8 its text, about to be written to x1's first word (w20 the name's hash, when f_80a9a860 asked)"
 at = "before"
-shape = "event"
+shape = "filter"
 thread = "serial"
-args = ["x19:ptr:out", "w20:u32:hash"]
-# e0f3ccfa: f_80a9a860 reads a name of the player's table by its hash (w3, kept in w20) and writes the place of its text
-# to x1's first word (x1 kept in x19). Both ways out of it that found the name meet here, before x19 and x20 are given
-# back: Willow Woods hooked the same place (nx2/oot_patches.py patch_equip_name, L_80a9a8f4).
-signature_offset = 0x94
-signature = "a9434ff4 a94257f6 52800020 f9400bf7"   # (ldp x20, x19, [sp, #0x30]; ldp x22, x21, [sp, #0x20]; mov w0, #1; ldr x23, [sp, #0x10])
-builds.e0f3ccfa = { fn = "f_80a9a860", offset = 0x94 }
+args = ["x8:ptr:text", "w20:u32:hash"]
+# e0f3ccfa: f_80a9a860 reads a name of the player's table by its hash (w3, kept in w20, which the lookup leaves as it
+# is) through its member at +0x608, whose vtable (0x84c3fb40, set by the table's constructor f_8121d010) has the lookup
+# f_80a9aa00 at +0x20: it finds the name's record by its index, ends its text at the record's size, loads the text's
+# place into x8 and writes it to [x1]. Willow Woods changed the name one step later (nx2/oot_patches.py
+# patch_equip_name), where it is in [x1]; on Longshot x1 is on the game's stack, which a mod cannot read, so the text's
+# place is taken here, in a register a filter may change.
+signature_offset = 0x4c
+signature = "f9400188 f9000028 d65f03c0"   # (ldr x8, [x12]; str x8, [x1]; ret)
+builds.e0f3ccfa = { fn = "f_80a9aa00", offset = 0x50 }

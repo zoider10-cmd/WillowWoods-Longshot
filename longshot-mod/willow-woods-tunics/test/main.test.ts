@@ -1,6 +1,6 @@
 // The tunics mod's tests: `Longshot.exe mod test` runs them over Longshot's fake game (src/names.ts alone).
 import type { Tests } from "longshot/testing";
-import { bytesOf, nameFor } from "../src/names.ts";
+import { NAMES, STAGE, bytesOf, nameFor, stageOf } from "../src/names.ts";
 
 export default {
   "a child's tunic is his own actor's, an adult's the adult's; the age not known writes nothing": (_game, assert) => {
@@ -20,5 +20,16 @@ export default {
       assert.ok(bytesOf(want).length <= now.length + 1, `${now} -> ${want}`);
       assert.equal(bytesOf(want)[want.length], 0, "ended");
     }
+  },
+  "every name the register is pointed at has a place of its own in main's last page, past its .bss": (_game, assert) => {
+    for (const age of ["child", "adult"] as const) {
+      for (const now of ["Armor_Adult_Goron", "Armor_Adult_Zora", "Armor_Adult_Normal", "Armor_Child_Goron", "Armor_Child_Zora", "Armor_Child_Normal", "Obj_Armor_Child_Normal"]) {
+        const want = nameFor(now, age);
+        if (want) assert.ok(NAMES.includes(want), want);
+      }
+    }
+    assert.ok(STAGE >= 0x80020000 + 0x4e9a4c8, "past the .bss");
+    assert.ok(stageOf(NAMES[NAMES.length - 1]) + 32 <= 0x84ebb000, "inside its last page");
+    assert.ok(NAMES.every((n) => bytesOf(n).length <= 32));
   },
 } satisfies Tests;
