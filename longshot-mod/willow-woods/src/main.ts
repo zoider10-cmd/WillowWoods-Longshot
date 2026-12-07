@@ -18,7 +18,9 @@ import { skipsFor } from "./skips.ts";
 import { startChecklist, type Check, type Triforce } from "./checklist.tsx";
 import type { Hint } from "./hints.ts";
 import type { Door } from "./doors.ts";
-import { startProgressive } from "./progressive.ts";
+import { familyOf, level, startProgressive } from "./progressive.ts";
+import { startTier, UNREAD } from "./starttiers.ts";
+import { save } from "longshot/storage";
 import { startShelves, type Shelf } from "./shelves.ts";
 import { startMagic } from "./magic.ts";
 import { startQol } from "./qol.ts";
@@ -66,10 +68,43 @@ export function holds(name: string, have: (n: string) => number | null): boolean
   return false;
 }
 
+const GIVEN_KEY = "startGiven";
+
+function givenRecord(): Set<string> {
+  try { const v = save.get(GIVEN_KEY); return new Set(Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []); }
+  catch { return new Set(); }
+}
+
 function giveStartItems(s: Seed): void {
   for (const it of s.startItems) {
+    const tier = startTier(it.item, 0);
+    if (tier.own) {
+      const f = familyOf(it.item);
+      let have = 0;
+      try { have = level(f, (n) => held(n) ?? 0); } catch { return; }
+      const now = startTier(it.item, have);
+      if (!now.give) continue;
+      const key = `start:${s.seed}:${it.item}:${have}`;
+      if (asked.has(key)) continue;   // (one tier at a time: the next once this one is held)
+      asked.add(key);
+      log.info(`starting item ${it.item}: ${now.give} (the family at ${have})`);
+      void grant(now.give, { key });
+      if (have === 0 && it.ammo && it.count && it.count > 0)   // (its first ammo with the family's first)
+        void grant(it.ammo, { count: Math.min(it.count, 999), key: `${key}:ammo` });
+      continue;
+    }
     const key = `start:${s.seed}:${it.item}`;
     if (asked.has(key)) continue;
+    if (UNREAD.has(it.item)) {
+      const given = givenRecord();
+      asked.add(key);
+      if (given.has(it.item)) continue;
+      log.info(`starting item ${it.item} (once a save)`);
+      void grant(it.item, { key });
+      given.add(it.item);
+      try { save.set(GIVEN_KEY, [...given]); } catch (e) { log.warn(`starting items: the record not kept: ${e}`); }
+      continue;
+    }
     const has = holds(it.item, held);
     if (has === null) return;          // (the pouch can't be read yet: next frame)
     asked.add(key);

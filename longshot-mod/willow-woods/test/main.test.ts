@@ -1,6 +1,7 @@
 // Willow Woods's tests: `Longshot.exe mod test` runs them over Longshot's fake game (no game run). Map names are made up.
 import type { Tests } from "longshot/testing";
 import { ammoBack, pickupAmmo, pickupExtra } from "../src/qol.ts";
+import { startTier, UNREAD } from "../src/starttiers.ts";
 import { atBreak, isOwnPot, placesOf, potDone, potOf } from "../src/pots.ts";
 import { LIMIT, skipsFor } from "../src/skips.ts";
 import { areaMarks, byArea, chestFlag, pieceWords, piecesHeld } from "../src/checklist.tsx";
@@ -88,6 +89,16 @@ export default {
     assert.ok(whole.take === null && whole.give === null, "the family whole: nothing more");
     const far = dropFix("Item_Gauntlet_Gold_Fall", 1)!;
     assert.ok(far.take === "Item_Gauntlet_Gold" && far.give === "Item_Gauntlet_Silver", "two tiers ahead: the one between");
+  },
+
+  "a starting item of a family is given a tier at a time, up to it": (game, assert) => {
+    assert.deepEqual(startTier("Armor_Adult_Gauntlet_Gold", 0), { own: true, give: "Item_Gauntlet_Goron" }, "the bracelet first");
+    assert.deepEqual(startTier("Armor_Adult_Gauntlet_Gold", 2), { own: true, give: "Item_Gauntlet_Gold" }, "then the gold, by the name Longshot gives");
+    assert.deepEqual(startTier("Armor_Adult_Gauntlet_Gold", 3), { own: true, give: null }, "held: nothing");
+    assert.deepEqual(startTier("Item_Wallet_Large", 0), { own: true, give: "Item_Wallet_Medium" });
+    assert.deepEqual(startTier("Item_Scale_Gold", 1), { own: true, give: "Item_Scale_Gold" });
+    assert.deepEqual(startTier("Weapon_Sword_Master", 0), { own: false, give: null }, "no family: given as it is");
+    assert.ok(UNREAD.has("Item_Bottle"), "a bottle is given once a save");
   },
 
   "a pot of the shuffle: collected at the break or when its item is taken, and where its rule is": (game, assert) => {

@@ -234,3 +234,143 @@ type = "toggle"
 label = "Prelude of Light"
 help = "A new game starts with: Prelude of Light."
 default = false
+
+[[settings]]
+id = "start_mw"
+type = "toggle"
+label = "Master Sword"
+help = "A new game starts with: Master Sword."
+default = false
+
+[[settings]]
+id = "start_gk"
+type = "toggle"
+label = "Giant's Knife"
+help = "A new game starts with: Giant's Knife."
+default = false
+
+[[settings]]
+id = "start_bg"
+type = "toggle"
+label = "Biggoron's Sword"
+help = "A new game starts with: Biggoron's Sword."
+default = false
+
+[[settings]]
+id = "start_ms"
+type = "toggle"
+label = "Mirror Shield"
+help = "A new game starts with: Mirror Shield."
+default = false
+
+[[settings]]
+id = "start_gt"
+type = "toggle"
+label = "Goron Tunic"
+help = "A new game starts with: Goron Tunic."
+default = false
+
+[[settings]]
+id = "start_zt"
+type = "toggle"
+label = "Zora Tunic"
+help = "A new game starts with: Zora Tunic."
+default = false
+
+[[settings]]
+id = "start_sg"
+type = "toggle"
+label = "Silver Gauntlets"
+help = "A new game starts with: Silver Gauntlets."
+default = false
+
+[[settings]]
+id = "start_gg"
+type = "toggle"
+label = "Golden Gauntlets"
+help = "A new game starts with: Golden Gauntlets."
+default = false
+
+[[settings]]
+id = "start_gs"
+type = "toggle"
+label = "Golden Scale"
+help = "A new game starts with: Golden Scale."
+default = false
+
+[[settings]]
+id = "start_gw"
+type = "toggle"
+label = "Giant's Wallet"
+help = "A new game starts with: Giant's Wallet."
+default = false
+
+[[settings]]
+id = "start_is"
+type = "toggle"
+label = "Improved Spin Attack"
+help = "A new game starts with: Improved Spin Attack."
+default = false
+
+[[settings]]
+id = "start_mg"
+type = "toggle"
+label = "Double Magic"
+help = "A new game starts with: Double Magic."
+default = false
+
+[[settings]]
+id = "start_dd"
+type = "toggle"
+label = "Double Defense"
+help = "A new game starts with: Double Defense."
+default = false
+
+[[settings]]
+id = "start_fa"
+type = "toggle"
+label = "Fire Arrows"
+help = "A new game starts with: Fire Arrows."
+default = false
+
+[[settings]]
+id = "start_ia"
+type = "toggle"
+label = "Ice Arrows"
+help = "A new game starts with: Ice Arrows."
+default = false
+
+[[settings]]
+id = "start_la"
+type = "toggle"
+label = "Light Arrows"
+help = "A new game starts with: Light Arrows."
+default = false
+
+[[settings]]
+id = "start_fw"
+type = "toggle"
+label = "Farore's Wind"
+help = "A new game starts with: Farore's Wind."
+default = false
+
+[[settings]]
+id = "start_nl"
+type = "toggle"
+label = "Nayru's Love"
+help = "A new game starts with: Nayru's Love."
+default = false
+
+[[settings]]
+id = "start_bo"
+type = "toggle"
+label = "Empty Bottle"
+help = "A new game starts with: Empty Bottle."
+default = false
+
+[[settings]]
+id = "start_ag"
+type = "toggle"
+label = "Stone of Agony"
+help = "A new game starts with: Stone of Agony."
+default = false
