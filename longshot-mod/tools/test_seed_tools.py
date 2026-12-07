@@ -240,6 +240,68 @@ def test_seed_maker_here():
     import rando_seed_probe  # noqa: F401  (a module of the test: the seed maker's starting items as this port has them)
 
 
+def test_update_check():
+    """the seed builder's Update button: which release is offered (test releases only to a test release's package), the
+    download checked against GitHub's sha256, the zip unpacked beside the package with the profile picked, nothing
+    written outside its own folder"""
+    import hashlib
+    import tempfile
+    import zipfile
+    import update_check as u
+    assert u.version_key("v0.1.0-pre4") < u.version_key("v0.1.0-pre10") < u.version_key("v0.1.0") < u.version_key("v0.2.0-pre1")
+    assert u.version_key("nightly") is None
+    zip_asset = lambda tag: {"name": "WillowWoodsForLongshot-%s.zip" % tag, "size": 1, "browser_download_url": "x"}
+    rel = lambda tag, pre: {"tag_name": tag, "prerelease": pre, "draft": False, "assets": [zip_asset(tag)]}
+    out = [rel("v0.1.0-pre3", True), rel("v0.1.0-pre5", True), rel("v0.1.0", False), rel("v0.2.0-pre1", True),
+           dict(rel("v0.3.0", False), draft=True), dict(rel("v0.2.5", False), assets=[])]
+    assert u.newest(out, "v0.1.0-pre4")["tag_name"] == "v0.2.0-pre1", "a test release's package: the newest of all"
+    assert u.newest(out, "v0.1.0") is None, "a full release's package: only newer full releases (none here: v0.3.0 is a draft, v0.2.5 has no zip)"
+    assert u.newest(out, "v0.2.0-pre1") is None and u.newest(out, None) is None
+    with tempfile.TemporaryDirectory() as parent:
+        root = os.path.join(parent, "WillowWoodsForLongshot")
+        os.makedirs(root)
+        with open(os.path.join(root, "VERSION.txt"), "w", encoding="utf-8") as f:
+            f.write("Willow Woods for Longshot\nthe mods and tools: abc\nrelease: v0.1.0-pre5\n")
+        assert u.current_release(root) == "v0.1.0-pre5"
+        with open(os.path.join(root, "willow-woods.json"), "w", encoding="utf-8") as f:
+            f.write('{"profile": "P"}')
+        made = os.path.join(parent, "made.zip")
+        with zipfile.ZipFile(made, "w") as z:
+            z.writestr("WillowWoodsForLongshot/Seed builder.bat", "@echo off\n")
+            z.writestr("WillowWoodsForLongshot/tools/x.py", "")
+        new = u.unpack(made, parent, "v0.2.0-pre1", root)
+        assert new == os.path.join(parent, "WillowWoodsForLongshot-v0.2.0-pre1")
+        assert os.path.isfile(os.path.join(new, "tools", "x.py"))
+        with open(os.path.join(new, "willow-woods.json"), encoding="utf-8") as f:
+            assert f.read() == '{"profile": "P"}', "the profile picked goes with it"
+        assert sorted(os.listdir(parent)) == ["WillowWoodsForLongshot", "WillowWoodsForLongshot-v0.2.0-pre1", "made.zip"],             "nothing left behind: %s" % os.listdir(parent)
+        assert u.unpack(made, parent, "v0.2.0-pre1", root) == new, "unpacked already: used as it is"
+        bad = os.path.join(parent, "bad.zip")
+        with zipfile.ZipFile(bad, "w") as z:
+            z.writestr("WillowWoodsForLongshot/../escape.txt", "")
+        try:
+            u.unpack(bad, parent, "v9.0.0", root)
+            raise AssertionError("a zip with a path out of its folder is refused")
+        except ValueError:
+            pass
+        assert not os.path.exists(os.path.join(parent, "escape.txt"))
+        assert not os.path.exists(os.path.join(parent, "WillowWoodsForLongshot-v9.0.0"))
+        # (the download: its sha256 compared with GitHub's; a file served by urlopen from a local file: URL)
+        body = b"zip bytes"
+        src = os.path.join(parent, "served.bin")
+        with open(src, "wb") as f:
+            f.write(body)
+        import pathlib
+        url = pathlib.Path(src).as_uri()
+        good = {"browser_download_url": url, "size": len(body), "digest": "sha256:" + hashlib.sha256(body).hexdigest()}
+        u.download(good, os.path.join(parent, "got.bin"))
+        try:
+            u.download(dict(good, digest="sha256:" + "0" * 64), os.path.join(parent, "got2.bin"))
+            raise AssertionError("a download whose sha256 differs is refused")
+        except ValueError:
+            pass
+
+
 def test_play():
     import longshot_play
     kept = {"longshot": "L.exe", "profile": "P"}

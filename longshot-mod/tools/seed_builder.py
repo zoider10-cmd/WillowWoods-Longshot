@@ -6,11 +6,12 @@ open, and the game never needs a restart for a setting.
   python -I tools/seed_builder.py --profile <folder> --longshot <Longshot.exe> [--rando <folder>] [--mods <folder>]
                                   [--romfs <folder>]   (a test copy: as tools/longshot_seed.py takes them)
 
-The settings are the ones on the pages of the mods Willow Woods: seed settings and Willow Woods: starting items, as
-Longshot keeps them for the profile: the window reads them through `Longshot.exe mod settings` and writes the ones
-changed back the same way (`--set`), so the in-game pages and the window always say the same. The seed itself is
-tools/longshot_seed.py's (--menu-settings), run as the package's two .bat files run it; its words are shown in the
-window. The rows are laid out as in Willow Woods's launcher (its sections, launcher/Launcher.cs RandoSettings.Sections).
+The settings are declared by the mod.toml files of willow-woods-settings and willow-woods-start (in the package's
+mods/, never put in the profile: Longshot's menu ran past its time over them). The values picked are kept in the
+profile's seed maker folder (longshot_seed.settings_home, picked.json). The seed itself is tools/longshot_seed.py's
+(--menu-settings), run as the package's two .bat files run it; its words are shown in the window. The rows are laid
+out as in Willow Woods's launcher (its sections, launcher/Launcher.cs RandoSettings.Sections). Its Update button finds
+a newer release on the package's GitHub page (tools/update_check.py).
 
 Windows and Linux: tkinter, the Python's own window toolkit (the package's Python carries it: tools/make_package.py).
 Longshot is by the MagicBeanDev team and Longshot's contributors.
@@ -308,6 +309,15 @@ def run_window(paths):
     seed_entry.pack(side="left", padx=4)
     ttk.Label(top, text="(empty: a new one each time)").pack(side="left")
     values["rando_seed"] = seed_var
+    # (the Update button: a package from a release only, which knows its own release: update_check)
+    import update_check
+    import longshot_play
+    release_now = update_check.current_release(longshot_play.ROOT) if paths.package else None
+    offered = {}
+    upd_b = ttk.Button(top, text="Check for updates")
+    if release_now:
+        upd_b.pack(side="right")
+        ttk.Label(top, text=release_now, foreground="#777").pack(side="right", padx=6)
 
     # the help line: the setting under the mouse
     help_var = tk.StringVar(value="Point at a setting to read what it does.")
@@ -437,7 +447,7 @@ def run_window(paths):
 
     def busy(on, words):
         status.set(words)
-        for b in (make_b, play_b):
+        for b in (make_b, play_b, upd_b):
             b.configure(state="disabled" if on else "normal")
         if on:
             bar.pack(side="left", padx=(10, 0), before=status_l)
@@ -467,6 +477,41 @@ def run_window(paths):
                         root.after(2500, root.destroy)
                     else:
                         busy(False, "Done." if code == 0 else "Stopped: read the words above.")
+                elif kind == "update":
+                    found, asked, error = text
+                    if found:
+                        offered["release"] = found
+                        upd_b.configure(text="Update to %s" % found["tag_name"])
+                        if not asked:
+                            say("A newer version is out: %s. Press \"Update to %s\" (top right) to get it."
+                                % (found["tag_name"], found["tag_name"]))
+                    if asked:
+                        status.set("Ready.")
+                        if found:
+                            offer_update()
+                        elif error:
+                            messagebox.showwarning("Seed builder", "The releases could not be read (%s). They are at %s"
+                                                   % (error, update_check.PAGE))
+                        else:
+                            messagebox.showinfo("Seed builder", "This is the newest version (%s)." % release_now)
+                elif kind == "updated":
+                    folder, error = text
+                    if error:
+                        busy(False, "The update stopped: read the words above.")
+                        say("The update stopped: %s" % error)
+                        messagebox.showerror("Seed builder", "The update stopped: %s\n\nThis version is left as it was." % error)
+                    else:
+                        busy(False, "Updated.")
+                        messagebox.showinfo("Seed builder", (
+                            "The new version is in:\n%s\n\nUse the files in that folder from now on: its seed builder opens "
+                            "now. Your profile, its seed and its saves are as they were. This folder (%s) can be deleted.")
+                            % (folder, longshot_play.ROOT))
+                        # (the new folder's own Python, where this one's is in this folder)
+                        python = os.path.join(folder, os.path.relpath(sys.executable, longshot_play.ROOT))
+                        subprocess.Popen([python, "-I", "-X", "utf8",
+                                          os.path.join(folder, "tools", "seed_builder.py")], cwd=folder)
+                        root.destroy()
+                        return
         except queue.Empty:
             pass
         root.after(100, pump)
@@ -519,6 +564,42 @@ def run_window(paths):
             lines.put(("line", "%s: %s" % (type(e).__name__, e)))
             lines.put(("done", (1, False)))
 
+    def look(asked):
+        # (a thread: GitHub's release list read, the newest one to offer put on the queue)
+        try:
+            lines.put(("update", (update_check.newest(update_check.fetch_releases(), release_now), asked, None)))
+        except Exception as e:   # (no network, GitHub refusing: said only when the player asked)
+            lines.put(("update", (None, asked, "%s: %s" % (type(e).__name__, e))))
+
+    def check_updates():
+        if offered.get("release"):
+            offer_update()
+            return
+        status.set("Looking for a newer version...")
+        threading.Thread(target=look, args=(True,), daemon=True).start()
+
+    def offer_update():
+        found = offered["release"]
+        asset = update_check.package_asset(found)
+        target = os.path.join(os.path.dirname(longshot_play.ROOT), "%s-%s" % (update_check.TOP, found["tag_name"]))
+        if not messagebox.askyesno("Seed builder", (
+                "Update to %s?\n\nIt is downloaded from the release page (%.0f MB) and unpacked beside this folder, as\n%s\n\n"
+                "Your profile, its seed and its saves are not changed, and the profile picked goes with it. The next Play "
+                "puts the new version's mods in the profile; your seed stays until you make a new one.\n\nWhat changed: %s")
+                % (found["tag_name"], (asset.get("size") or 0) / 1e6, target, found.get("html_url") or update_check.PAGE)):
+            return
+        busy(True, "Downloading %s..." % found["tag_name"])
+
+        def fetch():
+            try:
+                lines.put(("updated", (update_check.update(longshot_play.ROOT, found), None)))
+            except Exception as e:
+                lines.put(("updated", (None, "%s: %s" % (type(e).__name__, e))))
+        threading.Thread(target=fetch, daemon=True).start()
+
+    upd_b.configure(command=check_updates)
+    if release_now:   # (looked for once as the window opens; a newer one renames the button)
+        threading.Thread(target=look, args=(False,), daemon=True).start()
     make_b.configure(command=lambda: go(False))
     play_b.configure(command=lambda: go(True))
     busy(True, "Reading the settings...")

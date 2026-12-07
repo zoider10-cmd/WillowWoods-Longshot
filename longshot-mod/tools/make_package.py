@@ -29,7 +29,7 @@ import tarfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
-TOOLS = ("longshot_play.py", "seed_builder.py", "longshot_seed.py", "seed_to_mod.py", "skip_table.py", "make_wheel_patch.py", "make_boots_patch.py", "make_clock_patch.py", "ring_fix.py", "vine_catch.py")
+TOOLS = ("longshot_play.py", "seed_builder.py", "update_check.py", "longshot_seed.py", "seed_to_mod.py", "skip_table.py", "make_wheel_patch.py", "make_boots_patch.py", "make_clock_patch.py", "ring_fix.py", "vine_catch.py")
 MODS = ("willow-woods", "willow-woods-wheel", "willow-woods-boots", "willow-woods-settings", "willow-woods-start", "willow-woods-crawl", "willow-woods-scarecrow", "willow-woods-pots", "willow-woods-clock", "willow-woods-quests")
 # (a mod's folders that are this PC's alone: the seed's data and the map pictures, made of the game; the API's types and
 # the tests, a developer's; a code patch's file, written again by its tool as the mods are installed)
@@ -102,6 +102,8 @@ After that
 - "Seed builder.bat" is where the settings are changed, with the game closed: Make a new seed, or Play (a new seed
   first when the settings changed). Its Change... button switches to another Longshot profile; each profile keeps its
   own settings and seed.
+- Updates: the seed builder looks for a newer version when it opens; its Update button (top right) downloads it into a
+  new folder beside this one and opens it from there. Use that folder from then on, and delete this one.
 - "Play Willow Woods.bat" starts the game. When you changed the settings, it makes a new seed first.
 - "Make a new seed.bat" makes a new seed with the same settings.
 - A new seed needs a new game: a save belongs to the seed it was started with.
@@ -186,6 +188,8 @@ def main():
     p.add_argument("--willow-woods", default=os.path.normpath(os.path.join(REPO, "..")),
                    help="the repository whose tools/rando is the seed maker (left out: this one, whose seed maker the port keeps)")
     p.add_argument("--ref", default="HEAD", help="its commit (default HEAD): committed files alone are taken")
+    p.add_argument("--release", help="the release's tag (v0.1.0-pre5), written in VERSION.txt for the seed builder's Update "
+                   "button (left out: a test build, which has no Update button)")
     p.add_argument("--tkinter", help="a tkinter package folder for the seed builder (left out: found, tkinter_folder)")
     a = p.parse_args()
     if os.path.exists(a.out) and os.listdir(a.out):
@@ -217,6 +221,8 @@ def main():
     own = subprocess.run(["git", "-C", REPO, "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
     with open(os.path.join(a.out, "VERSION.txt"), "w", encoding="utf-8", newline="\n") as f:
         f.write("Willow Woods for Longshot\nthe mods and tools: %s\nthe seed maker (Willow Woods tools/rando): %s\n" % (own, ref))
+        if a.release:   # (update_check.current_release reads it: the seed builder's Update button)
+            f.write("release: %s\n" % a.release)
     size = sum(os.path.getsize(os.path.join(r, n)) for r, _d, names in os.walk(a.out) for n in names)
     print("wrote %s: %.0f MB; the seed maker at %s, the mods at %s" % (a.out, size / 1e6, ref, own))
 
