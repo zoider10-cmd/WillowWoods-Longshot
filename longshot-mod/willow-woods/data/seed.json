@@ -80,6 +80,27 @@
         0.0,
         40.0
       ]
+    },
+    {
+      "area": "Test Pots",
+      "name": "Pot by the wall",
+      "id": "12345678abcdef01",
+      "folder": "test-pots",
+      "ages": "CA",
+      "at": [
+        4.0,
+        0.0,
+        7.0
+      ],
+      "rule": "HM",
+      "face": [
+        4.0,
+        0.0,
+        7.0
+      ],
+      "pot": "TBox_DekuNutBundle",
+      "potLook": "Obj_Pot_A_01",
+      "potActor": "Obj_PotR001"
     }
   ],
   "hints": [

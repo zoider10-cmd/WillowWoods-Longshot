@@ -2,7 +2,7 @@
 import type { Tests } from "longshot/testing";
 import { ammoBack, pickupAmmo, pickupExtra } from "../src/qol.ts";
 import { startTier, UNREAD } from "../src/starttiers.ts";
-import { atBreak, isOwnPot, placesOf, potDone, potOf } from "../src/pots.ts";
+import { atBreak, isOwnPot, NO_POUCH, placesOf, potDone, potOf, takenOf } from "../src/pots.ts";
 import { LIMIT, skipsFor } from "../src/skips.ts";
 import { areaMarks, byArea, chestFlag, pieceWords, piecesHeld } from "../src/checklist.tsx";
 import { afterWords, inLogic, missingWords, wayHeld, type Have } from "../src/logic.ts";
@@ -114,7 +114,37 @@ export default {
       ["KakarikoVillage/c2924ed4052c6496", "KakarikoVillage_Child/c2924ed4052c6496", "KakarikoVillage_Adult/c2924ed4052c6496"]);
     assert.equal(potDone("0000000000000000"), null, "a check that is no pot");
     assert.ok(isOwnPot("Obj_PotR383") && !isOwnPot("Obj_Pot_A_08") && !isOwnPot("Obj_PotR383B"), "the shuffle's coloured pot, not the game's");
+    assert.ok(NO_POUCH.includes("Item_TriforcePiece"), "a Triforce Piece is said taken by no event: its pick-up is watched");
+    assert.deepEqual(takenOf(["a"], 1), [], "still lying there");
+    assert.deepEqual(takenOf(["a"], 0), ["a"], "gone from the ground: taken");
+    assert.deepEqual(takenOf(["a", "b"], 1), ["b"], "two broken, one taken: the newest");
+    assert.deepEqual(takenOf([], 0), [], "none seen lying yet");
   },
+
+  "a pot broken in this visit is left broken with its drop; back in a later visit it is the game's pot, made once": { fake: true, run: async (game, assert) => {
+    const id = "12345678abcdef01", at = { x: 4, y: 0, z: 7 };
+    game.enterMap("test-pots");   // (the test seed's pot, data/seed.json: Deku Nuts, collected at the break)
+    game.setActor("pot", { file: "Obj_PotR001", position: at });
+    await game.waitFor(() => game.logs.some((l) => l.text.includes("pots: a save with no record")), 600);   // (its first look done)
+    game.checkPlace(id, { map: "test-pots", resets: true });   // (broken: a supply, collected at the break)
+    await game.frames(90);
+    assert.ok(game.logs.some((l) => l.text.includes(`of pot ${id} collected (broken)`)), game.logs.map((l) => l.text).join(" | "));
+    assert.ok(game.actors({ file: "Obj_PotR001" }).length === 1, "the broken pot is not taken away (its drop goes with it)");
+    assert.equal(game.spawned.live.length, 0, "no whole pot put in its place at once");
+    game.removeActor("pot");
+    game.enterMap("test-elsewhere");
+    await game.frames(5);
+    game.enterMap("test-pots");
+    game.setActor("pot2", { file: "Obj_PotR001", position: at });   // (back after a day: the coloured one again)
+    await game.frames(90);
+    assert.equal(game.actors({ file: "Obj_PotR001" }).length, 0, "the coloured pot taken away");
+    assert.equal(game.spawned.live.length, 1, game.spawned.live.map((s) => s.type).join(", "));
+    assert.equal(game.spawned.live[0].type, "Obj_Pot_A_01", "the game's pot in its place");
+    game.setActor("pot3", { file: "Obj_PotR001", position: at });   // (the game made the coloured one again)
+    await game.frames(90);
+    assert.equal(game.spawned.live.length, 1, "the game's pot is there still: not made twice");
+    assert.deepEqual(game.faults, [], "no fault");
+  } },
 
   "pick-ups and infinite ammo: which pick-up, how many more, what is given back": (game, assert) => {
     assert.equal(pickupAmmo("Obj_DekuNut"), "Item_DekuNut");
@@ -291,7 +321,7 @@ export default {
     await game.frames(40);
     const text = game.ui.text();
     assert.ok(text.includes("Test Forest") && text.includes("Test Field"), text);
-    assert.ok(text.includes("0 of 3") && text.includes("0 / 2") && text.includes("0 / 1"), text);
+    assert.ok(text.includes("0 of 4") && text.includes("0 / 2") && text.includes("0 / 1"), text);   // (with the pot's area, Test Pots)
     assert.ok(text.includes("In logic now") && text.includes("0 / 2, 1 in logic"), text);   // (a1's rule "-", a2's the Megaton Hammer)
     assert.deepEqual(game.ui.reachable().missed.map((n) => n.props?.focusKey ?? n.kind), [], "every area reached by the pad");
     assert.deepEqual(game.faults, [], "no fault");

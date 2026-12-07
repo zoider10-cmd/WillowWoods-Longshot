@@ -52,10 +52,24 @@ export function potOf(open: readonly { id: string; item: string }[], taken: stri
   return open[open.length - 1].id;
 }
 
+/** What a pot holds that never reaches the pouch: the game says nothing when it is taken (items.granted is not told;
+ * the test copy, 2026-12-07: Market pot #30's Triforce Piece taken, "You found a Triforce Piece!", and no event). Its
+ * pot is collected when its falling pick-up (POT_FALL_AS, "<item>_Fall"), seen on the ground, is gone with Link still
+ * in the map (the owner's second PC, 2026-12-07: "Triforce Pieces weren't being counted"). */
+export const NO_POUCH: readonly string[] = ["Item_TriforcePiece", "Item_ArchipelagoItem"];
+
+/** Which open pots of one item were taken, by how many of their pick-ups lie on the ground now: the newest of those seen
+ * first; none while as many lie there as were seen. */
+export function takenOf(seen: readonly string[], lying: number): string[] {
+  const n = Math.max(0, seen.length - lying);
+  return n ? seen.slice(-n).reverse() : [];
+}
+
 const pots = new Map<string, Pot>();
 const collected = new Set<string>();
 const rules = new Map<string, { remove(): boolean }[]>();
-let open: { id: string; item: string; map: string | null; at: number }[] = [];
+let open: { id: string; item: string; map: string | null; at: number; seen?: boolean; gone?: number }[] = [];
+let lyingTick = 0;
 let clock = 0;
 let looked = true;     // (false: a save with no record yet, its broken pots still to be taken as collected, in play)
 // (those pots, read a few each frame: one read of a placement flag took over 3 ms on the owner's second PC, and the
@@ -63,8 +77,14 @@ let looked = true;     // (false: a save with no record yet, its broken pots sti
 let toLook: string[] | null = null, lookFound = 0;
 const LOOK_MS = 1;   // (the reads stop for the frame once this much time is spent)
 let changed = 0;
-const swapped = new Set<string>();   // (collected pots made the game's own in this map's load)
-let swapMap: string | null = null, swapSince = 0, swapFault = false, swapTick = 0;
+// (collected pots made the game's own in this map's load: the key of the game's pot spawned in each one's place, "" while
+// asked for, null when the game did not make it)
+const swapped = new Map<string, string | null>();
+// (pots broken in this visit to the map: left as they are, broken, their drop on the ground. Swapped once collected, the
+// broken pot was taken away with what it dropped still lying there, and the game's whole pot stood in its place at once:
+// the owner's second PC, 2026-12-07, in the Market)
+const brokenHere = new Set<string>();
+let swapMap: string | null = null, swapSince = 0, swapFault = false, swapTick = 0, swapRound = 0;
 const SWAP_AFTER = 0.5;   // (seconds in play after a map is there before its pots are looked at)
 
 /** Whether an actor is a pot of the shuffle (its own coloured actor), not the game's. */
@@ -73,25 +93,52 @@ export function isOwnPot(file: string): boolean { return /^Obj_PotR\d{3}$/.test(
 /** The collected pots of the map Link is in, there and whole: the coloured actor taken away, the game's pot put in its
  * place (once a map's load). The coloured one is taken away again whenever it is there: taken just after the map's
  * load, the game made it again (the test copy, 2026-12-07: both pots in one place). A pot being lifted is left
- * (despawn refuses it) and tried again. */
+ * (despawn refuses it) and tried again. A pot broken in this visit is left alone, and the game's pot is made again only
+ * when the one made before is gone (two in one place on the owner's second PC, 2026-12-07). */
 function swapCollected(): void {
   const st = state();
-  if (st.map !== swapMap) { swapMap = st.map; swapSince = 0; swapped.clear(); }
+  if (st.map && st.map !== swapMap) { swapMap = st.map; swapSince = 0; swapped.clear(); brokenHere.clear(); swapRound++; }
   if (st.mode !== "play" || !st.map) return;
   swapSince += 1 / 60;
   if (swapSince < SWAP_AFTER) return;
   if (++swapTick % 15) return;   // (four looks a second)
   for (const id of collected) {
+    if (brokenHere.has(id)) continue;
     const p = pots.get(id);
     if (!p?.look || !p.actor || !(st.map === p.folder || st.map.startsWith(p.folder + "_"))) continue;
     const a = list({ file: p.actor })[0];   // (its own actor: one pot each)
     if (!a || !isOwnPot(a.file) || !a.position) continue;
-    if (!despawn(a.actor) || swapped.has(id)) continue;
-    swapped.add(id);
-    const r = a.rotation;
+    if (!despawn(a.actor)) continue;
+    const had = swapped.get(id);
+    if (had === "" || had === null) continue;   // (asked for already, or the game would not make it)
+    if (had && list({ key: had }).length) continue;   // (the game's pot made before is there still)
+    swapped.set(id, "");
+    const r = a.rotation, round = swapRound;
     spawn({ type: p.look, position: a.position, rotation: r ? { yaw: r.yaw, pitch: r.pitch, roll: r.roll } : undefined }).then(
-      (key) => { if (!key) log.warn(`pots: the game's pot ${p.look} not made in ${a.file}'s place`); },
-      (e) => log.warn(`pots: ${p.look} not made: ${e}`));
+      (key) => {
+        if (round === swapRound) swapped.set(id, key);
+        if (!key) log.warn(`pots: the game's pot ${p.look} not made in ${a.file}'s place`);
+      },
+      (e) => { if (round === swapRound) swapped.set(id, null); log.warn(`pots: ${p.look} not made: ${e}`); });
+  }
+}
+
+/** The open pots holding an item that never reaches the pouch: collected once its pick-up, seen lying there, is gone
+ * twice running (four looks a second). */
+function lookLying(): void {
+  for (const item of NO_POUCH) {
+    const mine = open.filter((o) => o.item === item);
+    if (!mine.length) continue;
+    const lying = list({ file: item + "_Fall" }).length;
+    if (lying) for (const o of mine.slice(-lying)) { o.seen = true; o.gone = 0; }
+    const seen = mine.filter((o) => o.seen);
+    const taken = takenOf(seen.map((o) => o.id), lying);
+    for (const o of seen) o.gone = taken.includes(o.id) ? (o.gone ?? 0) + 1 : 0;
+    for (const o of seen) {
+      if ((o.gone ?? 0) < 2) continue;
+      open = open.filter((x) => x.id !== o.id);
+      collect(o.id, `${item}_Fall taken from the ground`);
+    }
   }
 }
 
@@ -123,6 +170,9 @@ function load(): void {
   for (const made of rules.values()) for (const r of made) { try { r.remove(); } catch { /* (gone with its mod) */ } }
   rules.clear();
   collected.clear();
+  brokenHere.clear();
+  swapped.clear();
+  swapRound++;
   open = [];
   looked = true;
   toLook = null;
@@ -143,7 +193,9 @@ export function startPots(list: readonly Pot[]): void {
   save.loaded.on(() => load());
   checked.on((e) => {
     const p = pots.get(e.id);
-    if (!p || collected.has(p.id)) return;
+    if (!p) return;
+    brokenHere.add(p.id);   // (left broken while Link is in its map: swapCollected)
+    if (collected.has(p.id)) return;
     if (atBreak(p.item)) collect(p.id, "broken");
     else open.push({ id: p.id, item: p.item, map: state().map, at: clock });
   });
@@ -159,6 +211,9 @@ export function startPots(list: readonly Pot[]): void {
     try { swapCollected(); } catch (e) { if (!swapFault) { swapFault = true; log.warn(`pots: ${e}`); } }
     const st = state();
     if (open.length) open = open.filter((o) => o.map === st.map && clock - o.at < OPEN_FOR);
+    if (open.length && st.mode === "play" && ++lyingTick % 15 === 0) {
+      try { lookLying(); } catch (e) { if (!swapFault) { swapFault = true; log.warn(`pots: ${e}`); } }
+    }
     if (looked || st.mode !== "play") return;
     if (toLook === null) { toLook = [...pots.keys()].filter((id) => !collected.has(id)); lookFound = 0; }
     const t0 = now();
