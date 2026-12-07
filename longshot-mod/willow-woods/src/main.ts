@@ -21,6 +21,7 @@ import type { Door } from "./doors.ts";
 import { startProgressive } from "./progressive.ts";
 import { startShelves, type Shelf } from "./shelves.ts";
 import { startMagic } from "./magic.ts";
+import { startQol } from "./qol.ts";
 
 export interface StartItem { item: string; ammo?: string; count?: number }
 export interface Seed {
@@ -130,6 +131,8 @@ readSeed().then((v) => {
   if (seed.magic) startMagic();
   startChecklist(seed.checks ?? [], seed.triforce ?? null, seed.hints ?? [], seed.doors ?? [], seed.bosses ?? [], seed.bossFlag ?? null, seed.keyrings ?? {});
 }, (e) => log.warn(`the seed's data could not be read (${e}): its starting items, flags and checks are left out`));
+
+startQol();
 
 update.on(() => {
   if (!seed) return;

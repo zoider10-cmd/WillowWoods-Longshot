@@ -1,5 +1,6 @@
 // Willow Woods's tests: `Longshot.exe mod test` runs them over Longshot's fake game (no game run). Map names are made up.
 import type { Tests } from "longshot/testing";
+import { ammoBack, pickupAmmo, pickupExtra } from "../src/qol.ts";
 import { LIMIT, skipsFor } from "../src/skips.ts";
 import { areaMarks, byArea, chestFlag, pieceWords, piecesHeld } from "../src/checklist.tsx";
 import { afterWords, inLogic, missingWords, wayHeld, type Have } from "../src/logic.ts";
@@ -66,6 +67,29 @@ export default {
     assert.ok(away(map) && adds(map, rings) === 1, "a map away: its flag");
   },
 
+
+  "pick-ups and infinite ammo: which pick-up, how many more, what is given back": (game, assert) => {
+    assert.equal(pickupAmmo("Obj_DekuNut"), "Item_DekuNut");
+    assert.equal(pickupAmmo("Obj_ArrowBundle_10"), "Item_Arrow_Normal", "an arrow bundle by its name's start");
+    assert.equal(pickupAmmo("Obj_Bomb"), "Item_Bomb");
+    assert.equal(pickupAmmo("Obj_Bombchu"), null, "a Bombchu's pick-up is no bomb's");
+    assert.equal(pickupAmmo("Item_DekuNut"), null, "a chest's or a shop's nuts are no pick-up");
+    assert.equal(pickupAmmo("Obj_Rupee_Green"), null);
+    assert.equal(pickupExtra(1, 1), 4, "5 each: at least 5");
+    assert.equal(pickupExtra(1, 10), 0, "a bundle of 10 is left");
+    assert.ok(pickupExtra(2, 1) >= 60, "Fill the bag: more than any bag holds");
+    assert.equal(pickupExtra(0, 1), 0);
+    const none = new Set<string>();
+    let r = ammoBack({}, { Item_Bomb: 20, Item_DekuNut: 0, Item_Bombchu: null }, none);
+    assert.deepEqual(r.give, {}, "the first look gives nothing");
+    assert.deepEqual(r.seen, { Item_Bomb: 20, Item_DekuNut: 0 });
+    r = ammoBack(r.seen, { Item_Bomb: 18, Item_DekuNut: 0 }, none);
+    assert.deepEqual(r.give, { Item_Bomb: 2 }, "two bombs used: two back");
+    assert.equal(r.seen.Item_Bomb, 20, "remembered as it was, so the give is not counted as a find");
+    assert.deepEqual(ammoBack(r.seen, { Item_Bomb: 18 }, new Set(["Item_Bomb"])).give, {}, "not twice while the give is on its way");
+    assert.equal(ammoBack(r.seen, { Item_Bomb: 30 }, none).seen.Item_Bomb, 30, "a bigger bag's count is the new one");
+    assert.deepEqual(ammoBack({ Item_DekuNut: 0 }, { Item_DekuNut: 0 }, none).give, {}, "what Link never had is never given");
+  },
 
   "a shelf shows its family's next: its own actor, or the tier's": (game, assert) => {
     const wallet = FAMILIES[familyOf("Item_Wallet_Large")], gaunt = FAMILIES[familyOf("Item_Gauntlet_Silver")];

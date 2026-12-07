@@ -133,6 +133,23 @@ def settings_changed(made_with, picked, typed):
     return bool(typed) and typed != made_with.get("rando_seed", "")
 
 
+def qol_of(ini):
+    """the three settings the script mod carries out itself (its src/qol.ts), as its data/qol.json has them"""
+    number = lambda key: int(ini.get(key, "0")) if ini.get(key, "0").isdigit() else 0
+    return {"ammoPickups": number("rando_ammo_pickups"), "rupeeFill": number("rando_rupee_fill") == 1,
+            "infiniteAmmo": number("rando_infinite_ammo") == 1}
+
+
+def write_qol(script_mod, ini):
+    """data/qol.json of the script mod, from the seed's settings: written at each start, new seed or kept"""
+    if not os.path.isdir(script_mod):
+        return
+    os.makedirs(os.path.join(script_mod, "data"), exist_ok=True)
+    with open(os.path.join(script_mod, "data", "qol.json"), "w", encoding="utf-8", newline="\n") as f:
+        json.dump(qol_of(ini), f)
+        f.write("\n")
+
+
 def hook_fixes(romfs, seed_dir, rando):
     """The two Hookshot fixes a seed's mod carries, written where it lacks them (ring_fix.py, vine_catch.py): what to
     say, a line each. One that cannot be made (a game file not the one known) is left out, and said."""
@@ -293,6 +310,7 @@ def main(argv=None):
         if a.if_changed and a.seed is None and os.path.isdir(os.path.join(a.profile, *SEED_MOD[1].split("/")))                 and not settings_changed(made_with, picked, typed):
             print("the settings are the seed's own: seed %s kept" % made_with.get("rando_seed", "?"))
             # (a seed made before ring_fix.py or vine_catch.py: its mod gets the parts it lacks now)
+            write_qol(os.path.join(mods_dir, "willow-woods"), made_with)
             game_files = a.romfs or os.path.join(work, "romfs")
             if os.path.isdir(game_files):
                 for line in hook_fixes(game_files, os.path.join(a.profile, *SEED_MOD[1].split("/")), a.rando):
@@ -359,6 +377,7 @@ def main(argv=None):
     if said:
         data["bossFlag"] = said.group(1)
     seed_to_mod.write_seed(script_mod, data)
+    write_qol(script_mod, ini)
     seed_to_mod.triforce_patches(script_mod, "triforce" in data)
     ageless_items = bool(re.search(r"\b(1)\b", ini.get("rando_ageless_items", "0"))) or ini.get("rando_ageless") == "2"
     list_mods(profile_path, mods_dir, ageless_items)

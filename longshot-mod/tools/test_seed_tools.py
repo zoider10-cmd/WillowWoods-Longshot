@@ -245,6 +245,12 @@ def test_vine_catch():
     assert vc.catch_rows(rows) is rows and vc.catch_rows(("array", [row("A")]))[1] == [row("A")], "a list with the catch, or without the plate, is left"
 
 
+def test_qol():
+    assert longshot_seed.qol_of({"rando_ammo_pickups": "2", "rando_rupee_fill": "1", "rando_infinite_ammo": "0"}) ==         {"ammoPickups": 2, "rupeeFill": True, "infiniteAmmo": False}
+    assert longshot_seed.qol_of({}) == {"ammoPickups": 0, "rupeeFill": False, "infiniteAmmo": False}, "a setting the file lacks is off"
+    assert longshot_seed.qol_of({"rando_ammo_pickups": "x"})["ammoPickups"] == 0
+
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_") and callable(fn):
