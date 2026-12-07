@@ -1,0 +1,168 @@
+"""Makes the Willow Woods for Longshot package: a folder a player unpacks anywhere, with its own Python, so nothing
+needs installing on their PC.
+
+  python -I tools/make_package.py --out <folder> --python <a Python folder with zstandard> --willow-woods <Willow Woods's
+        repository> [--ref <its commit, default HEAD>]
+
+  <out>/
+    Play Willow Woods.bat, Make a new seed.bat, README.txt, LICENSE
+    python/    the Python given, its standard library and zstandard alone (Willow Woods's builder ships one: its
+               tools/python; the PSF licence is in it)
+    rando/     Willow Woods's seed maker, tools/rando of its repository at the commit (git archive: committed files only)
+    tools/     this repository's seed tools (longshot_play.py and what it runs)
+    mods/      the Longshot mods: willow-woods (the script), the two code patch mods, the two settings mods
+
+Nothing of the game is in it: no map pictures (willow-woods/maps is made on the player's PC), no seed, no patch made
+from the game's code but the instructions the patch tools write. __pycache__ folders are left out (they hold this PC's
+paths). Longshot is by the MagicBeanDev team and Longshot's contributors.
+"""
+import argparse
+import io
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tarfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(HERE)
+TOOLS = ("longshot_play.py", "longshot_seed.py", "seed_to_mod.py", "skip_table.py", "make_wheel_patch.py", "make_boots_patch.py")
+MODS = ("willow-woods", "willow-woods-wheel", "willow-woods-boots", "willow-woods-settings", "willow-woods-start")
+# (a mod's folders that are this PC's alone: the seed's data and the map pictures, made of the game; the API's types and
+# the tests, a developer's; a code patch's file, written again by its tool as the mods are installed)
+MOD_NOT = ("data", "maps", "types", "test", "node_modules", "exefs", "patches")
+# (the standard library's parts the seed maker never loads: tests, the IDE, Tk, the installers)
+LIB_NOT = ("site-packages", "test", "idlelib", "tkinter", "turtledemo", "ensurepip", "venv", "pydoc_data", "lib2to3", "__phello__")
+SITE = ("zstandard",)   # (the one package the seed maker needs beside the standard library)
+
+PLAY = """@echo off
+rem Willow Woods on Longshot: makes a seed when the settings picked in Longshot's menu changed, then starts the game.
+"%~dp0python\\python.exe" -I -X utf8 "%~dp0tools\\longshot_play.py" %*
+if errorlevel 1 pause
+"""
+NEW = """@echo off
+rem Willow Woods on Longshot: makes a new seed from the settings picked in Longshot's menu. Close the game first.
+"%~dp0python\\python.exe" -I -X utf8 "%~dp0tools\\longshot_play.py" --new %*
+echo.
+pause
+"""
+README = """Willow Woods for Longshot
+=========================
+
+The Willow Woods randomizer as mods for Longshot 4.0. Nothing needs installing: this folder has its own Python.
+
+First time
+1. Install Longshot and play the game in it once, so it is set up. In Longshot's launcher make a profile for
+   Willow Woods (a new one, or a copy of yours): a randomizer's saves do not fit your other saves.
+2. Double-click "Play Willow Woods.bat". It asks which Longshot profile to use (once), adds the Willow Woods mods to
+   it, and starts the game.
+3. Longshot asks about the mods' permissions, and warns about two small code patches (the R item wheel, and young
+   Link's boots): accept them to use them. Longshot then rebuilds the game, a few minutes, once.
+4. In the game, open Longshot's menu, Mods:
+     "Willow Woods: seed settings"    the randomizer's settings (set Chests first: with Chests Off no seed is made)
+     "Willow Woods: starting items"   what a new game starts with
+   Close the game.
+5. Double-click "Play Willow Woods.bat" again. The first seed takes longer: the game's files are made ready for the
+   seed maker once (about a minute, and 14 GB kept in the profile's folder). Then start a new game.
+
+After that
+- "Play Willow Woods.bat" starts the game. When you changed the settings in the menu, it makes a new seed first.
+- "Make a new seed.bat" makes a new seed with the same settings.
+- A new seed needs a new game: a save belongs to the seed it was started with.
+- The Checks page (Longshot's menu, Mods, Willow Woods) lists the seed's checks and takes Link to them.
+
+What it changes on your PC: only the Longshot profile you chose (its mods, its list of mods, and a folder
+"willow-woods-seed-maker" in it) and the file willow-woods.json in this folder. The seed and everything made for it
+are made from your own game and stay on your PC.
+
+Willow Woods and these mods: GPL-3.0-or-later. Longshot and its mod API are by the MagicBeanDev team and Longshot's
+contributors. The Python in "python" is under the PSF licence (python/LICENSE.txt).
+"""
+SEED_NONE = {"seed": "none", "stamp": "no seed made yet", "startItems": [], "flags": {}, "checks": []}
+
+
+def clean(names):
+    """shutil.copytree's ignore: no __pycache__, no compiled files"""
+    return lambda folder, items: [i for i in items if i == "__pycache__" or i.endswith((".pyc", ".pyo")) or i in names]
+
+
+def copy_python(src, dst):
+    """the Python folder with its standard library and SITE alone"""
+    os.makedirs(dst)
+    for name in os.listdir(src):
+        path = os.path.join(src, name)
+        if os.path.isfile(path):
+            shutil.copyfile(path, os.path.join(dst, name))
+        elif name == "Lib":
+            shutil.copytree(path, os.path.join(dst, name), ignore=clean(LIB_NOT))
+        elif name != "Scripts":
+            shutil.copytree(path, os.path.join(dst, name), ignore=clean(()))
+    site_src, site_dst = os.path.join(src, "Lib", "site-packages"), os.path.join(dst, "Lib", "site-packages")
+    os.makedirs(site_dst)
+    for name in os.listdir(site_src) if os.path.isdir(site_src) else []:
+        if name == "__pycache__" or not name.lower().startswith(SITE):
+            continue
+        path = os.path.join(site_src, name)
+        if os.path.isdir(path):
+            shutil.copytree(path, os.path.join(site_dst, name), ignore=clean(()))
+        else:
+            shutil.copyfile(path, os.path.join(site_dst, name))
+
+
+def copy_rando(repo, ref, dst):
+    """tools/rando of Willow Woods's repository at a commit: committed files alone (git archive), as <dst>/..."""
+    tar = subprocess.run(["git", "-C", repo, "archive", ref, "tools/rando"], capture_output=True, check=True).stdout
+    os.makedirs(dst)
+    with tarfile.open(fileobj=io.BytesIO(tar)) as t:
+        for member in t.getmembers():
+            rel = member.name[len("tools/rando/"):] if member.name.startswith("tools/rando/") else ""
+            if not rel or not member.isfile() or ".." in rel.split("/"):
+                continue
+            out = os.path.join(dst, *rel.split("/"))
+            os.makedirs(os.path.dirname(out), exist_ok=True)
+            with open(out, "wb") as f:
+                f.write(t.extractfile(member).read())
+    licence = subprocess.run(["git", "-C", repo, "show", ref + ":LICENSE"], capture_output=True)
+    return licence.stdout if licence.returncode == 0 else b""
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    p.add_argument("--out", required=True)
+    p.add_argument("--python", required=True, help="a Python folder (python.exe, Lib) that has zstandard")
+    p.add_argument("--willow-woods", required=True, help="Willow Woods's repository, for tools/rando")
+    p.add_argument("--ref", default="HEAD", help="its commit (default HEAD): committed files alone are taken")
+    a = p.parse_args()
+    if os.path.exists(a.out) and os.listdir(a.out):
+        raise SystemExit("%s is not empty: give a new folder" % a.out)
+    os.makedirs(a.out, exist_ok=True)
+    copy_python(a.python, os.path.join(a.out, "python"))
+    licence = copy_rando(a.willow_woods, a.ref, os.path.join(a.out, "rando"))
+    os.makedirs(os.path.join(a.out, "tools"))
+    for name in TOOLS:
+        shutil.copyfile(os.path.join(HERE, name), os.path.join(a.out, "tools", name))
+    for mod in MODS:
+        shutil.copytree(os.path.join(REPO, mod), os.path.join(a.out, "mods", mod), ignore=clean(MOD_NOT))
+    # (the script mod reads data/seed.json as it starts: one that says no seed is made yet, until the first is)
+    data = os.path.join(a.out, "mods", "willow-woods", "data")
+    os.makedirs(data)
+    with open(os.path.join(data, "seed.json"), "w", encoding="utf-8", newline="\n") as f:
+        json.dump(SEED_NONE, f)
+        f.write("\n")
+    for name, text in (("Play Willow Woods.bat", PLAY), ("Make a new seed.bat", NEW), ("README.txt", README)):
+        with open(os.path.join(a.out, name), "w", encoding="utf-8", newline="\r\n") as f:
+            f.write(text)
+    if licence:
+        with open(os.path.join(a.out, "LICENSE"), "wb") as f:
+            f.write(licence)
+    ref = subprocess.run(["git", "-C", a.willow_woods, "rev-parse", "--short", a.ref], capture_output=True, text=True).stdout.strip()
+    own = subprocess.run(["git", "-C", REPO, "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
+    with open(os.path.join(a.out, "VERSION.txt"), "w", encoding="utf-8", newline="\n") as f:
+        f.write("Willow Woods for Longshot\nthe mods and tools: %s\nthe seed maker (Willow Woods tools/rando): %s\n" % (own, ref))
+    size = sum(os.path.getsize(os.path.join(r, n)) for r, _d, names in os.walk(a.out) for n in names)
+    print("wrote %s: %.0f MB; the seed maker at %s, the mods at %s" % (a.out, size / 1e6, ref, own))
+
+
+if __name__ == "__main__":
+    main()

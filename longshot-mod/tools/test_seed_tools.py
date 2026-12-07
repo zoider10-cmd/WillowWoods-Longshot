@@ -129,6 +129,33 @@ def test_skip_parents():
     assert skip_table.table(names)[0]["KokiriForest"] == ["Dm_Kokiri_0070", "Dm_Kokiri_0075"], "without the parents: the cutscenes alone"
 
 
+def test_first_run_lists_no_seed():
+    profile = {"mods": [{"id": "willowwoods/child-boots", "path": "mods/willow-woods-boots", "on": True},
+                        {"id": "local/willow-woods-seed-old", "path": "mods/x", "on": True}]}
+    have = {"willow-woods", "willow-woods-boots", "willow-woods-settings", "willow-woods-start"}
+    by = {m["id"]: m for m in longshot_seed.set_mods(profile, None, have)["mods"]}
+    assert "local/willow-woods-seed" not in by, "no seed is made yet: its mod is not listed"
+    assert by["local/willow-woods-seed-old"]["on"] is True, "and another seed is left as it is"
+    assert by["willowwoods/child-boots"]["on"] is True, "the boots' patch left as it was"
+    assert by["willowwoods/seed-settings"]["on"] is True and by["willowwoods/start-items"]["on"] is True
+
+
+def test_play():
+    import longshot_play
+    kept = {"longshot": "L.exe", "profile": "P"}
+    play = longshot_play.seed_args(kept, False, "R")
+    assert play[:2] == ["--profile", "P"] and "--menu-settings" in play and play[-2:] == ["--if-changed", "--play"], play
+    new = longshot_play.seed_args(kept, True, "R")
+    assert "--if-changed" not in new and "--play" not in new and "--menu-settings" in new, "a new seed whatever the settings"
+    assert new[new.index("--rando") + 1] == os.path.join("R", "rando") and new[new.index("--mods") + 1] == os.path.join("R", "mods")
+    found = [("Main", "A"), ("Willow Woods", "B")]
+    answers = iter(["9", "x", "2"])
+    said = []
+    assert longshot_play.choose(found, ask=lambda _q: next(answers), say=said.append) == "B", "a wrong answer asks again"
+    assert any("not one of the numbers" in line for line in said)
+    assert longshot_play.choose(found, ask=lambda _q: "", say=said.append) is None, "an empty answer stops"
+
+
 def test_open_flags():
     assert longshot_seed.open_flags({"rando_open_door": "1", "rando_open_deku": "0"}) == (True, False, False)
     assert longshot_seed.open_flags({"rando_open_door": "2", "rando_open_forest": "1"}) == (False, False, True), \

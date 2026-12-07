@@ -1,0 +1,110 @@
+"""Willow Woods for Longshot, the player's start: finds Longshot and the profile to play in, makes a seed when the
+settings picked in Longshot's menu changed (tools/longshot_seed.py), and starts the game. What the package's two files
+run with the Python packed beside them (tools/make_package.py):
+
+  Play Willow Woods.bat   -> longshot_play.py           (a seed when the settings changed, then the game)
+  Make a new seed.bat     -> longshot_play.py --new     (a new seed whatever the settings, the game not started)
+
+The choices are kept in willow-woods.json beside the package: Longshot.exe (found in %LOCALAPPDATA%\\Longshot, the
+newest version; LONGSHOT_BUILDER_EXE names another) and the profile (asked the first time: the Longshot profiles are
+listed by name). `--reset` forgets them. Nothing here reads or sends anything but the player's own files.
+Longshot is by the MagicBeanDev team and Longshot's contributors.
+"""
+import argparse
+import glob
+import json
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import longshot_seed  # noqa: E402
+
+ROOT = os.path.dirname(HERE)   # (the package's folder: tools/ is in it, with rando/ and mods/)
+KEPT = os.path.join(ROOT, "willow-woods.json")
+
+
+def longshot_data():
+    """Longshot's data folder on this PC, or None"""
+    base = os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), ".local", "share")
+    path = os.path.join(base, "Longshot", "data")
+    return path if os.path.isdir(path) else None
+
+
+def find_longshot(data):
+    """Longshot's builder program: LONGSHOT_BUILDER_EXE, else the newest version's under Longshot's data folder"""
+    named = os.environ.get("LONGSHOT_BUILDER_EXE")
+    if named and os.path.isfile(named):
+        return named
+    found = glob.glob(os.path.join(data, "versions", "*", "Longshot.exe")) + glob.glob(os.path.join(data, "versions", "*", "Longshot")) if data else []
+    return max(found, key=os.path.getmtime) if found else None
+
+
+def profiles(data):
+    """the Longshot profiles on this PC: [(name, folder)], by name"""
+    out = []
+    for path in glob.glob(os.path.join(data, "profiles", "*", "profile.json")) if data else []:
+        try:
+            with open(path, encoding="utf-8") as f:
+                name = json.load(f).get("name") or os.path.basename(os.path.dirname(path))
+        except (OSError, ValueError):
+            continue
+        out.append((str(name), os.path.dirname(path)))
+    return sorted(out, key=lambda p: p[0].lower())
+
+
+def choose(found, ask=input, say=print):
+    """the profile the player picks from the list, or a folder they type; None when they give up"""
+    say("Willow Woods is added to one Longshot profile: its mods, its seed and its settings.")
+    say("Use a profile of its own (in Longshot's launcher: a new profile, or a copy of yours): saves of other games")
+    say("do not fit a randomizer seed.")
+    for n, (name, folder) in enumerate(found, 1):
+        say("  %d. %s   (%s)" % (n, name, folder))
+    while True:
+        answer = ask("The profile's number, or its folder (empty: stop): ").strip().strip('"')
+        if not answer:
+            return None
+        if answer.isdigit() and 1 <= int(answer) <= len(found):
+            return found[int(answer) - 1][1]
+        if os.path.isfile(os.path.join(answer, "profile.json")):
+            return answer
+        say("That is not one of the numbers, nor a folder with a profile.json in it.")
+
+
+def seed_args(kept, new, root=ROOT):
+    """tools/longshot_seed.py's arguments for the package: the settings from Longshot's menu; Play: a seed only when
+    they changed, then the game; --new: a seed whatever they are, the game not started"""
+    args = ["--profile", kept["profile"], "--rando", os.path.join(root, "rando"), "--mods", os.path.join(root, "mods"),
+            "--longshot", kept["longshot"], "--menu-settings"]
+    return args if new else args + ["--if-changed", "--play"]
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    p.add_argument("--new", action="store_true", help="a new seed whatever the settings; the game is not started")
+    p.add_argument("--reset", action="store_true", help="forget the Longshot program and the profile chosen")
+    a = p.parse_args()
+    kept = {}
+    if os.path.isfile(KEPT) and not a.reset:
+        try:
+            with open(KEPT, encoding="utf-8") as f:
+                kept = json.load(f)
+        except (OSError, ValueError):
+            kept = {}
+    data = longshot_data()
+    if not kept.get("longshot") or not os.path.isfile(kept["longshot"]):
+        kept["longshot"] = find_longshot(data)
+        if not kept["longshot"]:
+            raise SystemExit("Longshot was not found on this PC. Install Longshot and start it once, then try again.")
+    if not kept.get("profile") or not os.path.isfile(os.path.join(kept["profile"], "profile.json")):
+        kept["profile"] = choose(profiles(data))
+        if not kept["profile"]:
+            raise SystemExit("No profile chosen: nothing was changed.")
+    with open(KEPT, "w", encoding="utf-8", newline="\n") as f:
+        json.dump(kept, f, indent=2)
+        f.write("\n")
+    longshot_seed.main(seed_args(kept, a.new))
+
+
+if __name__ == "__main__":
+    main()
