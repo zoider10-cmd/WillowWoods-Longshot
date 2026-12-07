@@ -429,11 +429,39 @@ def hook_fixes(romfs, seed_dir, rando):
     return said
 
 
+VENDORS = {"dlss": "NVIDIA", "fsr4": "AMD", "xess": "Intel"}   # (an upscaler and whose licence it needs)
+
+
+def licences_missing(profile):
+    """the vendors whose upscaler the profile asks for and whose licence was never accepted in it (profile.json's
+    "upscalers" and "licenses"): Longshot's build then stops, and only its launcher asks for the licence (the second
+    PC, an NVIDIA card, 2026-12-07: "NVIDIA DLSS needs NVIDIA's DLSS SDK ... Accept the license to build with it").
+    Nothing is accepted here: that is the player's to do"""
+    try:
+        with open(os.path.join(profile, "profile.json"), encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return []
+    accepted = data.get("licenses") if isinstance(data.get("licenses"), dict) else {}
+    wanted = data.get("upscalers") if isinstance(data.get("upscalers"), list) else []
+    return sorted({VENDORS[u] for u in wanted if u in VENDORS and VENDORS[u].lower() not in accepted})
+
+
+def licence_words(missing, profile):
+    return ("Longshot needs %s's licence accepted before it can build the game for this profile (%s), and only its "
+            "launcher asks for it. Open Longshot's launcher, pick this profile and press Play there: accept the licence "
+            "(or pick another upscaler), let it build, close the game, then come back here." % (" and ".join(missing), profile))
+
+
 def play(a):
-    """the profile's game started by Longshot (--play), left running"""
+    """the profile's game started by Longshot (--play), left running; not when a licence its build needs was never
+    accepted (licences_missing): the build would stop with the game not started"""
     if a.play:
         if not a.longshot:
             raise SystemExit("--play needs --longshot <Longshot.exe>")
+        missing = licences_missing(a.profile)
+        if missing:
+            raise SystemExit(licence_words(missing, a.profile))
         subprocess.Popen([a.longshot, "play", "--profile", a.profile])
 
 

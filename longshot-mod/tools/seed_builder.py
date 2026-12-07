@@ -542,6 +542,10 @@ def run_window(paths):
         if longshot_seed.game_running():
             messagebox.showwarning("Seed builder", "Longshot's game is running: close it first.")
             return
+        missing = longshot_seed.licences_missing(paths.profile) if play else []
+        if missing:   # (the game's build would stop: only Longshot's launcher asks for a licence)
+            messagebox.showwarning("Seed builder", longshot_seed.licence_words(missing, profile_name(paths.profile)))
+            return
         busy(True, "Making the seed (a minute or two; the first one a few minutes more)..." if not play else "Getting ready to play...")
         want = {"settings": now(settings), "start": now(starts)}
         threading.Thread(target=work, args=(play, want), daemon=True).start()

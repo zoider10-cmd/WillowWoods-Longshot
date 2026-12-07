@@ -235,6 +235,40 @@ def test_play_with_nothing_picked():
     assert started == ["seed builder"], "no game started, the seed builder opened: %s" % started
 
 
+def test_licences_missing():
+    """an upscaler whose licence the profile never accepted: Play says to accept it in Longshot's launcher, and starts no
+    game (its build would stop: the second PC, 2026-12-07)"""
+    import json
+    import tempfile
+    with tempfile.TemporaryDirectory() as profile:
+        def write(d):
+            with open(os.path.join(profile, "profile.json"), "w", encoding="utf-8") as f:
+                json.dump(d, f)
+        write({"upscalers": ["dlss"], "licenses": {"amd": "x"}})
+        assert longshot_seed.licences_missing(profile) == ["NVIDIA"]
+        write({"upscalers": ["fsr4"], "licenses": {"amd": "x"}})
+        assert longshot_seed.licences_missing(profile) == []
+        write({"name": "no upscalers named"})
+        assert longshot_seed.licences_missing(profile) == []
+        write({"upscalers": ["dlss", "xess"], "licenses": {"nvidia": "y"}})
+        assert longshot_seed.licences_missing(profile) == ["Intel"]
+        write({"upscalers": ["dlss"]})
+        started = []
+        saved = longshot_seed.subprocess.Popen
+        longshot_seed.subprocess.Popen = lambda cmd, *a, **k: started.append(cmd)
+        try:
+            class A: play, longshot = True, "L.exe"
+            A.profile = profile
+            try:
+                longshot_seed.play(A)
+                raise AssertionError("no game started without the licence")
+            except SystemExit as e:
+                assert "NVIDIA" in str(e) and "launcher" in str(e), e
+        finally:
+            longshot_seed.subprocess.Popen = saved
+        assert started == []
+
+
 def test_seed_maker_here():
     assert os.path.isfile(os.path.join(longshot_seed.RANDO, "rando_seed.py")), "this repository's own seed maker: %s" % longshot_seed.RANDO
     import rando_seed_probe  # noqa: F401  (a module of the test: the seed maker's starting items as this port has them)
