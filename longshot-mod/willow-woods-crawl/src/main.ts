@@ -1,13 +1,14 @@
 // Link crawls faster: Willow Woods's setting (rando_fast_crawl), on Longshot. The change itself is rules.toml's rule at
 // the game's site player.speedMove; this script only says when: it publishes the mod's snapshot as Link starts and
-// stops crawling, told by his animation (slot 0, the body's: its name has "Crawl").
+// stops crawling through a crawlspace (src/crawl.ts: his animation, and his place between a crawlspace's two anchors).
 // Longshot and its mod API are by the MagicBeanDev team and Longshot's contributors.
 
 import { update } from "longshot/game";
 import { animation, list } from "longshot/actors";
+import player from "longshot/player";
 import { publish } from "longshot/hooks";
 import log from "longshot/log";
-import { FASTER, isCrawl, snapshotFor } from "./crawl.ts";
+import { ANCHOR, FASTER, between, isCrawl, snapshotFor, type P } from "./crawl.ts";
 
 let was: boolean | null = null;
 let said = false;
@@ -15,7 +16,12 @@ let said = false;
 update.on(() => {
   const me = list({ type: "Player" })[0];
   const body = me ? (animation(me.actor) ?? []).find((a) => a.slot === 0)?.name : null;
-  const now = isCrawl(body);
+  let now = false;
+  if (isCrawl(body)) {
+    const p = player.state()?.position;
+    const anchors = list({ file: ANCHOR }).map((a) => a.position).filter((a): a is P => a !== null);
+    now = !!p && between(p, anchors);
+  }
   if (now === was) return;
   was = now;
   publish(snapshotFor(now));

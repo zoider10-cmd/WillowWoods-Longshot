@@ -12,3 +12,11 @@ site  = "player.speedMove"
 when  = [{ arg = "speed", lt = "snapshot.under" }, { arg = "speed", gt = "snapshot.over" }]
 scale = "speed"
 by    = "snapshot.crawl"
+
+# (the same at the move's second branch: the game sets the speed at two places of that function, and a crawl's went by
+# this one, the test copy 2026-12-07: with the first rule alone the crawl kept its 1.5 m a second)
+[[rule]]
+site  = "player.speedMoveOther"
+when  = [{ arg = "speed", lt = "snapshot.under" }, { arg = "speed", gt = "snapshot.over" }]
+scale = "speed"
+by    = "snapshot.crawl"
