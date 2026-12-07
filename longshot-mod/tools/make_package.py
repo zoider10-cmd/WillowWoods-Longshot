@@ -36,7 +36,7 @@ MOD_NOT = ("data", "maps", "types", "test", "node_modules", "exefs", "patches")
 LIB_NOT = ("site-packages", "test", "idlelib", "tkinter", "turtledemo", "ensurepip", "venv", "pydoc_data", "lib2to3", "__phello__")
 # (tools/rando's folders the seed maker does not load: the Archipelago world's source, whose README names a folder of
 # the PC it was written on)
-RANDO_NOT = ("archipelago",)
+RANDO_NOT = ("archipelago", "install.ps1")   # (and Willow Woods's own installer script, no use here)
 SITE = ("zstandard",)   # (the one package the seed maker needs beside the standard library)
 
 PLAY = """@echo off
