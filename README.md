@@ -30,7 +30,8 @@ seed from your own game files, and the Willow Woods mods play it in Longshot.
    (right-click, **Extract All**; not inside Longshot's own folders). Nothing else needs installing: it has its own
    Python. If Windows says **"Windows protected your PC"**, press **More info**, then **Run anyway** (the files aren't
    signed).
-3. Double-click **`Seed builder.bat`**. Pick your Willow Woods profile, the settings (Chests first: with Chests Off
+3. Double-click **`Seed builder.bat`**. Pick your Willow Woods profile (a portable Longshot: press **Browse...** and
+   pick its folder), the settings (Chests first: with Chests Off
    nothing is shuffled) and the starting items, then press **Play**. The first seed takes a few minutes: the game's
    files are made ready once (about 27 GB free needed, 14 GB stay, in Longshot's profile folder).
 4. In the game, Longshot's Mods tab asks you to allow each Willow Woods mod, and warns about a few small code patches
@@ -41,8 +42,8 @@ launcher, pick the profile and press Play there once to accept it, or pick anoth
 
 **Later:** change the settings in the seed builder with the game closed, then press Play. A new seed needs a new game.
 `Play Willow Woods.bat` starts the game; `Make a new seed.bat` makes a new seed with the same settings. In the game,
-the **Checks** page (Longshot's menu, Mods, Willow Woods) lists every check, what is in logic and what is done, and can
-take Link to one.
+the **Checks** page (Longshot's menu, Mods, Willow Woods) lists every check, what is in logic and what is done, on
+the game's own map of each area (made from your game with the first seed), and can take Link to one.
 
 ## Updates
 
@@ -68,7 +69,7 @@ which does not fit him. Windows only for now.
 
 ## What you need
 
-- Longshot 4.0, installed with your own copy of the game, and its game started once.
+- Longshot 4.0 (installed or portable), set up with your own copy of the game, and its game started once.
 - Windows 10 or 11 (64-bit).
 - About 27 GB free on the drive of Longshot's profiles (usually C:) for the first seed.
 
