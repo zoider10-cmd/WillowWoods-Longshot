@@ -4,7 +4,8 @@
 // most bosses' fights are started by a trigger in the air of the room (an EventRequestActor naming the fight's event,
 // found in the dungeon's map files 2026-12-06), which Link passes through as he drops into the room: he is put a few
 // metres above it and falls through. Barinade's fight is started by his door's shutter, Ganondorf's by his door's chain
-// lock (the Boss Key): Link is put outside the door. (Willow Woods also marked three dungeons' entry scenes played,
+// lock (the Boss Key), Phantom Ganon's as Link comes through his door: Link is put outside the door (Ganondorf's
+// and Phantom Ganon's are Boss Key doors). (Willow Woods also marked three dungeons' entry scenes played,
 // as it put Link straight in the room and the scene then walked him back. Here he arrives at the dungeon's entrance and
 // its scenes end before he is put (goto.ts SETTLE_TRAVEL): no mark. Set during the travel's load, the Fire Temple's froze
 // the game as it arrived, the test copy, 2026-12-06.)
@@ -23,7 +24,11 @@ export const BOSS_GO: readonly BossGo[] = [
   { boss: "Gohma", folder: "InsideTheDekuTree", at: [8.1, 51.5 + ABOVE, 68.1] },
   { boss: "King Dodongo", folder: "DodongoCavern", at: [24.0, 80.2 + ABOVE, -77.1] },
   { boss: "Barinade", folder: "InsideJabuJabuBelly", at: [41.9, 102.2, -88.0] },   // (outside the shutter at z -92.7)
-  { boss: "Phantom Ganon", folder: "ForestTemple", at: [-9.0, 80.9 + ABOVE, -67.9] },
+  // (Phantom Ganon's room: its trigger fires as Link comes in through his door (it names the room's arrival point), and
+  //  a drop through it did nothing, in either seed, 2026-12-06. Link is put in the corridor before his door, the Boss Key
+  //  door (Obj_DoorChainLock_A_02 at z -40.86, the corridor at z above it). A door at the room's top, tried first, led
+  //  to a Stalfos's room)
+  { boss: "Phantom Ganon", folder: "ForestTemple", at: [0.0, 59.6, -37.0] },
   { boss: "Volvagia", folder: "FireTemple", at: [-64.8, 108.5 + ABOVE, 0.1] },
   { boss: "Morpha", folder: "WaterTemple", at: [-0.5, 139.5 + ABOVE, -90.0] },
   // (Bongo Bongo: on the ledge past his door, the game's own start point there (StartPos_SageOfShadow_BeforeBossRoom),
@@ -66,7 +71,9 @@ export function roomOf(folder: string, shuffled: readonly Door[] = rooms): strin
 export function bossPlace(b: BossGo, shuffled: readonly Door[] = rooms): Place {
   const room = roomOf(b.folder, shuffled);
   const entry = BOSS_GO.find((x) => x.folder === room) ?? b;
-  return { name: b.boss, folder: entry.folder, ages: "CA", at: entry.at };
+  // (the Deku Tree's room for young Link alone: the adult's Deku Tree is the tree after its death, its boss's room with its
+  //  blue warp and no fight, which took adult Link out to Kokiri Forest, 2026-12-06)
+  return { name: b.boss, folder: entry.folder, ages: entry.folder === "InsideTheDekuTree" ? "C" : "CA", at: entry.at };
 }
 
 /** Takes Link to a boss. */

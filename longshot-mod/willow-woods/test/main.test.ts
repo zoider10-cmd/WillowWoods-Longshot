@@ -42,6 +42,9 @@ export default {
     assert.equal(p.folder, "WaterTemple");
     assert.deepEqual(p.at, BOSS_GO.find((b) => b.folder === "WaterTemple")!.at, "that room's trigger");
     assert.equal(roomOf("InsideJabuJabuBelly", shuffled), "InsideJabuJabuBelly");
+    assert.equal(bossPlace(BOSS_GO.find((b) => b.folder === "DodongoCavern")!, [{ from: "InsideTheDekuTree", to: "DodongoCavern", fromName: "", toName: "" }]).ages, "C",
+      "a boss behind the Deku Tree's room: young Link alone");
+    assert.equal(p.ages, "CA");
   },
 
   "a dungeon key outside its dungeon is counted for its own": (game, assert) => {
