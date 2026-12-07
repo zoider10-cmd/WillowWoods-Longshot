@@ -327,6 +327,10 @@ def main(argv=None):
     # (Skip cutscenes: the events to skip by map, from the game's event table: skip_table.py, src/skips.ts)
     if ini.get("rando_skip_cutscenes") == "1":
         data["skips"] = skip_table.table(skip_table.event_names(romfs, a.rando), skip_table.event_parents(romfs, a.rando))[0]
+    # (Boss shuffle: the flag its rooms' doors share, said by the seed maker alone; the Bosses' Go there puts it out)
+    said = re.search(r"bosses' rooms led elsewhere \(the flag ([A-Za-z0-9_.]+)\)", ran.stdout)
+    if said:
+        data["bossFlag"] = said.group(1)
     seed_to_mod.write_seed(script_mod, data)
     seed_to_mod.triforce_patches(script_mod, "triforce" in data)
     ageless_items = bool(re.search(r"\b(1)\b", ini.get("rando_ageless_items", "0"))) or ini.get("rando_ageless") == "2"

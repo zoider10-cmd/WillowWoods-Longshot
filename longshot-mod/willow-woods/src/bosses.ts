@@ -8,6 +8,8 @@
 // as it put Link straight in the room and the scene then walked him back. Here he arrives at the dungeon's entrance and
 // its scenes end before he is put (goto.ts SETTLE_TRAVEL): no mark. Set during the travel's load, the Fire Temple's froze
 // the game as it arrived, the test copy, 2026-12-06.)
+import { flags } from "longshot/game";
+import log from "longshot/log";
 import { goThere, type Place } from "./goto.ts";
 import type { Door } from "./doors.ts";
 
@@ -36,10 +38,23 @@ export const BOSS_GO: readonly BossGo[] = [
 // A room's trigger takes Link on to the boss the seed put behind it (the seed's own event), so a boss is gone to by the
 // room that holds it: the test copy, 2026-12-06, the Fire Temple's room gave Gohma in a seed with the shuffle on)
 let rooms: readonly Door[] = [];
+// (and the flag the shuffle's room doors share, tools/rando/rando_seed.py boss_door_flow: put out, a room's trigger sends
+// Link on to its boss; set, it only puts it out (the room he was just sent to). Left set in a save, the first drop did
+// nothing: Morpha by the Forest Temple's room, and in the Deku Tree's Gohma's blue warp took Link out, 2026-12-06. So
+// it is put out as he is put)
+let doorFlag: string | null = null;
 
-/** The seed's boss rooms (none: every boss in its own room). */
-export function setBossRooms(bosses: readonly Door[]): void {
+/** The seed's boss rooms (none: every boss in its own room), and their doors' flag. */
+export function setBossRooms(bosses: readonly Door[], flag: string | null = null): void {
   rooms = bosses;
+  doorFlag = bosses.length ? flag : null;
+}
+
+function readyDoor(): void {
+  if (!doorFlag) return;
+  try {
+    if (flags.has(doorFlag) && flags.get(doorFlag) !== 0) { flags.set(doorFlag, 0); log.info(`bosses: ${doorFlag} put out`); }
+  } catch (e) { log.warn(`bosses: ${doorFlag}: ${e}`); }
 }
 
 /** The dungeon whose boss room holds the boss of `folder` in this seed. */
@@ -56,5 +71,5 @@ export function bossPlace(b: BossGo, shuffled: readonly Door[] = rooms): Place {
 
 /** Takes Link to a boss. */
 export function goToBoss(b: BossGo): void {
-  goThere(bossPlace(b), { words: `Going to ${b.boss}: close the menu.` });
+  goThere(bossPlace(b), { words: `Going to ${b.boss}: close the menu.`, arrive: readyDoor });
 }

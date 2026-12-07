@@ -13,6 +13,7 @@ import { chestOpened, FAMILIES, familyOf, level, netGives, nextOf } from "../src
 import { mapOfFile, parsePlan, planText, shelfActor } from "../src/shelfplan.ts";
 import { planFor } from "../src/shelves.ts";
 import { BOSS_GO, bossPlace, roomOf } from "../src/bosses.ts";
+import { away, dungeonOf, keyFlag } from "../src/keys.ts";
 import { hasMagic, jarsFor, meterFor } from "../src/magic.ts";
 import { areaHint, hintArea, HEARD_FLAG, nearestStone, type Hint } from "../src/hints.ts";
 
@@ -41,6 +42,17 @@ export default {
     assert.equal(p.folder, "WaterTemple");
     assert.deepEqual(p.at, BOSS_GO.find((b) => b.folder === "WaterTemple")!.at, "that room's trigger");
     assert.equal(roomOf("InsideJabuJabuBelly", shuffled), "InsideJabuJabuBelly");
+  },
+
+  "a dungeon key outside its dungeon is counted for its own": (game, assert) => {
+    assert.equal(keyFlag("InsideGanonCastle", true), "DungeonInfo.InsideGanonCastle.IsGetBossKey");
+    assert.equal(keyFlag("WaterTemple", false), "DungeonInfo.WaterTemple.SmallKeyNum");
+    const pot = { id: "a", folder: "KakarikoVillage", key: { dungeon: "InsideGanonCastle", boss: true } };
+    const own = { id: "b", folder: "WaterTemple", key: { dungeon: "WaterTemple", boss: false } };
+    const other = { id: "c", folder: "FireTemple", key: { dungeon: "WaterTemple", boss: false } };
+    assert.ok(away(pot) && !away(own) && away(other) && !away({ id: "d", folder: "KakarikoVillage" }));
+    assert.equal(dungeonOf(pot), null, "Kakariko has no keys: nothing to take back");
+    assert.equal(dungeonOf(other), "FireTemple", "got in the Fire Temple: its count taken back");
   },
 
   "a shelf shows its family's next: its own actor, or the tier's": (game, assert) => {

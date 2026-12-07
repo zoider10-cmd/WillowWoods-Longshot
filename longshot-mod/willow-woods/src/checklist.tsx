@@ -18,6 +18,7 @@ import { areaHint, heardLines, hintsVersion, hintTotal, startHints, type Hint } 
 import { doorLines, doorsSays, doorsVersion, startDoors, type Door } from "./doors.ts";
 import { startWarp } from "./warp.ts";
 import { BOSS_GO, goToBoss, setBossRooms } from "./bosses.ts";
+import { startKeys } from "./keys.ts";
 import { AreaMap, loadPictures, type LinkPlace } from "./areamap.tsx";
 import player from "longshot/player";
 import { inLogic, LOGIC_ITEMS, STORY_TEMPLES, TEMPLE_SCENES, type Have, type Logic } from "./logic.ts";
@@ -378,7 +379,7 @@ function Checks() {
 
 /** Shows the page for these checks (once, when the seed's file is read). */
 export function startChecklist(checks: readonly Check[], hunt: Triforce | null = null, hints: readonly Hint[] = [],
-                               doors: readonly Door[] = [], bosses: readonly Door[] = []): void {
+                               doors: readonly Door[] = [], bosses: readonly Door[] = [], bossFlag: string | null = null): void {
   triforce = hunt;
   areas = byArea(checks);
   all = areas.flatMap((a) => a.checks);
@@ -388,7 +389,8 @@ export function startChecklist(checks: readonly Check[], hunt: Triforce | null =
   startHints(hints);
   startDoors(doors, bosses);
   startWarp(doors, bosses);
-  setBossRooms(bosses);
+  setBossRooms(bosses, bossFlag);
+  startKeys(all, (c) => isDone(c as Check));
   loadPictures().then((n) => { if (n) version++; });   // (the page drawn again with them)
   checked.on((e) => { for (const c of all) if (c.id === e.id) look(c); });
   mount(<Checks />, { surface: "settings" });

@@ -39,7 +39,7 @@ export const SETTLE_TRAVEL = 5;
 const GIVE_UP = 60;         // (seconds: a travel not done in about a minute is said and dropped)
 const TRACE = 6;            // (seconds after he is put that the log follows him, twice a second)
 
-let going: { place: Place; asked: number; settled: number; travelled: boolean; trying?: boolean } | null = null;
+let going: { place: Place; asked: number; settled: number; travelled: boolean; trying?: boolean; arrive?: () => void } | null = null;
 let trace: { name: string; until: number; next: number } | null = null;
 let now = 0;                // (seconds of real time since the start, from the frames' dt)
 
@@ -50,7 +50,7 @@ function say(text: string): void {
 
 /** Takes Link to the check: travel first when he is in another map (`opts.travel`: always, for a warp's map that is
  *  of the folder but not its own map). `opts.words`: what is said, instead of the check's "Going to". */
-export function goThere(place: Place, opts: { words?: string; travel?: boolean } = {}): void {
+export function goThere(place: Place, opts: { words?: string; travel?: boolean; arrive?: () => void } = {}): void {
   const st = state();
   const age = st.age;
   if (!age) { say("Load a save first."); return; }
@@ -58,7 +58,7 @@ export function goThere(place: Place, opts: { words?: string; travel?: boolean }
     say(`${place.name}: not there for ${age === "child" ? "young" : "adult"} Link. Change age first.`);
     return;
   }
-  going = { place, asked: now, settled: 0, travelled: false };
+  going = { place, asked: now, settled: 0, travelled: false, arrive: opts.arrive };
   const words = opts.words ?? `Going to ${place.name}: close the menu.`;
   if (inFolder(st.map, place.folder) && !opts.travel) { say(words); return; }
   const map = mapFor(place.folder, age, destinations());
@@ -93,6 +93,7 @@ function step(f: { dt: number }): void {
   const [x, y, z] = going.place.at;
   if (!going.trying) {   // (once: when the wait ended, against when he was taken, in the log)
     going.trying = true;
+    try { going.arrive?.(); } catch (e) { log.warn(`go there: ${going.place.name}: ${e}`); }   // (once, as he is put: in play, the map settled)
     log.info(`go there: ${going.place.name}: in play ${(now - going.settled).toFixed(1)} s, putting Link`);
   }
   // (refused while the menu is open, his controller not the game's: asked again each frame until it is closed, up to
