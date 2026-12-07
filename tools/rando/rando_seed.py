@@ -7910,6 +7910,13 @@ BOSS_ROOMS = {   # a dungeon: (its boss's fight's event, the start point in the 
     "ShadowTemple": ("ShadowTemple_BossAppear", "StartPos_SageOfShadow", None),
     "SpiritTemple": ("SageOfSpirit_BossStart", "StartPos_SageOfSpirit", "HavePlayedEvent.Goto_SpritTemple"),   # (BOSS_SPIRIT_FROM)
 }
+# (Gohma, the Longshot port 2026-12-07: her room's scenes booted by the map change hung every time, the shut-in
+#  (Dm_Deku_0003) and her appearance (InsideTheDekuTree_BossAppear, what her rematch boots) alike: Link held, the camera
+#  fixed. The game starts her fight from the room's request as Link comes down into it. So for these rooms the change
+#  boots the plain arrival, and the room's request, which asks our event, plays the fight's event once the flag is put
+#  out. A dungeon: its fight's event, played as the game's own scenes go on to another)
+BOSS_LATE = {"InsideTheDekuTree": "InsideTheDekuTree_BossArea_ShutIn"}
+BOSS_ARRIVE = "Dm_SY_BancChangeArrive"   # (the plain arrival)
 BOSS_REQUEST = "EventRequestActor"
 BOSS_DOOR_NAME = "WillowBossDoor"
 BOSS_DOOR_FLOW = "Event/EventFlow/%s.bfevfl.zs" % BOSS_DOOR_NAME
@@ -7964,17 +7971,33 @@ def boss_door_flow(raw, fights, flag):
         e.data.nxt.v = nxt
         return e
     events, entries = [], []
+    events_actor = None   # (the EventSystemActor, for BOSS_LATE's event: the game's own way from a scene to another)
+    if any(door in BOSS_LATE for door in fights):
+        events_actor = next((a for a in f.actors if a.identifier.name == "EventSystemActor" and not a.identifier.sub_name), None)
+        if events_actor is None:   # (made as the other flows of ours make it)
+            events_actor = evfl.Actor()
+            events_actor.identifier = evfl.ActorIdentifier("EventSystemActor")
+            events_actor.params = copy.deepcopy(f.actors[0].params)
+            if events_actor.params is not None:
+                events_actor.params.data["EventMemberCreateMethod"] = 0
+            events_actor.concurrent_clips = f.actors[0].concurrent_clips
     for n, (door, boss) in enumerate(sorted(fights.items())):
         fight, start, seen = BOSS_ROOMS[boss]
         params = copy.deepcopy(like[0].data.params)
-        params.data.update(NextBanc=boss, NextStartPos=start, BootEventName=fight)
+        params.data.update(NextBanc=boss, NextStartPos=start, BootEventName=BOSS_ARRIVE if boss in BOSS_LATE else fight)
         go = action("WillowBossDoor%dGo" % n, system, "EventReserveBancChange", params)
         events.append(go)
         if seen:
             go = put("WillowBossDoor%dSeen" % n, seen, True, go)
             events.append(go)
         sent = put("WillowBossDoor%dSent" % n, flag, True, go)        # (walked in: off to the boss's room)
-        here = put("WillowBossDoor%dHere" % n, flag, False)           # (just sent here: the fight is this room's)
+        late = None
+        if door in BOSS_LATE:   # (sent here: the room's fight's event, as the game plays it from this request)
+            c = evfl.Container()
+            c.data.update(IsWaitEnd=True, SpecialEventActionType=1, FadeInTypeEventEnd=2, EventName=BOSS_LATE[door])
+            late = action("WillowBossDoor%dFight" % n, events_actor, "EventTransition", c)
+            events.append(late)
+        here = put("WillowBossDoor%dHere" % n, flag, False, late)     # (just sent here: the fight is this room's)
         ask = evfl.Event()
         ask.name = "WillowBossDoor%dAsk" % n
         ask.data = evfl.SwitchEvent()
@@ -7990,7 +8013,7 @@ def boss_door_flow(raw, fights, flag):
         entry = evfl.EntryPoint(boss_door_event(door))
         entry.main_event.v = ask
         entries.append(entry)
-    f.actors = [system, data]
+    f.actors = [system, data] + ([events_actor] if events_actor else [])
     f.events = events
     f.entry_points = entries
     out = io.BytesIO()
@@ -8015,6 +8038,9 @@ def boss_event_rows(data, analyzed, doors):
         if analyzed:
             if "SubFlowList" in row:
                 row["SubFlowList"] = ("array", [])
+            door = name[len(BOSS_DOOR_NAME) + 1:]
+            if door in BOSS_LATE:   # (the event it goes on to, as the game lists a scene's: ShutIn's Dm_Deku_0003)
+                row["ChildEventList"] = ("array", [("string", BOSS_LATE[door])])
         else:
             row["FlowchartFileName"] = ("string", "Work/Event/EventFlow/%s.evfc" % BOSS_DOOR_NAME)
             row["EntryPointName"] = ("string", name)

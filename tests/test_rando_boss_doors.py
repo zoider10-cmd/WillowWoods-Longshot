@@ -136,10 +136,11 @@ for entry in fc.entry_points:
     check(isinstance(ask, evfl.SwitchEvent) and str(ask.actor_query.v) == "EventQueryIsGameDataBool" and ask.actor.v.identifier.name == "GameDataActor"
           and dict(ask.params.data) == {"GameDataName": FLAG, "Index": -1} and set(ask.cases) == {0, 1}, "%s does not ask the flag first" % entry.name)
     sent, here = chain(ask.cases[S.BOSS_FLAG_OUT].v), chain(ask.cases[S.BOSS_FLAG_SET].v)
-    check(here == [("EventTriggerSetGameDataBool", {"Value": False, "Index": -1, "GameDataName": FLAG})], "%s: just sent here, the flag is not put out and no more: %r" % (entry.name, here))
+    late = [("EventTransition", {"IsWaitEnd": True, "SpecialEventActionType": 1, "FadeInTypeEventEnd": 2, "EventName": S.BOSS_LATE[door]})] if door in S.BOSS_LATE else []
+    check(here == [("EventTriggerSetGameDataBool", {"Value": False, "Index": -1, "GameDataName": FLAG})] + late, "%s: just sent here, the flag is not put out and no more: %r" % (entry.name, here))
     check(sent[0] == ("EventTriggerSetGameDataBool", {"Value": True, "Index": -1, "GameDataName": FLAG}), "%s: walked in, the flag is not set first: %r" % (entry.name, sent))
     change = sent[-1]
-    check(change[0] == "EventReserveBancChange" and change[1]["NextBanc"] == boss and change[1]["NextStartPos"] == start and change[1]["BootEventName"] == fight
+    check(change[0] == "EventReserveBancChange" and change[1]["NextBanc"] == boss and change[1]["NextStartPos"] == start and change[1]["BootEventName"] == (S.BOSS_ARRIVE if boss in S.BOSS_LATE else fight)
           and change[1]["FadePattern"] == 1 and change[1]["IsItemWarp"] is False, "%s: the map change: %r" % (entry.name, change))
     between = sent[1:-1]
     want = [("EventTriggerSetGameDataBool", {"Value": True, "Index": -1, "GameDataName": seen})] if seen else []
@@ -175,6 +176,8 @@ for analyzed in (False, True):
         r = next(r for r in rows if r["__RowId"][1] == S.boss_door_event(door))
         if analyzed:
             check(r["SubFlowList"] == ("array", []), "the analyzed row of %s keeps the rematch's sub flows" % door)
+            late = ("array", [("string", S.BOSS_LATE[door])]) if door in S.BOSS_LATE else None
+            check(r.get("ChildEventList") == late, "the analyzed row of %s names the fight's event it plays: %r" % (door, r.get("ChildEventList")))
         else:
             check(r["FlowchartFileName"][1] == "Work/Event/EventFlow/WillowBossDoor.evfc" and r["EntryPointName"][1] == S.boss_door_event(door)
                   and r["EventBaseSetting"][1] == "StarterPos", "the settings' row of %s: %r" % (door, r))
