@@ -131,7 +131,10 @@ def settings_changed(made_with, picked, typed):
     a setting or the starting items another, or a seed number typed that is not the seed's. A line the file lacks is
     its setting at 0 (or no starting items)."""
     for key, value in picked.items():
-        if key != "rando_seed" and made_with.get(key, "" if key == "rando_start_items" else "0") != value:
+        if key == "rando_start_items":   # (the codes, whatever their order: the page's order is not the seed's)
+            if {c for c in made_with.get(key, "").split(",") if c} != {c for c in value.split(",") if c}:
+                return True
+        elif key != "rando_seed" and made_with.get(key, "0") != value:
             return True
     return bool(typed) and typed != made_with.get("rando_seed", "")
 

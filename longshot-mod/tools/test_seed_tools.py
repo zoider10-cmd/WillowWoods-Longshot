@@ -126,6 +126,7 @@ def test_settings_changed():
     assert longshot_seed.settings_changed(made, same, "43"), "another seed number typed"
     assert longshot_seed.settings_changed(made, dict(same, rando_quests="1"), ""), "a setting changed"
     assert longshot_seed.settings_changed(made, dict(same, rando_start_items="KS,SL,DS"), ""), "a starting item ticked"
+    assert not longshot_seed.settings_changed(made, dict(same, rando_start_items="SL,KS"), ""), "the same items in another order"
     assert longshot_seed.settings_changed({}, {"rando_start_items": "KS"}, "") and not longshot_seed.settings_changed({}, {"rando_start_items": ""}, "")
 
 
