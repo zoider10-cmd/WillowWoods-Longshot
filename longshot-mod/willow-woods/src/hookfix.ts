@@ -90,6 +90,7 @@ export function pullStep(a: V, b: V, step: number): { at: V; done: boolean } {
 }
 
 let out = false;     // (Link in a shot at the last look)
+let watchOnly = false;   // (data/hookfix.json off: shots logged, nothing done)
 let frame = 0;
 let caught: V | null = null;   // (the hit on the vines, waiting for the tip to strike)
 let pull: { at: V; way: V[]; left: number } | null = null;   // (the pull under way: Link's place, its way, frames left)
@@ -143,21 +144,23 @@ function step(f: { dt: number }): void {
       const d = { x: cam.target.x - cam.position.x, y: cam.target.y - cam.position.y, z: cam.target.z - cam.position.z };
       const hit = shotAt(cam.position, d, p, REACH[weapon]);
       log.info(`hookfix: ${weapon} fired from (${p.x.toFixed(1)}, ${p.y.toFixed(1)}, ${p.z.toFixed(1)}): ${hit?.kind ?? "neither"}${aimNote(cam.position, d)}`);
-      if (hit?.kind === "ring") openGate();
+      if (watchOnly) log.info(`hookfix: off: the aim ${rayDistance(cam.position, d, RING).toFixed(2)} m from the ring's middle, ${Math.hypot(RING.x - p.x, RING.y - p.y, RING.z - p.z).toFixed(1)} m from Link`);
+      else if (hit?.kind === "ring") openGate();
       else if (hit?.kind === "vines") caught = hit.at;
     }
   }
   out = shot;
 }
 
-/** Starts watching Link's shots at Lake Hylia, unless data/hookfix.json says {"off": true}: a switch for a test of the
- * game without the remedies (the owner's, 2026-12-06), kept in data/, which installing the mods leaves as it is. */
+/** Starts watching Link's shots at Lake Hylia; with data/hookfix.json {"off": true} they are only logged: a switch for a
+ * test of the game without the remedies (the owner's, 2026-12-06), kept in data/, which installing the mods leaves as it is. */
 export function startHookfix(): void {
   const name = "hookfix";   // (a name built, not written out: mod check asks a written path to be in the folder)
   json(`data/${name}.json`).then(
     (v) => {
-      if ((v as { off?: boolean } | null)?.off === true) log.info("hookfix: off (data/hookfix.json): the Lake Hylia remedies are not run");
-      else update.on(step);
+      watchOnly = (v as { off?: boolean } | null)?.off === true;
+      if (watchOnly) log.info("hookfix: off (data/hookfix.json): the Lake Hylia remedies are not run; shots are only logged");
+      update.on(step);
     },
     () => update.on(step),   // (no such file: on, as every player has it)
   );
