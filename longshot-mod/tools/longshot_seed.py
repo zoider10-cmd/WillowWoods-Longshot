@@ -437,6 +437,13 @@ def play(a):
         subprocess.Popen([a.longshot, "play", "--profile", a.profile])
 
 
+def open_builder():
+    """the seed builder's window opened beside this (Play with nothing picked yet: the settings are picked there)"""
+    builder = os.path.join(os.path.dirname(os.path.abspath(__file__)), "seed_builder.py")
+    if os.path.isfile(builder):
+        subprocess.Popen([sys.executable, "-I", "-X", "utf8", builder])
+
+
 GAME_PROCESS = "longshot-game"   # (the game itself; Longshot.exe is its launcher, open beside it or alone: not the game)
 
 
@@ -584,13 +591,13 @@ def main(argv=None):
     if a.menu_settings:
         picked = menu_settings(a.longshot, a.profile, a.mods)
         if picked.get("rando_chests", "0") == "0":
-            # (a profile's first run, or every setting put back: nothing to shuffle. The game starts so the settings
-            # can be picked)
+            # (a profile's first run, or every setting put back: nothing to shuffle. The game is not started: it would
+            # be the game unshuffled, and Play's window closes with these words (2026-12-07, pre4's first-player test).
+            # The seed builder is where the settings are picked: Play opens it)
             print("Willow Woods is in the profile, and no seed is made yet: Chests is Off.")
-            # (Longshot's menu has the same pages, but its drop-downs cannot be opened, 2026-12-07: the seed builder)
-            print("Close the game, open Seed builder.bat, pick the settings (Chests first) and the starting items, and press")
-            print("Play there.")
-            play(a)
+            print("Pick the settings in the seed builder (Chests first) and the starting items, and press Play there.")
+            if a.play:
+                open_builder()
             return
         typed = picked.pop("rando_seed", "")
         made_with = options(ini_path) if os.path.isfile(ini_path) else {}

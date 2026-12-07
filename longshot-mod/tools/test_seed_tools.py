@@ -213,6 +213,28 @@ def test_settings_home():
         assert longshot_seed.retire_pages(profile) == [], "done once: nothing more to take out"
 
 
+def test_play_with_nothing_picked():
+    """Play on a profile with nothing picked yet (Chests Off) starts no game: it would be the game unshuffled, and
+    Play's window closes with the words (2026-12-07, pre4's first-player test). The seed builder is opened instead"""
+    import json
+    import tempfile
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    started = []
+    saved = longshot_seed.play, longshot_seed.open_builder, longshot_seed.game_running
+    longshot_seed.play = lambda a: started.append("game")
+    longshot_seed.open_builder = lambda: started.append("seed builder")
+    longshot_seed.game_running = lambda: False
+    try:
+        with tempfile.TemporaryDirectory() as profile:
+            with open(os.path.join(profile, "profile.json"), "w", encoding="utf-8") as f:
+                json.dump({"v": 1, "name": "P", "mods": []}, f)
+            longshot_seed.main(["--profile", profile, "--mods", here, "--longshot", "L.exe", "--menu-settings",
+                                "--if-changed", "--play"])
+    finally:
+        longshot_seed.play, longshot_seed.open_builder, longshot_seed.game_running = saved
+    assert started == ["seed builder"], "no game started, the seed builder opened: %s" % started
+
+
 def test_seed_maker_here():
     assert os.path.isfile(os.path.join(longshot_seed.RANDO, "rando_seed.py")), "this repository's own seed maker: %s" % longshot_seed.RANDO
     import rando_seed_probe  # noqa: F401  (a module of the test: the seed maker's starting items as this port has them)

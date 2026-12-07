@@ -44,15 +44,33 @@ SITE = ("zstandard",)   # (the one package the seed maker needs beside the stand
 
 PLAY = """@echo off
 rem Willow Woods on Longshot: makes a seed when the seed builder's settings changed, then starts the game.
+if not exist "%~dp0python\\python.exe" (
+  echo This file was opened inside the zip. Unpack the whole zip first: right-click it, Extract All, then open
+  echo the unpacked folder and double-click this file there.
+  pause
+  exit /b 1
+)
 "%~dp0python\\python.exe" -I -X utf8 "%~dp0tools\\longshot_play.py" %*
 if errorlevel 1 pause
 """
 BUILDER = """@echo off
 rem Willow Woods on Longshot: the seed builder, a window with every setting and the starting items. Close the game first.
+if not exist "%~dp0python\\python.exe" (
+  echo This file was opened inside the zip. Unpack the whole zip first: right-click it, Extract All, then open
+  echo the unpacked folder and double-click this file there.
+  pause
+  exit /b 1
+)
 start "" "%~dp0python\\python.exe" -I -X utf8 "%~dp0tools\\seed_builder.py" %*
 """
 NEW = """@echo off
 rem Willow Woods on Longshot: makes a new seed with the seed builder's settings. Close the game first.
+if not exist "%~dp0python\\python.exe" (
+  echo This file was opened inside the zip. Unpack the whole zip first: right-click it, Extract All, then open
+  echo the unpacked folder and double-click this file there.
+  pause
+  exit /b 1
+)
 "%~dp0python\\python.exe" -I -X utf8 "%~dp0tools\\longshot_play.py" --new %*
 echo.
 pause
@@ -61,7 +79,11 @@ README = """Willow Woods for Longshot
 =========================
 
 The Willow Woods randomizer as mods for Longshot 4.0, for the copy of Longshot you already have. Nothing needs
-installing: this folder has its own Python. Unpack it anywhere (not inside Longshot's own folders).
+installing: this folder has its own Python. Unpack the whole zip anywhere (right-click, Extract All; not inside
+Longshot's own folders): its files do not work from inside the zip.
+
+Windows may say "Windows protected your PC" the first time a file here is opened, because it is not signed:
+press More info, then Run anyway.
 
 First time
 1. Longshot must be installed and its game played once, so it is set up. In Longshot's launcher make a profile for
