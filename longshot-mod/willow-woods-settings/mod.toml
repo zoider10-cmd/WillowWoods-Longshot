@@ -302,7 +302,7 @@ default = false
 id = "rando_ageless_tunics"
 type = "toggle"
 label = "Either age's tunics"
-help = "Young Link can wear the Goron and Zora Tunics: equip them from the Equipment screen; the Goron Tunic keeps the heat off, the Zora Tunic lets him breathe underwater. He keeps his own clothes: a tunic does not show on him. The logic does not count on it. Moves no item."
+help = "Young Link can wear the Goron and Zora Tunics: equip them from the Equipment screen; the Goron Tunic keeps the heat off, the Zora Tunic lets him breathe underwater. For now he shows the adult's tunic, which does not fit him (spikes over his head and body): the look only. The logic does not count on it. Moves no item."
 default = false
 
 [[settings]]

@@ -57,12 +57,13 @@ new folder beside the old one, keeps your settings, and opens it from there: use
 - **Goals and the world:** Triforce Hunt, dungeon entrance and boss shuffle, Ganon's Castle bridge (open or by
   medallions), open Door of Time, Deku Tree and forest exit, Kakariko's gate open.
 - **Items:** progressive items; starting items (any sword, shield, tunic, boots, item, upgrade, song, a bottle, the
-  Stone of Agony); either age's swords and items; Gold Skulltula drops by tier.
+  Stone of Agony); either age's swords, items and tunics; Gold Skulltula drops by tier.
 - **Quality of life:** skip cutscenes, Gossip Stone hints, the fairies' gifts, ammo pick-ups, rupees that fill the
   wallet, infinite ammo, faster crawling, the free Scarecrow's Song, pots that come back, and fixes for the day's clock
   and the Hookshot's targets.
 
-**Not yet:** young Link's tunics, Jabu-Jabu as an adult, the dungeon item words. Windows only for now.
+**Not yet:** Jabu-Jabu as an adult, the dungeon item words. Young Link's tunics work, but he shows the adult's tunic,
+which does not fit him. Windows only for now.
 
 ## What you need
 
