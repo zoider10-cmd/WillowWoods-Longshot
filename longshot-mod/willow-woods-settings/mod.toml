@@ -228,6 +228,14 @@ options = ["As the game has it", "Letter shuffled", "Open"]
 default = 0
 
 [[settings]]
+id = "rando_adult_doors"
+type = "choice"
+label = "Adult Link's way in"
+help = "Whether adult Link can go into the Deku Tree and the Bottom of the Well. Shut: the door is the game's own, closed to adult Link, and the logic never counts on him there. Open: the Deku Tree's mouth stays open after young Link's visit, or the door at the well's bottom is open, so adult Link can walk in too; with Dungeon entrances moving that door, the logic may count on adult Link going through it, and an adult's dungeon may be behind it. Without Dungeon entrances the logic counts on young Link in both dungeons either way."
+options = ["Both shut", "Deku Tree open", "Well open", "Both open"]
+default = 0
+
+[[settings]]
 id = "rando_magic"
 type = "toggle"
 label = "Magic and the fairies' gifts"
