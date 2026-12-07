@@ -5,7 +5,8 @@
 // - the seed's starting items, given once to a save that lacks them (host/hos_main.c oot_start_items);
 // - the flags a setting keeps set in a save made before it (Open Door of Time: oot_time_door);
 // - the cutscenes skipped (oot_skip_cutscene_locked), by name, the list of the map Link is in (src/skips.ts);
-// - the Checks page: the seed's checks by area, and which are done (src/checklist.tsx).
+// - the Checks page: the seed's checks by area, and which are done (src/checklist.tsx);
+// - a shop's shelf bought kept bought: its "still for sale" flag put out (oot_shelf_flags: src/sales.ts).
 // The R item wheel's fix (bug 57) is no script: the mod willow-woods-wheel holds it as a code patch.
 // What the seed asks for is data/seed.json, written by tools/seed_to_mod.py from the seed's folder.
 
@@ -25,6 +26,7 @@ import { startShelves, type Shelf } from "./shelves.ts";
 import { startMagic } from "./magic.ts";
 import { startQol } from "./qol.ts";
 import { startPots } from "./pots.ts";
+import { startSales, type ShelfCheck } from "./sales.ts";
 
 export interface StartItem { item: string; ammo?: string; count?: number }
 export interface Seed {
@@ -175,6 +177,7 @@ readSeed().then((v) => {
   if (s.progressive) starts.push(() => startShelves(s.seed, s.shelves ?? []));
   if (s.magic) starts.push(() => startMagic());
   starts.push(() => startPots((s.checks ?? []).filter((c) => c.pot && c.folder).map((c) => ({ id: c.id, item: c.pot!, folder: c.folder!, look: c.potLook, actor: c.potActor }))));
+  starts.push(() => startSales((s.checks ?? []).filter((c): c is Check & ShelfCheck => !!c.shelf && !!c.folder)));
   starts.push(() => startChecklist(s.checks ?? [], s.triforce ?? null, s.hints ?? [], s.doors ?? [], s.bosses ?? [], s.bossFlag ?? null, s.keyrings ?? {}));
   starts.push(() => mountChecklist());
 }, (e) => log.warn(`the seed's data could not be read (${e}): its starting items, flags and checks are left out`));

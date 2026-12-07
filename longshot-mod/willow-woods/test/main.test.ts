@@ -4,7 +4,8 @@ import { ammoBack, pickupAmmo, pickupExtra } from "../src/qol.ts";
 import { startTier, UNREAD } from "../src/starttiers.ts";
 import { atBreak, isOwnPot, NO_POUCH, placesOf, potDone, potOf, takenOf } from "../src/pots.ts";
 import { LIMIT, skipsFor } from "../src/skips.ts";
-import { areaMarks, byArea, chestFlag, pieceWords, piecesHeld } from "../src/checklist.tsx";
+import { areaMarks, byArea, chestFlag, pieceWords, piecesHeld, shelfDone } from "../src/checklist.tsx";
+import { gives, saleOf, shopAt, type Have as SaleHave, type ShelfCheck } from "../src/sales.ts";
 import { afterWords, inLogic, missingWords, wayHeld, type Have } from "../src/logic.ts";
 import { inFolder, mapFor, SETTLE_SAME, SETTLE_TRAVEL } from "../src/goto.ts";
 import { startWin, WON_FLAG } from "../src/win.ts";
@@ -21,6 +22,39 @@ import { hasMagic, jarsFor, meterFor } from "../src/magic.ts";
 import { areaHint, hintArea, HEARD_FLAG, nearestStone, type Hint } from "../src/hints.ts";
 
 export default {
+
+  "a shop's shelf bought: the rupees paid, then the item it gives; two items alike marked only when nothing else can be": (game, assert) => {
+    const kokiri: [number, number, number] = [-1.9, 110.7, -22.6];
+    const shelf = (n: number, item: string, price = 10, at = kokiri, folder = "KokiriForest"): ShelfCheck =>
+      ({ id: `shelf-${n}`, name: `The Kokiri shop: shelf ${n}, ${price} rupees`, folder, at, shelf: { flag: `F${n}`, item, price } });
+    const list = [shelf(1, "TBox_Rupee_Red"), shelf(2, "Item_Token_Gold"), shelf(4, "TBox_Rupee_Red"), shelf(8, "Obj_Heart_Container"),
+                  shelf(9, "Item_Token_Gold", 10, [20.6, 100.1, 6.0], "Market"), shelf(10, "TBox_Rupee_Blue", 10, [19.5, 100.4, 16.1], "Market")];
+    assert.equal(shopAt(list, "KokiriForest_Child", { x: -3.2, y: 110.2, z: -23.7 }).length, 4, "at the counter: the Kokiri shop's four");
+    assert.equal(shopAt(list, "KokiriForest_Child", { x: 40, y: 110, z: 0 }).length, 0, "away from it: none");
+    assert.equal(shopAt(list, "Market_Child", { x: 20, y: 100, z: 8 })[0].id, "shelf-9", "two shops in a map: the nearer");
+    const before: SaleHave = { rupees: 180, maxLife: 12, items: { TBox_Rupee_Red: 0, Item_Token_Gold: 0, Obj_Heart_Container: 0, Obj_Heart_Piece: 0 } };
+    const after = (d: Partial<SaleHave>, items: Record<string, number | null> = {}): SaleHave => ({ ...before, ...d, items: { ...before.items, ...items } });
+    const shop = list.slice(0, 4);
+    assert.ok(gives("TBox_Rupee_Red", before, after({ rupees: 200 }), []), "a red rupee: twenty more");
+    assert.ok(!gives("TBox_Rupee_Red", before, after({ rupees: 185 }), []));
+    assert.ok(gives("TBox_Rupee_Purple", before, after({ rupees: 200, maxRupees: 200 }), []), "a full wallet: what fit of a purple");
+    assert.ok(!gives("TBox_Rupee_Purple", before, after({ rupees: 200, maxRupees: 500 }), []), "not full: twenty is no purple");
+    assert.ok(gives("Item_Token_Gold", { ...before, skulltulas: 1 }, after({ skulltulas: 2 }), []), "a token: the count of tokens");
+    assert.ok(gives("Obj_Heart_Piece", { ...before, heartPieces: 0 }, after({ heartPieces: 1 }), []), "a piece: the count of pieces");
+    assert.ok(gives("Obj_Heart_Container", before, after({ maxLife: 16 }), []), "a container: a heart more");
+    assert.ok(gives("Item_Token_Gold", before, after({}, { Item_Token_Gold: 1 }), []), "a token: one more held");
+    assert.ok(gives("Item_Wallet_Large", before, after({}), ["Item_Wallet_Medium"]), "Progressive items: any tier of its family granted");
+    assert.equal(saleOf(shop, before, after({}), [], false), null, "nothing gained yet: wait");
+    assert.equal(saleOf(shop, before, after({ rupees: 200 }), [], false)?.id, "shelf-1", "a red rupee: the first red shelf");
+    assert.equal(saleOf(shop, before, after({ maxLife: 16 }), [], false)?.id, "shelf-8");
+    assert.equal(saleOf(shop, before, after({}, { Item_Token_Gold: 1 }), [], false)?.id, "shelf-2");
+    assert.equal(saleOf(shop, before, after({}), [], true), null, "the wait over, two items: none marked");
+    assert.equal(saleOf([shop[0], shop[2]], before, after({}), [], true)?.id, "shelf-1", "the wait over, one item: its first shelf");
+    assert.equal(shelfDone({ area: "a", name: "n", id: "x" }, () => 0), null, "not a shelf");
+    assert.equal(shelfDone({ area: "a", name: "n", id: "shelf-1", shelf: { flag: "F1", item: "i" } }, () => 1), false, "still for sale");
+    assert.equal(shelfDone({ area: "a", name: "n", id: "shelf-1", shelf: { flag: "F1", item: "i" } }, () => 0), true, "bought");
+    assert.equal(shelfDone({ area: "a", name: "n", id: "shelf-1", shelf: { flag: "F1", item: "i" } }, () => null), false, "no game data yet");
+  },
 
   "magic: the first gift is the first meter, the second doubles it; jars to fill it": (game, assert) => {
     assert.equal(meterFor(0, 480, 1), 240, "the first gift: the game made it doubled, cut to the first meter");

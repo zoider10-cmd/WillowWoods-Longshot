@@ -36,6 +36,11 @@ UPGRADES = {"Item_BombBag_Small", "Item_BombBag_Medium", "Item_BombBag_Large", "
             "Item_StickBag_Medium", "Item_StickBag_Large", "Item_NutBag_Small", "Item_NutBag_Medium", "Item_NutBag_Large"}
 
 
+# (Shop shelves, bugs 12 and 18 again on Longshot: a shelf's line in checks.txt has no placement id ("-"); its "still
+# for sale" flag is shelf_flags.txt's, "<the shelf's name>|<its flag's hash>|<the flag>" (tools/rando/rando_seed.py
+# SHELF_FLAGS), true in a new game. Its id on the Checks page is SHELF_ID and the hash, which no placement's id is)
+SHELF_FLAGS = "shelf_flags.txt"
+SHELF_ID = "shelf-"
 SMALL_KEY, BOSS_KEY = "Item_Dungeon_SmallKey", "Item_Dungeon_BossKey"   # (dungeon_items.txt's item column)
 # (and a map's and a compass's, with Maps and compasses: Anywhere: the flag each sets of its dungeon, src/keys.ts)
 DUNGEON_FLAGS = {"Item_Dungeon_Map": "IsGetMap", "Item_Dungeon_Compass": "IsGetCompass"}
@@ -67,14 +72,30 @@ def read_seed(folder):
                     item["ammo"], item["count"] = parts[1], int(parts[2])
                 start.append(item)
     checks = []
+    shelf_flags = {}   # (a shelf's name -> (its flag's hash, the flag): shelf_flags.txt, SHELF_FLAGS)
+    for line in read_lines(folder, SHELF_FLAGS):
+        parts = line.split("|")
+        if len(parts) >= 3 and parts[2].strip():
+            shelf_flags[parts[0]] = (parts[1].strip(), parts[2].strip())
     path = os.path.join(folder, "checks.txt")
     if os.path.exists(path):
         with open(path, encoding="utf-8") as f:
             for line in f:
                 parts = line.rstrip("\r\n").split("|")
-                if line.startswith("#") or len(parts) < 7 or not re.fullmatch(r"[0-9a-f]{16}", parts[6]):
+                if line.startswith("#") or len(parts) < 7:
                     continue
-                check = {"area": parts[0], "name": parts[1], "id": parts[6], "folder": parts[2], "ages": parts[3]}
+                shelf = shelf_flags.get(parts[1]) if parts[6] == "-" else None
+                if not shelf and not re.fullmatch(r"[0-9a-f]{16}", parts[6]):
+                    continue
+                # (a shop's shelf has no placement: its id is SHELF_ID and its flag's hash, and its record the flag,
+                # willow-woods/src/sales.ts)
+                check = {"area": parts[0], "name": parts[1], "id": SHELF_ID + shelf[0] if shelf else parts[6],
+                         "folder": parts[2], "ages": parts[3]}
+                if shelf:
+                    check["shelf"] = {"flag": shelf[1], "item": parts[7] if len(parts) > 7 else ""}
+                    price = re.search(r", (\d+) rupees?$", parts[1])
+                    if price:
+                        check["shelf"]["price"] = int(price.group(1))
                 place = [float(v) for v in parts[4].split()]
                 put = [float(v) for v in parts[8].split()] if len(parts) > 8 and parts[8].strip() else place
                 check["at"], check["face"] = put, place   # (where Link is put, and the check itself, which he faces)
@@ -83,7 +104,7 @@ def read_seed(folder):
                     check["hole"] = hole   # (a grotto's check: the hole in the area that leads down to it, where its map draws it)
                 if len(parts) > 7 and parts[7] == TRIFORCE_ITEM:
                     check["piece"] = True
-                if len(parts) > 7 and parts[7] in UPGRADES:
+                if len(parts) > 7 and parts[7] in UPGRADES and not shelf:   # (a shelf's tier is shelves.ts's, by its actor)
                     check["upgrade"] = parts[7]
                 check["rule"] = parts[5]   # (the Tracker's letters: ways apart by "/", items by ","; "-" none, "?" not known)
                 checks.append(check)

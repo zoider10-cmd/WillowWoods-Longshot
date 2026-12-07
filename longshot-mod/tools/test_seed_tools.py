@@ -568,6 +568,33 @@ def test_pots():
         assert seed_to_mod.read_seed(d)["pickupTiers"] == ["Item_BombBag_Small", "Item_Wallet_Large"], "the tiers made pick-ups"
 
 
+def test_shelves():
+    """the shop shelves are on the Checks page (the 64 Longshot's page left out, 2026-12-07: 864 checks, not 928), each
+    by its "still for sale" flag, with its item and price for src/sales.ts"""
+    import tempfile
+    import seed_to_mod
+    with tempfile.TemporaryDirectory() as d:
+        def w(name, text):
+            with open(os.path.join(d, name), "w", encoding="utf-8", newline="\n") as f:
+                f.write(text)
+        w("rando_stamp.txt", "placement 63 seed 7 progressive 1\n")
+        w("checks.txt", "# head\nKokiri Forest|The Kokiri shop: shelf 1, 10 rupees|KokiriForest|C|-1.9 110.7 -22.6|-|-|TBox_Rupee_Red\n"
+                        "Kokiri Forest|The Kokiri shop: shelf 2, 25 rupees|KokiriForest|C|-1.9 110.7 -22.6|-|-|Item_Wallet_Medium\n"
+                        "Kokiri Forest|A shelf with no flag|KokiriForest|C|1 2 3|-|-|Item_Token_Gold\n"
+                        "Kokiri Forest|A chest|KokiriForest|C|1 2 3|-|00000000000000a1|Item_Token_Gold\n")
+        w("shelf_flags.txt", "The Kokiri shop: shelf 1, 10 rupees|826db2f9|HavePlayedGetEvent.Armor_Child_Mask_Amiibo0\n"
+                             "The Kokiri shop: shelf 2, 25 rupees|62b873a9|HavePlayedGetEvent.Armor_Child_Mask_Amiibo1\n")
+        checks = seed_to_mod.read_seed(d)["checks"]
+    by = {c["id"]: c for c in checks}
+    assert sorted(by) == ["00000000000000a1", "shelf-62b873a9", "shelf-826db2f9"], sorted(by)
+    one = by["shelf-826db2f9"]
+    assert one["shelf"] == {"flag": "HavePlayedGetEvent.Armor_Child_Mask_Amiibo0", "item": "TBox_Rupee_Red", "price": 10}, one
+    assert one["at"] == [-1.9, 110.7, -22.6] and one["folder"] == "KokiriForest" and one["ages"] == "C"
+    assert by["shelf-62b873a9"]["shelf"]["price"] == 25
+    assert "upgrade" not in by["shelf-62b873a9"], "a shelf's tier is shelves.ts's, never a placement's reward"
+    assert "shelf" not in by["00000000000000a1"]
+
+
 def test_add_pots():
     import json
     import tempfile

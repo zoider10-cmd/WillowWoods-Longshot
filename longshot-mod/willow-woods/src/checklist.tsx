@@ -1,7 +1,8 @@
 // The Checks page: the seed's checks by area and which are done, the mod's page in the Mods tab (stage 2's simple
 // checklist; Willow Woods's Tracker tab is the later, whole one). What is done is the save's own record, so checks done
 // before the mod was on count too: a chest's flag IsTreasureBoxOpen.<its hash in decimal> (host/hos_main.c, bug 70:
-// the game keeps no placement flag for a chest), anything else its placement flag (a heart taken). Never what a check
+// the game keeps no placement flag for a chest), a shop's shelf its "still for sale" flag put out (sales.ts), anything else
+// its placement flag (a heart taken). Never what a check
 // gives. With Triforce Hunt, the pieces Link has: the done checks that hold one (as Willow Woods counts them,
 // host/hos_main.c oot_triforce_hunt: the piece is no item the pouch keeps), on the page and on the screen at each one.
 
@@ -32,6 +33,7 @@ export interface Check extends Partial<Omit<Place, "name">> {
   hole?: [number, number, number];   // (a grotto's check: its hole in the area, where the map draws it instead)
   rule?: string; after?: string[]; key?: { dungeon: string; boss: boolean };   // (the Tracker's logic: logic.ts)
   pot?: string; potLook?: string; potActor?: string;   // (a pot of the shuffle: what it holds, the game's pot it was, its own actor: pots.ts)
+  shelf?: { flag: string; item: string; price?: number };   // (a shop's shelf: its "still for sale" flag, its item and price: sales.ts)
 }
 export interface Triforce { need: number; total: number }
 export interface Area { name: string; checks: Check[] }
@@ -162,7 +164,15 @@ function logicNow(): Map<string, Logic> {
   return logic;
 }
 
+/** A shop's shelf is done once its "still for sale" flag is out (sales.ts); null: not a shelf. */
+export function shelfDone(c: Check, get: (flag: string) => number | null): boolean | null {
+  if (!c.shelf) return null;
+  return get(c.shelf.flag) === 0;
+}
+
 function isDone(c: Check): boolean {
+  const shelf = shelfDone(c, (f) => { try { return flags.has(f) ? flags.get(f) : null; } catch { return null; } });
+  if (shelf !== null) return shelf;
   const pot = potDone(c.id);   // (a pot comes back: done by the mod's own record, pots.ts)
   if (pot !== null) return pot;
   const flag = chestFlag(c);
