@@ -47,7 +47,8 @@ WORK = "willow-woods-seed-maker"
 SEED_MOD = ("local/willow-woods-seed", "mods/willow-woods-seed")
 MODS = (("willowwoods/willow-woods", "willow-woods"), ("willowwoods/wheel-fix", "willow-woods-wheel"),
         ("willowwoods/child-boots", "willow-woods-boots"), ("willowwoods/seed-settings", "willow-woods-settings"),
-        ("willowwoods/start-items", "willow-woods-start"), ("willowwoods/fast-crawl", "willow-woods-crawl"))
+        ("willowwoods/start-items", "willow-woods-start"), ("willowwoods/fast-crawl", "willow-woods-crawl"),
+        ("willowwoods/free-scarecrow", "willow-woods-scarecrow"))
 SETTINGS_MOD = "willowwoods/seed-settings"
 START_MOD = ("willowwoods/start-items", "willow-woods-start")
 PATCH_TOOLS = {"willow-woods-wheel": "make_wheel_patch.py", "willow-woods-boots": "make_boots_patch.py"}
@@ -133,6 +134,12 @@ def settings_changed(made_with, picked, typed):
     return bool(typed) and typed != made_with.get("rando_seed", "")
 
 
+def scarecrow_free(seed_dir):
+    """whether the seed was made with Free Scarecrow's Song: its folder says so (scarecrow_free.txt, as Willow Woods's
+    game side reads it); None when there is no seed's folder"""
+    return os.path.isfile(os.path.join(seed_dir, "scarecrow_free.txt")) if os.path.isdir(seed_dir) else None
+
+
 def qol_of(ini):
     """the three settings the script mod carries out itself (its src/qol.ts), as its data/qol.json has them"""
     number = lambda key: int(ini.get(key, "0")) if ini.get(key, "0").isdigit() else 0
@@ -190,10 +197,11 @@ def open_flags(ini):
     return ini.get("rando_open_door") == "1", ini.get("rando_open_deku") == "1", ini.get("rando_open_forest") == "1"
 
 
-def set_mods(profile, ageless_items, have, crawl=None):
+def set_mods(profile, ageless_items, have, crawl=None, scarecrow=None):
     """profile.json's list as the seed asks: the seed's mod first and on, other Willow Woods seeds off, each Willow Woods
     mod the profile has (have: their folders) on, the boots' with Either age's items alone, the crawl's with Link crawls
-    faster alone (crawl None: left as it is). The granted lists are kept."""
+    faster alone, the song's with Free Scarecrow's Song alone (crawl, scarecrow None: left as it is). The granted lists
+    are kept."""
     mods = list(profile.get("mods", []))
     if ageless_items is not None:   # (a seed is made: its mod first and on, every other Willow Woods seed off)
         mods = [m for m in mods if m.get("id") != SEED_MOD[0]]
@@ -209,6 +217,8 @@ def set_mods(profile, ageless_items, have, crawl=None):
             on = ageless_items if ageless_items is not None else bool(was and was.get("on"))
         elif folder == "willow-woods-crawl":
             on = crawl if crawl is not None else bool(was and was.get("on"))
+        elif folder == "willow-woods-scarecrow":
+            on = scarecrow if scarecrow is not None else bool(was and was.get("on"))
         else:
             on = True
         entry = next((m for m in mods if m.get("id") == mod_id), None)
@@ -220,14 +230,14 @@ def set_mods(profile, ageless_items, have, crawl=None):
     return profile
 
 
-def list_mods(profile_path, mods_dir, ageless_items, crawl=None):
+def list_mods(profile_path, mods_dir, ageless_items, crawl=None, scarecrow=None):
     """profile.json's list set for the Willow Woods mods the profile has (set_mods), the file before kept beside it.
     ageless_items None: no seed is made yet, so the seed's mod is not listed and the boots' is left as it is."""
     with open(profile_path, encoding="utf-8") as f:
         profile = json.load(f)
     have = {folder for _id, folder in MODS if os.path.isdir(os.path.join(mods_dir, folder))}
     before = json.dumps(profile, sort_keys=True)
-    profile = set_mods(profile, ageless_items, have, crawl)
+    profile = set_mods(profile, ageless_items, have, crawl, scarecrow)
     if json.dumps(profile, sort_keys=True) == before:
         return
     shutil.copyfile(profile_path, profile_path + ".before-seed")
@@ -314,7 +324,8 @@ def main(argv=None):
             print("the settings are the seed's own: seed %s kept" % made_with.get("rando_seed", "?"))
             # (a seed made before ring_fix.py or vine_catch.py: its mod gets the parts it lacks now)
             write_qol(os.path.join(mods_dir, "willow-woods"), made_with)
-            list_mods(profile_path, mods_dir, None, made_with.get("rando_fast_crawl") == "1")   # (the crawl's mod by its setting)
+            list_mods(profile_path, mods_dir, None, made_with.get("rando_fast_crawl") == "1",   # (the crawl's mod and the song's by their settings)
+                      scarecrow_free(os.path.join(a.profile, *SEED_MOD[1].split("/"))))
             try:   # (a seed made before the pots' record: its data says which checks are pots now)
                 marked = seed_to_mod.add_pots(os.path.join(mods_dir, "willow-woods"), os.path.join(a.profile, *SEED_MOD[1].split("/")))
                 if marked:
@@ -390,7 +401,7 @@ def main(argv=None):
     write_qol(script_mod, ini)
     seed_to_mod.triforce_patches(script_mod, "triforce" in data)
     ageless_items = bool(re.search(r"\b(1)\b", ini.get("rando_ageless_items", "0"))) or ini.get("rando_ageless") == "2"
-    list_mods(profile_path, mods_dir, ageless_items, ini.get("rando_fast_crawl") == "1")
+    list_mods(profile_path, mods_dir, ageless_items, ini.get("rando_fast_crawl") == "1", scarecrow_free(seed_dir))
     print("seed %s is the profile's seed now (%d checks): %s" % (data["seed"], len(data["checks"]), data["stamp"]))
     print("start a new game in Longshot; a save of another seed does not fit this one")
     play(a)

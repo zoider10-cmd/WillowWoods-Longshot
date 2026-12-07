@@ -72,6 +72,14 @@ def test_set_mods():
     crawl = lambda setting: {m["id"]: m for m in longshot_seed.set_mods(profile, None, have_crawl, setting)["mods"]}["willowwoods/fast-crawl"]["on"]
     assert crawl(True) is True and crawl(False) is False, "the crawl's mod on with Link crawls faster alone"
     assert crawl(None) is False, "no setting known: a mod not listed before starts off"
+    song = lambda setting: {m["id"]: m for m in longshot_seed.set_mods(profile, None, have | {"willow-woods-scarecrow"}, None, setting)["mods"]}["willowwoods/free-scarecrow"]["on"]
+    assert song(True) is True and song(False) is False and song(None) is False, "the song's mod on with Free Scarecrow's Song alone"
+    import tempfile
+    with tempfile.TemporaryDirectory() as d:
+        assert longshot_seed.scarecrow_free(d) is False
+        open(os.path.join(d, "scarecrow_free.txt"), "w").close()
+        assert longshot_seed.scarecrow_free(d) is True
+    assert longshot_seed.scarecrow_free(os.path.join(d, "gone")) is None
 
 
 def test_start_items():

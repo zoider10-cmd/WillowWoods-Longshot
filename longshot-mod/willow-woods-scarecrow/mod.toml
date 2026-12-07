@@ -1,0 +1,14 @@
+#:schema https://longshot.magicbean.dev/schemas/mod.schema.json
+id = "willowwoods/free-scarecrow"
+name = "Willow Woods: free Scarecrow's Song"
+version = "0.1.0"
+description = "Link knows the Scarecrow's Song from the start, L R L R L (Willow Woods's setting Free Scarecrow's Song): a save without a song of its own is given it once, in the game's data, as Willow Woods does. It writes the game's memory, which Longshot rates unsafe: kept apart from the Willow Woods mod, and its source is short (src/song.ts, src/main.ts)."
+license = "GPL-3.0-or-later"
+api = "0.1"
+runtime = "js"
+entry = "src/main.ts"
+permissions = ["state.read", "memory.read", "memory.write"]
+multiplayer = "all"
+
+[game]
+builds = ["*"]
