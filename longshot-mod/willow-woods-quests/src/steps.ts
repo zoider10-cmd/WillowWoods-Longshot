@@ -6,8 +6,9 @@
 // Enums' entries, 56 bytes each, the value at +0x1c and again at +0x20; +0x260 their (hash, index) table, 8 bytes a
 // slot, +0x26c its size, probed from hash % size; +0x250 how many entries.
 //
-// The bridge (Obj_GanonCastle_Bridge_A_01) is made once its scene has played (the flag GanonCastle_Adult_Field_Rainbow:
-// its logic file's own name, no HavePlayedEvent. before it; Willow Woods had it by its hash, 0x75022258), and the scene moves Ganon's quest (Step_Defeat_Ganon) from Ready to Step01. The game sets Ready only after
+// The bridge (Obj_GanonCastle_Bridge_A_01) is made once its scene has played (the flag HavePlayedEvent.GanonCastle_Adult_Field_
+// Rainbow, 0x55c35e21 in the game's flag list. Willow Woods wrote 0x75022258, the hash of the scene's name alone, which
+// is no flag: its setter found nothing, and its bridge was never made. Longshot said so, 2026-12-07: "no flag named"), and the scene moves Ganon's quest (Step_Defeat_Ganon) from Ready to Step01. The game sets Ready only after
 // the Shadow and Spirit sages' scenes, and with Ready set by hand the scene never played (Willow Woods, 2026-11-19 and
 // 20: Link fell). So the bridge is made as its scene leaves things: the scene marked played, the quest at Step01. Should
 // the sages' scene later set the quest back to Ready, the step it had is put back.
@@ -87,7 +88,7 @@ export function setStep(m: Mem, quest: string, step: string): boolean {
 
 export interface Settings { bridge: number; medallions: number; gate: boolean }
 
-export const GANON = "Step_Defeat_Ganon", RAINBOW = "GanonCastle_Adult_Field_Rainbow";
+export const GANON = "Step_Defeat_Ganon", RAINBOW = "HavePlayedEvent.GanonCastle_Adult_Field_Rainbow";
 export const STONE_FIRE = "Step_Get_StoneOfFire", GATE_FLAG = "Npc_Hylia_Soldier_003_GateOpen";
 export const MEDALLIONS = ["Item_Medal_Forest", "Item_Medal_Fire", "Item_Medal_Water", "Item_Medal_Shadow", "Item_Medal_Spirit", "Item_Medal_Light"];
 const BEFORE_TRAIL = new Set(["NotReady", "Ready", "KakarikoVillageNpc", "KakarikoVillageLetter"]);

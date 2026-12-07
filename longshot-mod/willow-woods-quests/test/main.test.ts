@@ -38,7 +38,7 @@ export default {
   "the name hash is the game's (Willow Woods's constants)": (_game, assert) => {
     assert.equal(nameHash("Step_Defeat_Ganon"), 0x746f47c0);
     assert.equal(nameHash("Step01"), 0xeb62add9);
-    assert.equal(nameHash(RAINBOW), 0x75022258, "the bridge's scene flag, by its logic file's name");
+    assert.equal(nameHash(RAINBOW), 0x55c35e21, "the bridge's scene flag, as the game's flag list has it (0x75022258, Willow Woods's, is no flag)");
     assert.equal(nameHash(STONE_FIRE), 0x1002b466);
     assert.equal(nameHash("DeathMtTrailIn"), 0x1d5e4b01);
     assert.equal(nameHash(GATE_FLAG), 0x19898d14);
