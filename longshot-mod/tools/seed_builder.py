@@ -241,7 +241,7 @@ def run_window(paths):
     sharp_on_high_dpi()
     root = tk.Tk()
     root.title("Willow Woods for Longshot: seed builder")
-    root.geometry("860x700")
+    root.geometry("880x780")
     root.minsize(640, 480)
 
     if not paths.longshot:
@@ -279,7 +279,11 @@ def run_window(paths):
 
     # the help line: the setting under the mouse
     help_var = tk.StringVar(value="Point at a setting to read what it does.")
-    help_box = ttk.Label(root, textvariable=help_var, wraplength=820, justify="left", padding=(10, 4), relief="groove")
+    # (a fixed height, room for the longest help: a box that grew with each text pushed the settings' list about and hid
+    # its last rows. The owner's second PC, 2026-12-07. Its lines wrap at the window's width)
+    help_box = tk.Label(root, textvariable=help_var, height=6, anchor="nw", justify="left", padx=10, pady=4,
+                        relief="groove", borderwidth=1, wraplength=820)
+    help_box.bind("<Configure>", lambda e: help_box.configure(wraplength=max(200, e.width - 24)))
 
     def explain(key):
         s = by_id.get(key)
@@ -374,7 +378,7 @@ def run_window(paths):
     bar = ttk.Progressbar(bottom, mode="indeterminate", length=160)   # (shown only while the seed tool works)
     status_l = ttk.Label(bottom, textvariable=status)
     status_l.pack(side="left", padx=10)
-    log = tk.Text(root, height=7, wrap="word", state="disabled", font=("TkFixedFont", 9))
+    log = tk.Text(root, height=5, wrap="word", state="disabled", font=("TkFixedFont", 9))
     log.pack(fill="both", padx=8, pady=(0, 8))
 
     def say(line):
