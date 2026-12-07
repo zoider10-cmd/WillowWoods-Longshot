@@ -67,9 +67,39 @@ ROMFS_UNREAD = ("Sound", "TerrainArc", "Bake", "Voice", "Effect", "Foliage", "Pr
 ROMFS_KEEP = ("Sound/Resource/Stream/SE_Sys_HeartAlert.bwav", "Sound/Resource/Player.bars.zs")
 
 
+ROMFS_READY = "willow-woods-ready.txt"   # (written in the RomFS once extracted and trimmed whole: one stopped halfway has none)
+ROMFS_NEEDS = 27 * 10 ** 9   # (the free space the extraction asks: 25 GB written before the trim, on the owner's PC 2026-12-06)
+
+
 def romfs_ready(romfs):
-    """the RomFS made ready for the seed maker: there, with the files it reads in the folders taken out (ROMFS_KEEP)"""
-    return os.path.isdir(romfs) and all(os.path.isfile(os.path.join(romfs, *rel.split("/"))) for rel in ROMFS_KEEP)
+    """the RomFS made ready for the seed maker: extracted and trimmed to the end (ROMFS_READY), with the files it reads in
+    the folders taken out (ROMFS_KEEP)"""
+    return os.path.isfile(os.path.join(romfs, ROMFS_READY)) and \
+        all(os.path.isfile(os.path.join(romfs, *rel.split("/"))) for rel in ROMFS_KEEP)
+
+
+def make_romfs(longshot, game, work):
+    """the profile's game's RomFS extracted into <work>/romfs by Longshot and trimmed (trim_romfs), marked ready; a
+    player's words (SystemExit) when the game file is gone, the disk too full, or Longshot refused"""
+    romfs = os.path.join(work, "romfs")
+    shutil.rmtree(romfs, ignore_errors=True)   # (one made ready before ROMFS_KEEP, or stopped halfway)
+    if not game or not os.path.exists(game):
+        raise SystemExit("The game file of this Longshot profile was not found%s. In Longshot's launcher, check the "
+                         "profile's game (and that the game was played once with it), then try again." % (": %s" % game if game else ""))
+    os.makedirs(work, exist_ok=True)
+    free = shutil.disk_usage(work).free
+    if free < ROMFS_NEEDS:
+        raise SystemExit("Not enough free space: the first seed needs about %d GB free on the drive of %s for a few minutes "
+                         "(14 GB stay), and it has %.0f GB. Free some space and try again." % (ROMFS_NEEDS // 10 ** 9, work, free / 1e9))
+    ran = subprocess.run([longshot, "extract-romfs", "--game", game, "--out", work], capture_output=True, text=True,
+                         encoding="utf-8", errors="replace")
+    if ran.returncode or not os.path.isdir(romfs):
+        shutil.rmtree(romfs, ignore_errors=True)
+        raise SystemExit("Longshot could not get the game's files ready (extract-romfs):\n%s" % (ran.stdout + ran.stderr)[-900:])
+    trim_romfs(romfs)
+    with open(os.path.join(romfs, ROMFS_READY), "w", encoding="utf-8") as f:
+        f.write("extracted by Longshot and trimmed for the Willow Woods seed maker\n")
+    return romfs
 
 
 def trim_romfs(romfs):
@@ -403,6 +433,16 @@ def main(argv=None):
     if a.mods:
         print("mods copied: %s" % ", ".join(copy_mods(a.mods, mods_dir)))
         list_mods(profile_path, mods_dir, None)   # (listed before Longshot is asked for their settings)
+    undo = [None]   # (the options file as it was before the menu's settings were written in it, while no seed is made)
+
+    def undo_ini():
+        if undo[0] is None:
+            return
+        if undo[0]:
+            with open(ini_path, "w", encoding="utf-8", newline="\n") as f:
+                f.write(undo[0])
+        elif os.path.isfile(ini_path):
+            os.remove(ini_path)
     if a.menu_settings:
         if not a.longshot:
             raise SystemExit("--menu-settings needs --longshot <Longshot.exe>")
@@ -411,8 +451,9 @@ def main(argv=None):
             # (a profile's first run, or every setting put back: nothing to shuffle. The game starts so the settings
             # can be picked)
             print("Willow Woods is in the profile, and no seed is made yet: Chests is Off.")
-            print("In Longshot's menu, Mods: pick the settings on the page Willow Woods: seed settings (Chests first) and the")
-            print("starting items on Willow Woods: starting items, close the game, and start it this way again.")
+            # (Longshot's menu has the same pages, but its drop-downs cannot be opened, 2026-12-07: the seed builder)
+            print("Close the game, open Seed builder.bat, pick the settings (Chests first) and the starting items, and press")
+            print("Play there.")
             play(a)
             return
         typed = picked.pop("rando_seed", "")
@@ -446,6 +487,9 @@ def main(argv=None):
         old = open(ini_path, encoding="utf-8-sig", errors="replace").read() if os.path.isfile(ini_path) else ""
         with open(ini_path, "w", encoding="utf-8", newline="\n") as f:
             f.write(merged(old, picked))
+        # (a seed that then fails puts the file back: it says what the seed in the profile was made with, so the next
+        # Play sees the settings changed and tries again. 2026-12-07: the kept seed was played under the new settings)
+        undo[0] = old
     if not os.path.isfile(ini_path):
         raise SystemExit("no settings: give --options <a hookshot_options.ini> once (kept as %s)" % ini_path)
     ini = options(ini_path)
@@ -457,21 +501,26 @@ def main(argv=None):
     if not romfs:
         romfs = os.path.join(work, "romfs")
         if not romfs_ready(romfs):
-            if not a.longshot or not profile.get("game"):
+            if not a.longshot:
                 raise SystemExit("no RomFS: give --romfs <an extracted RomFS>, or --longshot <Longshot.exe> to extract the profile's game")
             # (Longshot writes <out>/romfs, into a folder that is there: 46 s and 25 GB on the owner's PC, 2026-12-06.
             # The folders the seed maker reads nothing of are then deleted, 11 GB of them: ROMFS_UNREAD)
-            print("getting the game's files ready for the seed maker, once (about a minute, 14 GB kept)...")
-            shutil.rmtree(romfs, ignore_errors=True)   # (one made ready before ROMFS_KEEP, or stopped halfway)
-            subprocess.run([a.longshot, "extract-romfs", "--game", profile["game"], "--out", work], check=True)
-            trim_romfs(romfs)
-    # (the seed: rando_seed.py reads the settings from the folder's options file and writes <folder>/mods/rando-seed)
+            print("getting the game's files ready for the seed maker, once (a few minutes; 25 GB written, 14 GB kept)...")
+            sys.stdout.flush()
+            try:
+                make_romfs(a.longshot, profile.get("game"), work)
+            except SystemExit:
+                undo_ini()
+                raise
+    # (the seed: rando_seed.py reads the settings from the folder's options file and writes <folder>/mods/rando-seed.
+    # PYTHONUTF8: its own second run, without -X utf8, prints the seed's folder, which has the player's name in it)
     cmd = [sys.executable, "-I", "-X", "utf8", script, romfs, "--game", work] + (["--seed", str(seed)] if seed is not None else [])
-    ran = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    ran = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", env=dict(os.environ, PYTHONUTF8="1"))
     with open(os.path.join(work, "last_seed.txt"), "w", encoding="utf-8") as f:
         f.write(ran.stdout + ran.stderr)
     made = os.path.join(work, "mods", "rando-seed")
     if ran.returncode or not os.path.isfile(os.path.join(made, "rando_stamp.txt")):
+        undo_ini()
         if ini.get("rando_chests", "0") == "0":
             raise SystemExit("no seed was made: Chests is Off in the settings, and the shuffle starts from the chests")
         raise SystemExit("the seed was not made (the whole of what it said: %s):\n%s" % (os.path.join(work, "last_seed.txt"), (ran.stdout + ran.stderr)[-900:]))

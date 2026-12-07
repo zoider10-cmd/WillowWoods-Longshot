@@ -190,6 +190,21 @@ def test_play():
     assert longshot_play.choose(found, ask=lambda _q: next(answers), say=said.append) == "B", "a wrong answer asks again"
     assert any("not one of the numbers" in line for line in said)
     assert longshot_play.choose(found, ask=lambda _q: "", say=said.append) is None, "an empty answer stops"
+    import json
+    import tempfile
+    with tempfile.TemporaryDirectory() as data:
+        profile = os.path.join(data, "profiles", "p")
+        os.makedirs(profile)
+        for version in ("old", "new"):
+            os.makedirs(os.path.join(data, "versions", version))
+            open(os.path.join(data, "versions", version, "Longshot.exe"), "wb").close()
+        with open(os.path.join(profile, "profile.json"), "w", encoding="utf-8") as f:
+            json.dump({"version": "new"}, f)
+        assert longshot_play.profile_longshot(data, profile) == os.path.join(data, "versions", "new", "Longshot.exe"), \
+            "the version the profile plays, not one an update left"
+        with open(os.path.join(profile, "profile.json"), "w", encoding="utf-8") as f:
+            json.dump({"version": "gone"}, f)
+        assert longshot_play.profile_longshot(data, profile) is None and longshot_play.profile_longshot(None, profile) is None
 
 
 def test_open_flags():
@@ -397,13 +412,21 @@ def test_romfs_keep():
         for rel in longshot_seed.ROMFS_KEEP + ("Sound/Resource/Other.bars.zs", "Effect/a.esetb", "Pack/Actor/b.pack.zs"):
             os.makedirs(os.path.join(romfs, *rel.split("/")[:-1]), exist_ok=True)
             open(os.path.join(romfs, *rel.split("/")), "wb").close()
-        assert longshot_seed.romfs_ready(romfs)
+        assert not longshot_seed.romfs_ready(romfs), "extracted, not trimmed or marked (stopped halfway): made again"
         longshot_seed.trim_romfs(romfs)
-        assert longshot_seed.romfs_ready(romfs), "the kept files are back in their folders"
         assert not os.path.exists(os.path.join(romfs, "Sound", "Resource", "Other.bars.zs")) and not os.path.exists(os.path.join(romfs, "Effect"))
         assert os.path.isfile(os.path.join(romfs, "Pack", "Actor", "b.pack.zs")) and sorted(os.listdir(romfs)) == ["Pack", "Sound"]
+        open(os.path.join(romfs, longshot_seed.ROMFS_READY), "w").close()
+        assert longshot_seed.romfs_ready(romfs), "the kept files are back in their folders, and it is marked"
         os.remove(os.path.join(romfs, *longshot_seed.ROMFS_KEEP[0].split("/")))
         assert not longshot_seed.romfs_ready(romfs), "one trimmed before the keep: made again"
+    with tempfile.TemporaryDirectory() as work:
+        for game in ("", os.path.join(work, "moved.nup")):
+            try:
+                longshot_seed.make_romfs("Longshot.exe", game, work)
+                raise AssertionError("no game file: stopped")
+            except SystemExit as e:
+                assert "game file" in str(e), e
 
 
 if __name__ == "__main__":

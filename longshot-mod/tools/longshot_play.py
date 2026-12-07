@@ -40,6 +40,21 @@ def find_longshot(data):
     return max(found, key=os.path.getmtime) if found else None
 
 
+def profile_longshot(data, profile):
+    """the Longshot program of the version the profile plays (its profile.json's version), or None: after an update of
+    Longshot the program kept may be an older version's, still on the PC"""
+    try:
+        with open(os.path.join(profile, "profile.json"), encoding="utf-8") as f:
+            version = json.load(f).get("version")
+    except (OSError, ValueError, TypeError):
+        return None
+    for name in ("Longshot.exe", "Longshot"):
+        path = os.path.join(data, "versions", str(version), name) if data and version else ""
+        if path and os.path.isfile(path):
+            return path
+    return None
+
+
 def profiles(data):
     """the Longshot profiles on this PC: [(name, folder)], by name"""
     out = []
@@ -100,6 +115,7 @@ def main():
         kept["profile"] = choose(profiles(data))
         if not kept["profile"]:
             raise SystemExit("No profile chosen: nothing was changed.")
+    kept["longshot"] = profile_longshot(data, kept["profile"]) or kept["longshot"]
     with open(KEPT, "w", encoding="utf-8", newline="\n") as f:
         json.dump(kept, f, indent=2)
         f.write("\n")

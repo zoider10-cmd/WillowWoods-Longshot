@@ -67,7 +67,8 @@ First time
    Willow Woods (a new one, or a copy of yours): a randomizer's saves do not fit your other saves. Close the game.
 2. Double-click "Seed builder.bat". It asks which Longshot profile to use (once). Pick the settings (Chests first:
    with Chests Off nothing is shuffled) and the starting items, then press Play. The first seed takes longer: the
-   game's files are made ready for the seed maker once (a few minutes, and 14 GB kept in the profile's folder).
+   game's files are made ready for the seed maker once (a few minutes). It needs about 27 GB free on the drive of
+   Longshot's profiles (usually C:, in %LOCALAPPDATA%\\Longshot), and 14 GB stay there.
 3. The game starts. Longshot asks to allow each Willow Woods mod's permissions, and warns about three small code
    patches (the R item wheel, young Link's boots, the day's clock) and two mods that write the game's memory (pots
    that come back, the story steps of Ganon's bridge and Kakariko's gate): accept them to use them. Longshot may
@@ -76,7 +77,8 @@ First time
 After that
 - "Seed builder.bat" is where the settings are changed, with the game closed: Make a new seed, or Play (a new seed
   first when the settings changed). The same settings are on the pages "Willow Woods: seed settings" and "Willow Woods:
-  starting items" in Longshot's menu, Mods; changed there, they take effect at the next Play.
+  starting items" in Longshot's menu, Mods, but Longshot's drop-down lists there cannot be opened yet: use the seed
+  builder.
 - "Play Willow Woods.bat" starts the game. When you changed the settings, it makes a new seed first.
 - "Make a new seed.bat" makes a new seed with the same settings.
 - A new seed needs a new game: a save belongs to the seed it was started with.

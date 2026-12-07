@@ -248,10 +248,22 @@ def run_window(paths):
         messagebox.showerror("Seed builder", "Longshot was not found on this PC. Install Longshot and start it once, then try again.")
         return
     if not paths.profile:
-        paths.profile = ask_profile(root, paths.profiles())
+        found = paths.profiles()
+        if not found:
+            messagebox.showerror("Seed builder", "No Longshot profile was found on this PC. Start Longshot once and make a "
+                                 "profile for Willow Woods in its launcher (a new one, or a copy of yours), then try again.")
+            return
+        paths.profile = ask_profile(root, found)
         if not paths.profile:
+            messagebox.showinfo("Seed builder", "No profile was picked: nothing was changed.")
             return
         paths.keep()
+    if paths.package:   # (the version the profile plays, not an older one an update of Longshot left: longshot_play)
+        import longshot_play
+        now = longshot_play.profile_longshot(paths.data, paths.profile)
+        if now and now != paths.longshot:
+            paths.longshot = now
+            paths.keep()
     settings_dir, start_dir = paths.page_folder(SETTINGS_FOLDER), paths.page_folder(START_FOLDER)
     if not settings_dir:
         messagebox.showerror("Seed builder", "The Willow Woods mods were not found (mods/willow-woods-settings).")
@@ -461,7 +473,7 @@ def run_window(paths):
         if longshot_seed.game_running():
             messagebox.showwarning("Seed builder", "Longshot's game is running: close it first.")
             return
-        busy(True, "Making the seed (about a minute)..." if not play else "Getting ready to play...")
+        busy(True, "Making the seed (a minute or two; the first one a few minutes more)..." if not play else "Getting ready to play...")
         want = {"settings": now(settings), "start": now(starts)}
         threading.Thread(target=work, args=(play, want), daemon=True).start()
 
@@ -482,7 +494,8 @@ def run_window(paths):
                     lines.put(("done", (1, False)))
                     return
                 before[key] = dict(want[key])
-            cmd = [sys.executable, "-I", "-X", "utf8", os.path.join(HERE, "longshot_seed.py")] + paths.seed_args(play)
+            # (-u: each line shown as it is said, not minutes later: the first run's long wait had an empty log)
+            cmd = [sys.executable, "-I", "-u", "-X", "utf8", os.path.join(HERE, "longshot_seed.py")] + paths.seed_args(play)
             ran = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
                                    errors="replace", **no_window())
             for line in ran.stdout:
@@ -577,7 +590,21 @@ def main(argv=None):
                          "system's python3-tk (or tkinter) package. The Play and Make a new seed files work without it.")
     if not a.console:
         hide_console()
-    run_window(Paths(a))
+    try:
+        run_window(Paths(a))
+    except Exception as e:   # (the console is hidden: what went wrong said in a box, not lost)
+        import traceback
+        said = traceback.format_exc()[-1500:]
+        try:
+            import tkinter as tk
+            from tkinter import messagebox
+            box = tk.Tk()
+            box.withdraw()
+            messagebox.showerror("Seed builder", "The seed builder stopped: %s\n\n%s" % (e, said))
+            box.destroy()
+        except Exception:
+            pass
+        raise
 
 
 if __name__ == "__main__":
