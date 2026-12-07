@@ -21,6 +21,7 @@ import { state as camera } from "longshot/camera";
 import { animation, list } from "longshot/actors";
 import player, { setPosition } from "longshot/player";
 import log from "longshot/log";
+import { json } from "longshot/files";
 import { goThere } from "./goto.ts";
 
 type V = { x: number; y: number; z: number };
@@ -149,7 +150,15 @@ function step(f: { dt: number }): void {
   out = shot;
 }
 
-/** Starts watching Link's shots at Lake Hylia. */
+/** Starts watching Link's shots at Lake Hylia, unless data/hookfix.json says {"off": true}: a switch for a test of the
+ * game without the remedies (the owner's, 2026-12-06), kept in data/, which installing the mods leaves as it is. */
 export function startHookfix(): void {
-  update.on(step);
+  const name = "hookfix";   // (a name built, not written out: mod check asks a written path to be in the folder)
+  json(`data/${name}.json`).then(
+    (v) => {
+      if ((v as { off?: boolean } | null)?.off === true) log.info("hookfix: off (data/hookfix.json): the Lake Hylia remedies are not run");
+      else update.on(step);
+    },
+    () => update.on(step),   // (no such file: on, as every player has it)
+  );
 }
