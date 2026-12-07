@@ -55,7 +55,8 @@ new folder beside the old one, keeps your settings, and opens it from there: use
 - **Shuffled:** chests, Gold Skulltulas, Pieces of Heart and Heart Containers, quest rewards, songs, shop shelves,
   Deku Scrubs, dungeon rewards, keys (anywhere, or as key rings), pots, Zelda's Letter and magic.
 - **Goals and the world:** Triforce Hunt, dungeon entrance and boss shuffle, Ganon's Castle bridge (open or by
-  medallions), open Door of Time, Deku Tree and forest exit, Kakariko's gate open.
+  medallions), open Door of Time, Deku Tree and forest exit, Kakariko's gate open, and adult Link's way into the Deku
+  Tree and the Bottom of the Well.
 - **Items:** progressive items; starting items (any sword, shield, tunic, boots, item, upgrade, song, a bottle, the
   Stone of Agony); either age's swords, items and tunics; Gold Skulltula drops by tier.
 - **Quality of life:** skip cutscenes, Gossip Stone hints, the fairies' gifts, ammo pick-ups, rupees that fill the
