@@ -11,7 +11,8 @@ needs installing on their PC.
                package Python's own, else the one of the Python running this)
     rando/     Willow Woods's seed maker, tools/rando of its repository at the commit (git archive: committed files only)
     tools/     this repository's seed tools (longshot_play.py and what it runs)
-    mods/      the Longshot mods: willow-woods (the script), the two code patch mods, the two settings mods
+    mods/      the Longshot mods: willow-woods (the script), the code patch mods, the memory mods, and the pages
+               willow-woods-settings and willow-woods-start (the seed builder's rows: not installed in a profile)
 
 Nothing of the game is in it: no map pictures (willow-woods/maps is made on the player's PC), no seed, no patch made
 from the game's code but the instructions the patch tools write. __pycache__ folders are left out (they hold this PC's
@@ -42,7 +43,7 @@ RANDO_NOT = ("archipelago", "install.ps1")   # (and Willow Woods's own installer
 SITE = ("zstandard",)   # (the one package the seed maker needs beside the standard library)
 
 PLAY = """@echo off
-rem Willow Woods on Longshot: makes a seed when the settings picked in Longshot's menu changed, then starts the game.
+rem Willow Woods on Longshot: makes a seed when the seed builder's settings changed, then starts the game.
 "%~dp0python\\python.exe" -I -X utf8 "%~dp0tools\\longshot_play.py" %*
 if errorlevel 1 pause
 """
@@ -51,7 +52,7 @@ rem Willow Woods on Longshot: the seed builder, a window with every setting and 
 start "" "%~dp0python\\python.exe" -I -X utf8 "%~dp0tools\\seed_builder.py" %*
 """
 NEW = """@echo off
-rem Willow Woods on Longshot: makes a new seed from the settings picked in Longshot's menu. Close the game first.
+rem Willow Woods on Longshot: makes a new seed with the seed builder's settings. Close the game first.
 "%~dp0python\\python.exe" -I -X utf8 "%~dp0tools\\longshot_play.py" --new %*
 echo.
 pause
@@ -69,23 +70,24 @@ First time
    with Chests Off nothing is shuffled) and the starting items, then press Play. The first seed takes longer: the
    game's files are made ready for the seed maker once (a few minutes). It needs about 27 GB free on the drive of
    Longshot's profiles (usually C:, in %LOCALAPPDATA%\\Longshot), and 14 GB stay there.
-3. The game starts. Longshot asks to allow each Willow Woods mod's permissions, and warns about three small code
-   patches (the R item wheel, young Link's boots, the day's clock) and two mods that write the game's memory (pots
-   that come back, the story steps of Ganon's bridge and Kakariko's gate): accept them to use them. Longshot may
-   rebuild the game once (a few minutes). Then start a new game.
+3. The game starts. Longshot's menu opens on its Mods tab and asks to allow each Willow Woods mod's permissions, and
+   warns about three small code patches (the R item wheel, young Link's boots, the day's clock) and three mods that
+   write the game's memory (free Scarecrow's Song, pots that come back, the story steps of Ganon's bridge and
+   Kakariko's gate): accept them to use them. If the Mods tab shows nothing to accept, wait a few seconds at the title
+   and open the menu again. Longshot may rebuild the game once (a few minutes). Then start a new game.
 
 After that
 - "Seed builder.bat" is where the settings are changed, with the game closed: Make a new seed, or Play (a new seed
-  first when the settings changed). The same settings are on the pages "Willow Woods: seed settings" and "Willow Woods:
-  starting items" in Longshot's menu, Mods, but Longshot's drop-down lists there cannot be opened yet: use the seed
-  builder.
+  first when the settings changed). Its Change... button switches to another Longshot profile; each profile keeps its
+  own settings and seed.
 - "Play Willow Woods.bat" starts the game. When you changed the settings, it makes a new seed first.
 - "Make a new seed.bat" makes a new seed with the same settings.
 - A new seed needs a new game: a save belongs to the seed it was started with.
 - The Checks page (Longshot's menu, Mods, Willow Woods) lists the seed's checks and takes Link to them.
 
-What it changes on your PC: only the Longshot profile you chose (its mods, its list of mods, and a folder
-"willow-woods-seed-maker" in it) and the file willow-woods.json in this folder. The seed and everything made for it
+What it changes on your PC: only the Longshot profile you chose (the Willow Woods mods in it, their entries in its
+list of mods, and a folder "willow-woods-seed-maker" in it with the settings, the seed maker's copy of the game's files
+and the seed before; never its saves, your other mods or the permissions you gave) and the file willow-woods.json in this folder. The seed and everything made for it
 are made from your own game and stay on your PC.
 
 Willow Woods and these mods: GPL-3.0-or-later. Longshot and its mod API are by the MagicBeanDev team and Longshot's

@@ -60,8 +60,8 @@ def test_set_mods():
     have = {"willow-woods", "willow-woods-wheel", "willow-woods-boots"}
     mods = longshot_seed.set_mods(profile, False, have)["mods"]
     by = {m["id"]: m for m in mods}
-    assert mods[0] == {"id": "local/willow-woods-seed", "path": "mods/willow-woods-seed", "on": True}
-    assert by["local/willow-woods-seed-old"]["on"] is False, "another Willow Woods seed is switched off"
+    assert mods[0] == {"id": "willowwoods/seed", "path": "mods/willow-woods-seed", "on": True}
+    assert "local/willow-woods-seed-old" not in by, "a Willow Woods seed of before is taken out of the list"
     assert by["willowwoods/willow-woods"]["on"] is True and by["willowwoods/willow-woods"]["granted"] == ["storage"]
     assert by["other/mod"]["on"] is True, "another mod is left"
     assert by["willowwoods/wheel-fix"]["on"] is True
@@ -165,10 +165,52 @@ def test_first_run_lists_no_seed():
                         {"id": "local/willow-woods-seed-old", "path": "mods/x", "on": True}]}
     have = {"willow-woods", "willow-woods-boots", "willow-woods-settings", "willow-woods-start"}
     by = {m["id"]: m for m in longshot_seed.set_mods(profile, None, have)["mods"]}
-    assert "local/willow-woods-seed" not in by, "no seed is made yet: its mod is not listed"
+    assert "willowwoods/seed" not in by, "no seed is made yet: its mod is not listed"
     assert by["local/willow-woods-seed-old"]["on"] is True, "and another seed is left as it is"
     assert by["willowwoods/child-boots"]["on"] is True, "the boots' patch left as it was"
-    assert by["willowwoods/seed-settings"]["on"] is True and by["willowwoods/start-items"]["on"] is True
+    assert "willowwoods/seed-settings" not in by and "willowwoods/start-items" not in by, "the pages are mods no more"
+
+
+def test_settings_home():
+    """the seed builder's values kept in the profile (picked.json); a profile from before: the pages' values taken over
+    once (here none: no Longshot), their entries and folders taken out, the old seed renamed and its neighbours moved"""
+    import json
+    import tempfile
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # (longshot-mod: the pages' mod.toml files)
+    with tempfile.TemporaryDirectory() as profile:
+        mods = os.path.join(profile, "mods")
+        for folder in ("willow-woods", "willow-woods-settings", "willow-woods-start", "willow-woods-seed",
+                       "willow-woods-seed.previous", "willow-woods-seed-items", "my-own-mod"):
+            os.makedirs(os.path.join(mods, folder))
+        open(os.path.join(mods, "willow-woods-seed", "rando_stamp.txt"), "w").close()
+        os.makedirs(os.path.join(profile, "willow-woods-seed-maker"))
+        with open(os.path.join(profile, "willow-woods-seed-maker", "hookshot_options.ini"), "w") as f:
+            f.write("rando_on=1\nrando_seed=123\n")
+        os.makedirs(os.path.join(profile, "saves", "slot_00"))
+        open(os.path.join(profile, "saves", "slot_00", "a.sav"), "w").close()
+        listed = [{"id": "local/willow-woods-seed", "path": "mods/willow-woods-seed", "on": True},
+                  {"id": "local/willow-woods-seed-items", "path": "mods/willow-woods-seed-items", "on": False},
+                  {"id": "willowwoods/willow-woods", "path": "mods/willow-woods", "on": True, "granted": ["storage"]},
+                  {"id": "willowwoods/seed-settings", "path": "mods/willow-woods-settings", "on": True},
+                  {"id": "willowwoods/start-items", "path": "mods/willow-woods-start", "on": True},
+                  {"id": "me/my-own-mod", "path": "mods/my-own-mod", "on": True}]
+        with open(os.path.join(profile, "profile.json"), "w", encoding="utf-8") as f:
+            json.dump({"v": 1, "name": "P", "mods": listed}, f)
+        kept = longshot_seed.settings_home(profile, None, here)
+        assert kept["settings"]["rando_chests"] == 0 and kept["start"]["start_ks"] is False, "the pages' defaults"
+        with open(os.path.join(profile, "profile.json"), encoding="utf-8") as f:
+            now = json.load(f)
+        assert [m["id"] for m in now["mods"]] == ["willowwoods/seed", "willowwoods/willow-woods", "me/my-own-mod"], now["mods"]
+        assert now["mods"][1]["granted"] == ["storage"] and now["name"] == "P"
+        assert sorted(os.listdir(mods)) == ["my-own-mod", "willow-woods", "willow-woods-seed"], os.listdir(mods)
+        with open(os.path.join(mods, "willow-woods-seed", "mod.toml"), encoding="utf-8") as f:
+            text = f.read()
+        assert 'id = "willowwoods/seed"' in text and 'name = "Willow Woods: seed 123"' in text, text
+        assert os.path.isdir(os.path.join(profile, "willow-woods-seed-maker", "previous-seed")), "the seed before, out of the list"
+        assert os.listdir(os.path.join(profile, "saves", "slot_00")) == ["a.sav"], "saves untouched"
+        longshot_seed.save_picked(profile, {"settings": {"rando_chests": 3}, "start": {"start_ks": True}})
+        assert longshot_seed.menu_settings(None, profile, here) == {"rando_chests": "3", "rando_start_items": "KS"}
+        assert longshot_seed.retire_pages(profile) == [], "done once: nothing more to take out"
 
 
 def test_seed_maker_here():

@@ -215,7 +215,7 @@ class Paths:
             f.write("\n")
 
     def seed_args(self, play):
-        """tools/longshot_seed.py's arguments: the settings as Longshot keeps them; Play: a seed only when they changed,
+        """tools/longshot_seed.py's arguments: the seed builder's settings; Play: a seed only when they changed,
         then the game; Make a new seed: a seed whatever they are"""
         args = ["--profile", self.profile, "--rando", self.rando, "--longshot", self.longshot, "--menu-settings"]
         if self.mods:
@@ -272,7 +272,7 @@ def run_window(paths):
     starts = declared(start_dir) if start_dir else []
     by_id = {s["id"]: s for s in settings + starts}
 
-    status = tk.StringVar(value="Reading the settings from Longshot...")
+    status = tk.StringVar(value="Reading the settings...")
     values = {}   # (id -> tk variable)
     widgets = {}  # (id -> the row's widgets, greyed out with Chests Off)
     before = {"settings": {}, "start": {}}
@@ -472,14 +472,18 @@ def run_window(paths):
         root.after(100, pump)
 
     def load():
+        # (the seed builder's own values, kept in the profile's seed maker folder: longshot_seed.settings_home. The
+        # first time, the ones Longshot kept for the old menu pages are taken over, and those pages taken out)
+        try:
+            kept = longshot_seed.settings_home(paths.profile, paths.longshot, paths.mods or os.path.dirname(settings_dir),
+                                               retire=not longshot_seed.game_running())
+        except (OSError, ValueError) as e:
+            lines.put(("line", "The settings kept for this profile could not be read (%s): the defaults are shown." % e))
+            kept = {"settings": {}, "start": {}}
         got = {}
-        for decls, folder, key in ((settings, SETTINGS_FOLDER, "settings"), (starts, START_FOLDER, "start")):
-            mod_id = next((m for m, f in longshot_seed.MODS if f == folder), None)
-            listed = read_page(paths.longshot, paths.profile, mod_id) if mod_id else None
-            before[key] = current(decls, listed)
+        for decls, key in ((settings, "settings"), (starts, "start")):
+            before[key] = current(decls, longshot_seed.rows(kept[key]))
             got.update(before[key])
-            if listed is None:
-                lines.put(("line", "(%s: not in the profile yet; the defaults are shown. Make a new seed adds it.)" % folder))
         lines.put(("loaded", got))
 
     def go(play):
@@ -499,20 +503,10 @@ def run_window(paths):
 
     def work(play, want):
         try:
-            if paths.mods:   # (the mods into the profile first, so Longshot knows the pages the values are for)
-                mods_dir = os.path.join(paths.profile, "mods")
-                os.makedirs(mods_dir, exist_ok=True)
-                longshot_seed.copy_mods(paths.mods, mods_dir)
-                longshot_seed.list_mods(os.path.join(paths.profile, "profile.json"), mods_dir, None)
-            for key, folder in (("settings", SETTINGS_FOLDER), ("start", START_FOLDER)):
-                mod_id = next((m for m, f in longshot_seed.MODS if f == folder), None)
-                if not want[key] or not mod_id:
-                    continue
-                refused = write_page(paths.longshot, paths.profile, mod_id, set_args(before[key], want[key]))
-                if refused:
-                    lines.put(("line", "Longshot did not take the settings of %s: %s" % (folder, refused)))
-                    lines.put(("done", (1, False)))
-                    return
+            # (the values kept as the seed builder's own, in the profile's seed maker folder; longshot_seed.py reads
+            # them there, and copies the mods in)
+            longshot_seed.save_picked(paths.profile, want)
+            for key in want:
                 before[key] = dict(want[key])
             # (-u: each line shown as it is said, not minutes later: the first run's long wait had an empty log)
             cmd = [sys.executable, "-I", "-u", "-X", "utf8", os.path.join(HERE, "longshot_seed.py")] + paths.seed_args(play)
@@ -527,7 +521,7 @@ def run_window(paths):
 
     make_b.configure(command=lambda: go(False))
     play_b.configure(command=lambda: go(True))
-    busy(True, "Reading the settings from Longshot...")
+    busy(True, "Reading the settings...")
     threading.Thread(target=load, daemon=True).start()
     root.after(100, pump)
     root.mainloop()

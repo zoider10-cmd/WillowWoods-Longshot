@@ -7,14 +7,13 @@
 What it does:
   1. The settings: <profile>/willow-woods-seed-maker/hookshot_options.ini, the same file and lines the Willow Woods
      launcher keeps in its game folder (rando_on, rando_seed, rando_chests...). --options copies one there first.
-     --menu-settings: the settings are the ones picked in Longshot's menu, on the page of the mod Willow Woods: seed
-     settings (willow-woods-settings, made by make_settings_mod.py), read through `Longshot.exe mod settings` and
-     written into that file (its other lines kept); an empty seed number is a new one. The starting items are the
-     ones ticked on the page of the mod Willow Woods: starting items (willow-woods-start, make_start_mod.py), written
-     as the file's rando_start_items line; without that mod in the profile the file's own line is kept.
+     --menu-settings: the settings are the seed builder's (<profile>/willow-woods-seed-maker/picked.json; the rows of
+     willow-woods-settings and willow-woods-start, made by make_settings_mod.py and make_start_mod.py, which are no
+     longer mods of the profile: PAGES), written into that file (its other lines kept); an empty seed number is a new
+     one, and the starting items are its rando_start_items line.
   2. The seed: rando_seed.py (this repository's tools/rando unless --rando names another) run with those settings (it reads them from the file), writing the seed's
-     mod into that folder, which is then the profile's mods/willow-woods-seed (the one before kept beside it as
-     willow-woods-seed.previous).
+     mod into that folder, which is then the profile's mods/willow-woods-seed, with a manifest of its own (the one
+     before kept in the seed maker's folder as previous-seed).
   3. The script mod's data: seed_to_mod.py's seed.json (with Skip cutscenes, skip_table.py's lists in it) into the profile's mods/willow-woods (--mods: the mods copied from
      this repository first: willow-woods, and the code patch mods with their patch files made).
      --if-changed: no seed is made while the settings (and a typed seed number) are the last seed's; --play: Longshot
@@ -45,14 +44,23 @@ import seed_to_mod  # noqa: E402
 import skip_table  # noqa: E402
 
 WORK = "willow-woods-seed-maker"
-SEED_MOD = ("local/willow-woods-seed", "mods/willow-woods-seed")
+# (the seed's mod: a manifest of its own since 2026-12-07, so Longshot's Mods tab names it "Willow Woods: seed N"; it
+# was a folder without one, listed by Longshot as local/willow-woods-seed. The seed before it is kept in the seed
+# maker's folder, out of the mods Longshot lists: PREVIOUS)
+SEED_MOD = ("willowwoods/seed", "mods/willow-woods-seed")
+OLD_SEED_IDS = "local/willow-woods-seed"   # (that id and the older ones beginning so: taken out of the list)
+PREVIOUS = "previous-seed"
 MODS = (("willowwoods/willow-woods", "willow-woods"), ("willowwoods/wheel-fix", "willow-woods-wheel"),
-        ("willowwoods/child-boots", "willow-woods-boots"), ("willowwoods/seed-settings", "willow-woods-settings"),
-        ("willowwoods/start-items", "willow-woods-start"), ("willowwoods/fast-crawl", "willow-woods-crawl"),
+        ("willowwoods/child-boots", "willow-woods-boots"), ("willowwoods/fast-crawl", "willow-woods-crawl"),
         ("willowwoods/free-scarecrow", "willow-woods-scarecrow"), ("willowwoods/pots-return", "willow-woods-pots"),
         ("willowwoods/day-clock", "willow-woods-clock"), ("willowwoods/story-steps", "willow-woods-quests"))
-SETTINGS_MOD = "willowwoods/seed-settings"
-START_MOD = ("willowwoods/start-items", "willow-woods-start")
+# (the settings' and the starting items' pages: their mod.toml files declare the seed builder's rows, and the values
+# are the seed builder's own, PICKED in the seed maker's folder. They are no longer mods of the profile: in Longshot's
+# menu their drop-downs could not be opened, and reading their 130 rows ran Longshot's menu past its time each frame,
+# so it stopped and the permission prompt never showed (the second PC, 2026-12-07). A profile that has them: their
+# values taken over once, then they are taken out, settings_home)
+PAGES = (("willowwoods/seed-settings", "willow-woods-settings"), ("willowwoods/start-items", "willow-woods-start"))
+PICKED = "picked.json"
 RANDO = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tools", "rando"))   # (this repository's seed maker)
 PATCH_TOOLS = {"willow-woods-wheel": "make_wheel_patch.py", "willow-woods-boots": "make_boots_patch.py",
                "willow-woods-clock": "make_clock_patch.py"}
@@ -143,10 +151,139 @@ def mod_settings(longshot, profile, mod):
     return said["result"]["settings"]
 
 
-def menu_settings(longshot, profile):
-    """the seed settings mod's values as the options file's lines, {key: text}: each choice its number, the seed's
-    number as typed (empty: none)"""
-    return lines_of(mod_settings(longshot, profile, SETTINGS_MOD))
+def declared_defaults(pages_dir):
+    """{"settings": {id: default}, "start": {...}} from the pages' mod.toml files in pages_dir ({} each without them)"""
+    import tomllib
+    out = {}
+    for key, (_mod_id, folder) in zip(("settings", "start"), PAGES):
+        out[key] = {}
+        path = os.path.join(pages_dir or "", folder, "mod.toml")
+        if pages_dir and os.path.isfile(path):
+            with open(path, "rb") as f:
+                for row in tomllib.load(f).get("settings", []):
+                    out[key][row["id"]] = row.get("default")
+    return out
+
+
+def write_json(path, data):
+    """data written whole beside path, then put in its place"""
+    new = path + ".willow-woods-new"
+    with open(new, "w", encoding="utf-8", newline="\n") as f:
+        json.dump(data, f, indent=2)
+        f.write("\n")
+    os.replace(new, path)
+
+
+def save_picked(profile, picked):
+    """the seed builder's values (PICKED): {"settings": {id: value}, "start": {id: value}}"""
+    os.makedirs(os.path.join(profile, WORK), exist_ok=True)
+    write_json(os.path.join(profile, WORK, PICKED), {"settings": dict(picked.get("settings") or {}),
+                                                     "start": dict(picked.get("start") or {})})
+
+
+def retire_pages(profile, longshot=None):
+    """the profile's mod list and mods folder without the settings' pages (PAGES), the seed mods of before (OLD_SEED_IDS:
+    their entries; mods/willow-woods-seed.previous and mods/willow-woods-seed-*: their folders) and the seed of before
+    moved to PREVIOUS; only Willow Woods's own entries and folders are touched. What was taken out, [names]"""
+    profile_path = os.path.join(profile, "profile.json")
+    mods_dir = os.path.join(profile, "mods")
+    gone = []
+    with open(profile_path, encoding="utf-8") as f:
+        data = json.load(f)
+    page_ids = {m for m, _f in PAGES}
+    was = data.get("mods", [])
+    keep = [m for m in was if m.get("id") not in page_ids and not str(m.get("id", "")).startswith(OLD_SEED_IDS)]
+    # (a seed made before it had a manifest: given one, and listed by its id in the old entry's place, on as it was)
+    seed_dir = os.path.join(profile, *SEED_MOD[1].split("/"))
+    old_seed = next((m for m in was if m.get("id") == OLD_SEED_IDS), None)
+    if os.path.isdir(seed_dir) and not os.path.isfile(os.path.join(seed_dir, "mod.toml")):
+        ini = os.path.join(profile, WORK, "hookshot_options.ini")
+        write_seed_manifest(seed_dir, options(ini).get("rando_seed", "?") if os.path.isfile(ini) else "?")
+    if os.path.isfile(os.path.join(seed_dir, "mod.toml")) and not any(m.get("id") == SEED_MOD[0] for m in keep) and old_seed:
+        keep.insert(0, {"id": SEED_MOD[0], "path": SEED_MOD[1], "on": bool(old_seed.get("on", True))})
+    if keep != was:
+        gone += [str(m.get("id")) for m in was if m not in keep]
+        shutil.copyfile(profile_path, profile_path + ".before-seed")
+        data["mods"] = keep
+        write_json(profile_path, data)
+    for _mod_id, folder in PAGES:
+        if os.path.isdir(os.path.join(mods_dir, folder)):
+            shutil.rmtree(os.path.join(mods_dir, folder), ignore_errors=True)
+            gone.append(folder)
+    for name in sorted(os.listdir(mods_dir)) if os.path.isdir(mods_dir) else []:
+        path = os.path.join(mods_dir, name)
+        if name == "willow-woods-seed.previous" and os.path.isdir(path):
+            target = os.path.join(profile, WORK, PREVIOUS)
+            shutil.rmtree(target, ignore_errors=True)
+            os.makedirs(os.path.join(profile, WORK), exist_ok=True)
+            shutil.move(path, target)
+            gone.append(name)
+        elif name.startswith("willow-woods-seed-") and os.path.isdir(path):   # (the first tests' seeds: -items, -shops...)
+            shutil.rmtree(path, ignore_errors=True)
+            gone.append(name)
+    return gone
+
+
+def settings_home(profile, longshot=None, pages_dir=None, retire=True):
+    """the seed builder's values for the profile ({"settings", "start"}), from PICKED; the first time, the values
+    Longshot kept for the pages when the profile has them (`mod settings`), else the pages' defaults. The pages and the
+    seeds of before are then taken out of the profile (retire_pages)"""
+    path = os.path.join(profile, WORK, PICKED)
+    picked = None
+    if os.path.isfile(path):
+        try:
+            with open(path, encoding="utf-8") as f:
+                picked = json.load(f)
+        except (OSError, ValueError):
+            picked = None
+    if picked is None:
+        picked = declared_defaults(pages_dir or os.path.join(profile, "mods"))
+        for key, (mod_id, folder) in zip(("settings", "start"), PAGES):
+            if longshot and os.path.isdir(os.path.join(profile, "mods", folder)):
+                try:
+                    picked[key].update({row["id"]: row.get("value") for row in mod_settings(longshot, profile, mod_id)})
+                except SystemExit:
+                    pass
+        save_picked(profile, picked)
+    if retire:   # (not while the game runs: it watches the profile's list and mods)
+        retire_pages(profile, longshot)
+    return {"settings": dict(picked.get("settings") or {}), "start": dict(picked.get("start") or {})}
+
+
+SEED_MANIFEST = """#:schema https://longshot.magicbean.dev/schemas/mod.schema.json
+# Written by the Willow Woods seed maker (tools/longshot_seed.py) for each seed: made of this PC's own game, never shared.
+id = "%s"
+name = "Willow Woods: seed %s"
+version = "0.1.0"
+description = "This profile's Willow Woods seed: where the items are, made from your own game by the seed builder. A new seed replaces it; a new seed needs a new game."
+license = "GPL-3.0-or-later"
+api = "0.1"
+multiplayer = "all"
+
+[game]
+builds = ["*"]
+"""
+
+
+def write_seed_manifest(seed_dir, seed):
+    """the seed's mod.toml: Longshot lists it by its name (SEED_MOD)"""
+    with open(os.path.join(seed_dir, "mod.toml"), "w", encoding="utf-8", newline="\n") as f:
+        f.write(SEED_MANIFEST % (SEED_MOD[0], re.sub(r"[^0-9A-Za-z -]", "", str(seed))[:20] or "?"))
+
+
+def rows(values):
+    """{id: value} as `mod settings`' rows, [{id, value}]"""
+    return [{"id": k, "value": v} for k, v in values.items()]
+
+
+def menu_settings(longshot, profile, pages_dir=None):
+    """the seed builder's settings as the options file's lines, {key: text}: each choice its number, the seed's number as
+    typed (empty: none), and rando_start_items when it has starting items"""
+    picked = settings_home(profile, longshot, pages_dir)
+    out = lines_of(rows(picked["settings"]))
+    if picked["start"]:
+        out["rando_start_items"] = start_codes(rows(picked["start"]))
+    return out
 
 
 def start_codes(settings):
@@ -329,11 +466,8 @@ def set_mods(profile, ageless_items, have, crawl=None, scarecrow=None, pots=None
     gate Open alone (crawl, scarecrow, pots, steps None: left as it is). The granted lists
     are kept."""
     mods = list(profile.get("mods", []))
-    if ageless_items is not None:   # (a seed is made: its mod first and on, every other Willow Woods seed off)
-        mods = [m for m in mods if m.get("id") != SEED_MOD[0]]
-        for m in mods:
-            if str(m.get("id", "")).startswith("local/willow-woods-seed"):
-                m["on"] = False
+    if ageless_items is not None:   # (a seed is made: its mod first and on, the seeds' entries of before out)
+        mods = [m for m in mods if m.get("id") != SEED_MOD[0] and not str(m.get("id", "")).startswith(OLD_SEED_IDS)]
         mods.insert(0, {"id": SEED_MOD[0], "path": SEED_MOD[1], "on": True})
     for mod_id, folder in MODS:
         if folder not in have:
@@ -448,9 +582,7 @@ def main(argv=None):
         elif os.path.isfile(ini_path):
             os.remove(ini_path)
     if a.menu_settings:
-        if not a.longshot:
-            raise SystemExit("--menu-settings needs --longshot <Longshot.exe>")
-        picked = menu_settings(a.longshot, a.profile)
+        picked = menu_settings(a.longshot, a.profile, a.mods)
         if picked.get("rando_chests", "0") == "0":
             # (a profile's first run, or every setting put back: nothing to shuffle. The game starts so the settings
             # can be picked)
@@ -461,9 +593,6 @@ def main(argv=None):
             play(a)
             return
         typed = picked.pop("rando_seed", "")
-        # (the starting items' page, when the profile has its mod: else the options file's line is kept)
-        if os.path.isdir(os.path.join(a.profile, "mods", START_MOD[1])):
-            picked["rando_start_items"] = start_codes(mod_settings(a.longshot, a.profile, START_MOD[0]))
         made_with = options(ini_path) if os.path.isfile(ini_path) else {}
         if a.if_changed and a.seed is None and os.path.isdir(os.path.join(a.profile, *SEED_MOD[1].split("/")))                 and not settings_changed(made_with, picked, typed):
             print("the settings are the seed's own: seed %s kept" % made_with.get("rando_seed", "?"))
@@ -529,9 +658,10 @@ def main(argv=None):
             raise SystemExit("no seed was made: Chests is Off in the settings, and the shuffle starts from the chests")
         raise SystemExit("the seed was not made (the whole of what it said: %s):\n%s" % (os.path.join(work, "last_seed.txt"), (ran.stdout + ran.stderr)[-900:]))
     seed_dir = os.path.join(a.profile, *SEED_MOD[1].split("/"))
-    if os.path.isdir(seed_dir):
-        shutil.rmtree(seed_dir + ".previous", ignore_errors=True)
-        os.rename(seed_dir, seed_dir + ".previous")
+    if os.path.isdir(seed_dir):   # (the seed before it kept in the seed maker's folder, out of Longshot's list)
+        previous = os.path.join(work, PREVIOUS)
+        shutil.rmtree(previous, ignore_errors=True)
+        os.rename(seed_dir, previous)
     shutil.move(made, seed_dir)
     # (the Water Temple's gate: the ring's hit zone made deep enough for the Hookshot's hit to count: ring_fix.py; the
     # vines of Lake Hylia's dead tree: the Hookshot's catch over them: vine_catch.py)
@@ -541,6 +671,7 @@ def main(argv=None):
     if not os.path.isdir(script_mod):
         raise SystemExit("the profile has no mods/willow-woods: give --mods <this repository> to copy the mods in")
     data = seed_to_mod.read_seed(seed_dir)
+    write_seed_manifest(seed_dir, data["seed"])
     data["flags"] = {}
     for on, names, value in zip(open_flags(ini), (seed_to_mod.OPEN_DOOR, seed_to_mod.OPEN_DEKU, seed_to_mod.OPEN_FOREST), (1, 0, 0)):
         if on:
