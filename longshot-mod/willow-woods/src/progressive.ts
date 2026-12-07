@@ -18,6 +18,7 @@ import { flags, state, update } from "longshot/game";
 import { checked, grant, granted, held, remove } from "longshot/items";
 import { rewards } from "longshot/rules";
 import log from "longshot/log";
+import { now } from "longshot/time";
 import { chestFlag } from "./checklist.tsx";
 import { inFolder } from "./goto.ts";
 
@@ -133,15 +134,26 @@ function apply(): void {
   });
 }
 
-function read(): boolean {
-  let changed = false;
-  for (const f of FAMILIES) for (const tier of f) for (const name of tier) {
-    let n = 0;
-    try { n = held(name) ?? 0; } catch { n = 0; }   // (no game data yet, or a name the pouch does not keep: none)
-    if (n !== count(name)) { counts.set(name, n); changed = true; }
-  }
-  return changed;
+function readName(name: string): boolean {
+  let n = 0;
+  try { n = held(name) ?? 0; } catch { n = 0; }   // (no game data yet, or a name the pouch does not keep: none)
+  if (n === count(name)) return false;
+  counts.set(name, n);
+  return true;
 }
+
+/** One family's items read now (the net's look once a chest's scene is over: a few names). */
+function readFamily(f: number): void {
+  for (const tier of FAMILIES[f]) for (const name of tier) readName(name);
+}
+
+// (every family's items, read a few a frame: all 39 at once, with the upgrade chests' flags read in the same frame,
+// took up to 3 ms on this PC, and the owner's second PC (an i7-8700) is about half as fast: past the 5 ms a mod's
+// update may take, Longshot stops the mod, 2026-12-07. A round's reads stop for the frame once READ_MS is spent)
+const NAMES: readonly string[] = FAMILIES.flatMap((f) => f.flatMap((tier) => [...tier]));
+const READ_MS = 0.5;
+let readAt = -1;          // (the next name of the round under way; -1: none)
+let roundChanged = false;
 
 /** What the net grants for an upgrade check opened when Link had `before` of its family and has `after` once its scene
  *  is over: the family's next when the opening brought him nothing of it (and the family is not whole), else nothing. */
@@ -235,7 +247,7 @@ function settle(): void {
     if (!over && !((o.sawMovie || frame - o.at > NO_SCENE) && inPlaySince >= AFTER)) continue;
     opened.splice(i, 1);
     if (over) { log.warn(`progressive: ${o.id}'s scene never ended: not checked`); continue; }
-    read();
+    readFamily(o.family);
     const after = level(o.family, count);
     const give = netGives(o.family, o.before, after);
     if (!give) continue;
@@ -247,13 +259,20 @@ function settle(): void {
 function step(): void {
   frame++;
   settle();
-  if (frame % 15 === 0) takeBackNow();
-  if (frame % 10 === 0) watchChests();
-  if (frame % EVERY) return;
-  const changed = read();
+  if (frame % 15 === 7) takeBackNow();
+  if (frame % 10 === 5) watchChests();   // (on frames of their own, not with a round's first reads)
+  if (readAt < 0 && frame % EVERY === 0) { readAt = 0; roundChanged = false; }
+  if (readAt < 0) return;
+  const t0 = now();
+  while (readAt < NAMES.length) {
+    if (readName(NAMES[readAt++])) roundChanged = true;
+    if (now() - t0 > READ_MS) break;
+  }
+  if (readAt < NAMES.length) return;   // (the rest in the next frames)
+  readAt = -1;
   history.push(FAMILIES.map((_, i) => level(i, count)));
   if (history.length > HISTORY) history.shift();
-  if (changed) {
+  if (roundChanged) {
     apply();
     log.info(`progressive: ${FAMILIES.map((f, i) => `${f[0][0].replace(/^Item_/, "")} ${level(i, count)}`).join(", ")}`);
   }
@@ -263,8 +282,7 @@ function step(): void {
 export function startProgressive(list: readonly Upgrade[], pickupTiers: readonly string[] = []): void {
   upgrades = list;
   pickups = new Set(pickupTiers);
-  read();
-  apply();
+  apply();   // (as for nothing held: the first round of reads, a few frames on, puts them as Link's items ask)
   checked.on(onChecked);
   granted.on(onTaken);
   // (what the game reports reaching the pouch, for the log: the net does not rest on it, as a tier Link has already
