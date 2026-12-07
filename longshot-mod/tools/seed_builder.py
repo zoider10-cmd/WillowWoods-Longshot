@@ -238,6 +238,7 @@ def run_window(paths):
     import tkinter as tk
     from tkinter import messagebox, ttk
 
+    sharp_on_high_dpi()
     root = tk.Tk()
     root.title("Willow Woods for Longshot: seed builder")
     root.geometry("860x700")
@@ -370,9 +371,9 @@ def run_window(paths):
     play_b = ttk.Button(bottom, text="Play")
     make_b.pack(side="left")
     play_b.pack(side="left", padx=6)
-    bar = ttk.Progressbar(bottom, mode="indeterminate", length=160)
-    bar.pack(side="left", padx=10)
-    ttk.Label(bottom, textvariable=status).pack(side="left")
+    bar = ttk.Progressbar(bottom, mode="indeterminate", length=160)   # (shown only while the seed tool works)
+    status_l = ttk.Label(bottom, textvariable=status)
+    status_l.pack(side="left", padx=10)
     log = tk.Text(root, height=7, wrap="word", state="disabled", font=("TkFixedFont", 9))
     log.pack(fill="both", padx=8, pady=(0, 8))
 
@@ -403,10 +404,11 @@ def run_window(paths):
         for b in (make_b, play_b):
             b.configure(state="disabled" if on else "normal")
         if on:
+            bar.pack(side="left", padx=(10, 0), before=status_l)
             bar.start(12)
         else:
             bar.stop()
-            bar["value"] = 0
+            bar.pack_forget()
 
     lines = queue.Queue()
 
@@ -528,6 +530,18 @@ def ask_profile(root, found):
     win.grab_set()
     root.wait_window(win)
     return picked.get("folder")
+
+
+def sharp_on_high_dpi():
+    """Windows: the window drawn at the screen's own scale (Tk then sizes its fonts by it), not small and blurred on a
+    high-resolution screen (2026-12-07: tiny text on the owner's 1440p screen)"""
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+        ctypes.windll.shcore.SetProcessDpiAwareness(1)
+    except (OSError, AttributeError):
+        pass
 
 
 def hide_console():
