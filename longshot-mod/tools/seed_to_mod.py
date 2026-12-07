@@ -41,6 +41,9 @@ UPGRADES = {"Item_BombBag_Small", "Item_BombBag_Medium", "Item_BombBag_Large", "
 # SHELF_FLAGS), true in a new game. Its id on the Checks page is SHELF_ID and the hash, which no placement's id is)
 SHELF_FLAGS = "shelf_flags.txt"
 SHELF_ID = "shelf-"
+# (Shuffle the Master Sword: the pedestal's check, a gift of the first trip through time, tools/rando/rando_seed.py
+#  MASTER_GIFT; no placement of the game's gives it: willow-woods/src/pedestal.ts does)
+PEDESTAL = "The Master Sword's pedestal"
 # (A Piece of Heart lying in the world, a boss's Heart Container, Lake Hylia's Fire Arrows and Ruto's Letter give their
 # own item in the game, whatever the seed put there: Willow Woods's game code gave the seed's in its place
 # (host/hos_main.c oot_piece_gives). The script does it after (willow-woods/src/pieces.ts), by these checks' names, as
@@ -113,6 +116,8 @@ def read_seed(folder):
                 own = next((it for start, it in OWN_GIVES if parts[1].startswith(start)), None)
                 if own and len(parts) > 7 and parts[7] and parts[7] != own[1]:
                     check["swap"] = {"own": own[0], "gives": parts[7]}   # (willow-woods/src/pieces.ts)
+                if parts[1].startswith(PEDESTAL) and len(parts) > 7 and parts[7]:
+                    check["pedestal"] = parts[7]   # (willow-woods/src/pedestal.ts)
                 if len(parts) > 7 and parts[7] in UPGRADES and not shelf:   # (a shelf's tier is shelves.ts's, by its actor)
                     check["upgrade"] = parts[7]
                 check["rule"] = parts[5]   # (the Tracker's letters: ways apart by "/", items by ","; "-" none, "?" not known)

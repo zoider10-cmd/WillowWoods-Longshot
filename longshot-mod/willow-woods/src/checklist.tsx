@@ -17,6 +17,7 @@ import { goThere, inFolder, startGoThere, type Place } from "./goto.ts";
 import { startWin } from "./win.ts";
 import { FILTERS, isJunk, junkVersion, shown, startJunk, toggleJunk } from "./junk.ts";
 import { potDone } from "./pots.ts";
+import { pedestalDone } from "./pedestal.ts";
 import { areaHint, heardLines, hintsVersion, hintTotal, startHints, type Hint } from "./hints.ts";
 import { doorLines, doorsSays, doorsVersion, startDoors, type Door } from "./doors.ts";
 import { startWarp } from "./warp.ts";
@@ -35,6 +36,7 @@ export interface Check extends Partial<Omit<Place, "name">> {
   pot?: string; potLook?: string; potActor?: string;   // (a pot of the shuffle: what it holds, the game's pot it was, its own actor: pots.ts)
   shelf?: { flag: string; item: string; price?: number };   // (a shop's shelf: its "still for sale" flag, its item and price: sales.ts)
   swap?: { own: "piece" | "container" | "sun" | "letter"; gives: string };   // (its actor gives its own item: pieces.ts)
+  pedestal?: string;   // (Shuffle the Master Sword: the pedestal's item, given on the first trip through time: pedestal.ts)
 }
 export interface Triforce { need: number; total: number }
 export interface Area { name: string; checks: Check[] }
@@ -174,6 +176,7 @@ export function shelfDone(c: Check, get: (flag: string) => number | null): boole
 function isDone(c: Check): boolean {
   const shelf = shelfDone(c, (f) => { try { return flags.has(f) ? flags.get(f) : null; } catch { return null; } });
   if (shelf !== null) return shelf;
+  if (c.pedestal) return pedestalDone();
   const pot = potDone(c.id);   // (a pot comes back: done by the mod's own record, pots.ts)
   if (pot !== null) return pot;
   const flag = chestFlag(c);

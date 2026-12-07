@@ -7,6 +7,8 @@ import { LIMIT, skipsFor } from "../src/skips.ts";
 import { areaMarks, byArea, chestFlag, pieceWords, piecesHeld, shelfDone } from "../src/checklist.tsx";
 import { undoOf, type Life } from "../src/pieces.ts";
 import { doorOpens } from "../src/timedoor.ts";
+import { holderFix } from "../src/holders.ts";
+import { isTrip } from "../src/pedestal.ts";
 import { gives, saleOf, shopAt, type Have as SaleHave, type ShelfCheck } from "../src/sales.ts";
 import { afterWords, inLogic, missingWords, wayHeld, type Have } from "../src/logic.ts";
 import { inFolder, mapFor, SETTLE_SAME, SETTLE_TRAVEL } from "../src/goto.ts";
@@ -24,6 +26,25 @@ import { hasMagic, jarsFor, meterFor } from "../src/magic.ts";
 import { areaHint, hintArea, HEARD_FLAG, nearestStone, type Hint } from "../src/hints.ts";
 
 export default {
+
+  "the pedestal's trip: a child turned adult in the Market's folder": (game, assert) => {
+    assert.ok(isTrip("child", "adult", "Market_Adult_Field"));
+    assert.ok(!isTrip("adult", "child", "Market_Child_Field"), "back to a child");
+    assert.ok(!isTrip(null, "adult", "Market_Adult_Field"), "a save loaded as an adult");
+    assert.ok(!isTrip("child", "adult", "HyruleField_Adult"), "elsewhere");
+  },
+
+  "holders: a bow or Slingshot gets its holder, bombs wait for the bag, a filled bottle is a bottle": (game, assert) => {
+    const have = (h: Record<string, number>) => (n: string) => h[n] ?? 0;
+    assert.deepEqual(holderFix(have({ Item_Range_Bow: 1 })).give, ["Item_Quiver_Small"]);
+    assert.deepEqual(holderFix(have({ Item_Range_Bow: 1, Item_Quiver_Medium: 1 })).give, [], "a quiver held");
+    assert.deepEqual(holderFix(have({ Weapon_Range_SlingShot: 1 })).give, ["Item_BulletBag_Small"]);
+    assert.equal(holderFix(have({ Item_Bomb: 10 })).bombs, 10, "no bag");
+    assert.equal(holderFix(have({ Item_Bomb: 10, Item_BombBag_Small: 1 })).bombs, 0);
+    assert.ok(holderFix(have({ Item_Bottle_Milk: 1 })).bottle);
+    assert.ok(!holderFix(have({})).bottle);
+    assert.deepEqual(holderFix(() => null), { give: [], bombs: 0, bottle: false }, "not known");
+  },
 
   "the Door of Time by the Song of Time: the song and either ocarina": (game, assert) => {
     const have = (h: Record<string, number>) => (n: string) => h[n] ?? 0;

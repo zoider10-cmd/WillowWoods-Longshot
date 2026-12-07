@@ -609,8 +609,11 @@ def test_swaps():
                     "Hyrule Field|Piece of Heart, Lake Hylia|HyruleField|A|1 2 3|-|baec91d6ed8dd96b|Obj_Heart_Piece\n"
                     "Fire Temple|Heart Container, Volvagia|FireTemple|CA|1 2 3|-|8389cafb1277d318|Item_Token_Gold\n"
                     "Hyrule Field|Fire Arrows, the sun's shot from the lake's island|HyruleField|A|1 2 3|-|3fd1b7093f47892e|Item_Arrow_Fire\n"
-                    "Hyrule Field|Ruto's Letter, at the bottom of Lake Hylia|HyruleField|C|1 2 3|-|069478be843d2c62|TBox_Rupee_Red\n")
+                    "Hyrule Field|Ruto's Letter, at the bottom of Lake Hylia|HyruleField|C|1 2 3|-|069478be843d2c62|TBox_Rupee_Red\n"
+                    "Market|The Master Sword's pedestal: the first trip through time|Market|C|137.6 106.6 -34.0|-|3330422225a7368d|Item_ScrubBusinessSeed\n")
         by = {c["id"]: c for c in seed_to_mod.read_seed(d)["checks"]}
+    assert by["3330422225a7368d"]["pedestal"] == "Item_ScrubBusinessSeed", "the pedestal's item (willow-woods/src/pedestal.ts)"
+    assert "pedestal" not in by["88358af5b5300aa9"]
     assert by["88358af5b5300aa9"]["swap"] == {"own": "piece", "gives": "Item_DekuStickBundle_Small"}
     assert by["8389cafb1277d318"]["swap"] == {"own": "container", "gives": "Item_Token_Gold"}
     assert by["069478be843d2c62"]["swap"] == {"own": "letter", "gives": "TBox_Rupee_Red"}
