@@ -5,9 +5,10 @@ run with the Python packed beside them (tools/make_package.py):
   Play Willow Woods.bat   -> longshot_play.py           (a seed when the settings changed, then the game)
   Make a new seed.bat     -> longshot_play.py --new     (a new seed whatever the settings, the game not started)
 
-The choices are kept in willow-woods.json beside the package: Longshot.exe (found in %LOCALAPPDATA%\\Longshot, the
-newest version; LONGSHOT_BUILDER_EXE names another) and the profile (asked the first time: the Longshot profiles are
-listed by name). `--reset` forgets them. Nothing here reads or sends anything but the player's own files.
+The choices are kept in willow-woods.json beside the package: the profile (asked the first time: the installed Longshot's
+profiles are listed by name; a portable Longshot's are found from its folder, typed or browsed to) and Longshot.exe (the
+profile's own Longshot's, beside its profiles folder; else %LOCALAPPDATA%\\Longshot's newest; LONGSHOT_BUILDER_EXE names
+another). `--reset` forgets them. Nothing here reads or sends anything but the player's own files.
 Longshot is by the MagicBeanDev team and Longshot's contributors.
 """
 import argparse
@@ -31,9 +32,9 @@ def longshot_data():
     return path if os.path.isdir(path) else None
 
 
-def find_longshot(data):
-    """Longshot's builder program: LONGSHOT_BUILDER_EXE, else the newest version's under Longshot's data folder"""
-    named = os.environ.get("LONGSHOT_BUILDER_EXE")
+def find_longshot(data, named=True):
+    """Longshot's builder program: LONGSHOT_BUILDER_EXE (named), else the newest version's under Longshot's data folder"""
+    named = named and os.environ.get("LONGSHOT_BUILDER_EXE")
     if named and os.path.isfile(named):
         return named
     found = glob.glob(os.path.join(data, "versions", "*", "Longshot.exe")) + glob.glob(os.path.join(data, "versions", "*", "Longshot")) if data else []
@@ -53,6 +54,51 @@ def profile_longshot(data, profile):
         if path and os.path.isfile(path):
             return path
     return None
+
+
+def data_of(profile):
+    """the Longshot data folder a profile is in (<data>/profiles/<id>), wherever it is: the installed one's, or a portable
+    Longshot's beside its launcher (the owner, 2026-12-07); None when the profile is not in a profiles folder"""
+    parent = os.path.dirname(os.path.normpath(profile or ""))
+    return os.path.dirname(parent) if os.path.basename(parent).lower() == "profiles" else None
+
+
+def longshot_for(data, profile):
+    """Longshot's program for a profile: its version's in the profile's own data folder (a portable Longshot's too),
+    else the newest there, else the version's or the newest in `data` (the installed Longshot's); None when none"""
+    own = data_of(profile)
+    for base in (own, data):
+        if base and os.path.isdir(os.path.join(base, "versions")):
+            found = profile_longshot(base, profile) or find_longshot(base, named=False)
+            if found:
+                return found
+    return None
+
+
+def profiles_in(folder, depth=4):
+    """the Longshot profiles in a folder the player picked: the folder itself when it is one, else every folder with a
+    profile.json under it (in a Longshot data folder's profiles, a portable Longshot's folder or its
+    LongshotLauncher-data, or a profile kept anywhere), at most `depth` folders down: [(name, folder)], by name"""
+    folder = os.path.normpath(folder)
+    out = []
+    for here, dirs, files in os.walk(folder):
+        if "profile.json" in files:   # (a profile: nothing of another under it)
+            out.append((profile_name_of(here), here))
+            dirs[:] = []
+            continue
+        down = 0 if here == folder else os.path.relpath(here, folder).count(os.sep) + 1
+        # (the game's own folders and caches hold no profiles: not walked)
+        dirs[:] = [] if down >= depth else [d for d in dirs if d.lower() not in ("versions", "builds", "cache", "romfs", "saves")]
+    return sorted(out, key=lambda p: p[0].lower())
+
+
+def profile_name_of(folder):
+    """a profile's name, from its profile.json; its folder's name when it has none"""
+    try:
+        with open(os.path.join(folder, "profile.json"), encoding="utf-8") as f:
+            return str(json.load(f).get("name") or os.path.basename(folder))
+    except (OSError, ValueError, AttributeError):
+        return os.path.basename(folder)
 
 
 def profiles(data):
@@ -111,7 +157,13 @@ def choose_one(found, ask=input, say=print):
             return found[int(answer) - 1][1]
         if os.path.isfile(os.path.join(answer, "profile.json")):
             return answer
-        say("That is not one of the numbers, nor a folder with a profile.json in it.")
+        more = profiles_in(answer) if os.path.isdir(answer) else []
+        if more:   # (a Longshot folder, a portable one's too: its profiles listed to pick from)
+            found = more
+            for n, (name, folder) in enumerate(found, 1):
+                say("  %d. %s   (%s)" % (n, name, folder))
+            continue
+        say("That is not one of the numbers, nor a profile's folder or a Longshot folder with profiles in it.")
 
 
 def seed_args(kept, new, root=ROOT):
@@ -135,15 +187,15 @@ def main():
         except (OSError, ValueError):
             kept = {}
     data = longshot_data()
-    if not kept.get("longshot") or not os.path.isfile(kept["longshot"]):
-        kept["longshot"] = find_longshot(data)
-        if not kept["longshot"]:
-            raise SystemExit("Longshot was not found on this PC. Install Longshot and start it once, then try again.")
     if not kept.get("profile") or not os.path.isfile(os.path.join(kept["profile"], "profile.json")):
+        # (a portable Longshot's profiles are not in the installed one's folder: typing its folder lists them)
         kept["profile"] = choose(profiles(data))
         if not kept["profile"]:
             raise SystemExit("No profile chosen: nothing was changed.")
-    kept["longshot"] = profile_longshot(data, kept["profile"]) or kept["longshot"]
+    # (the program of the profile's own Longshot, wherever it is: a portable one's beside its profiles)
+    kept["longshot"] = longshot_for(data, kept["profile"]) or (kept.get("longshot") if kept.get("longshot") and os.path.isfile(kept["longshot"]) else None)         or find_longshot(data)
+    if not kept["longshot"]:
+        raise SystemExit("Longshot was not found for this profile. Install Longshot (or unpack the portable one) and start it once, then try again.")
     with open(KEPT, "w", encoding="utf-8", newline="\n") as f:
         json.dump(kept, f, indent=2)
         f.write("\n")

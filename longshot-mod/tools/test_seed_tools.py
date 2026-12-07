@@ -663,6 +663,45 @@ def test_map_pictures():
     assert all(os.path.isfile(os.path.join(HERE, "..", "..", "nx2", n)) for n in make_package.NX2)
 
 
+def test_portable_longshot():
+    """a portable Longshot (its data beside its launcher, not in %LOCALAPPDATA%): its profiles are found from its folder
+    (Browse... in the seed builder, a typed folder in Play), and each profile plays with its own Longshot's program, not
+    the installed one's (the owner, 2026-12-07)"""
+    import longshot_play as LP
+
+    def make(base, version, name):
+        prof = os.path.join(base, "profiles", name.lower())
+        os.makedirs(prof)
+        with open(os.path.join(prof, "profile.json"), "w", encoding="utf-8") as f:
+            json.dump({"name": name, "version": version}, f)
+        exe = os.path.join(base, "versions", version, "Longshot.exe")
+        os.makedirs(os.path.dirname(exe))
+        open(exe, "wb").close()
+        return prof, exe
+
+    with tempfile.TemporaryDirectory() as tmp:
+        installed = os.path.join(tmp, "AppData", "Longshot", "data")
+        home_prof, home_exe = make(installed, "aaa", "Mine")
+        portable = os.path.join(tmp, "USB", "Longshot")
+        os.makedirs(portable)
+        open(os.path.join(portable, "portable"), "w").close()   # (the launcher's mark: it runs portable)
+        port_prof, port_exe = make(os.path.join(portable, "LongshotLauncher-data", "data"), "bbb", "Willow Woods")
+        os.makedirs(os.path.join(portable, "LongshotLauncher-data", "data", "profiles", "willow woods", "mods", "x", "profiles", "nope"))
+        assert LP.profiles_in(portable) == [("Willow Woods", port_prof)], LP.profiles_in(portable)
+        assert LP.profiles_in(port_prof) == [("Willow Woods", port_prof)], "a profile's own folder"
+        assert LP.profiles_in(os.path.join(tmp, "AppData")) == [("Mine", home_prof)]
+        os.makedirs(os.path.join(tmp, "USB", "other"))
+        assert LP.profiles_in(os.path.join(tmp, "USB", "other")) == [], "a folder with no profiles"
+        assert LP.data_of(port_prof) == os.path.join(portable, "LongshotLauncher-data", "data")
+        assert LP.data_of(tmp) is None
+        assert LP.longshot_for(installed, port_prof) == port_exe, "the portable profile's own Longshot, not the installed one's"
+        assert LP.longshot_for(installed, home_prof) == home_exe
+        assert LP.longshot_for(None, port_prof) == port_exe, "no installed Longshot at all"
+        said = []
+        answers = iter([portable, "1"])
+        assert LP.choose_one([], ask=lambda _q: next(answers), say=said.append) == port_prof, "Play: the folder typed, then its number"
+
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_") and callable(fn):

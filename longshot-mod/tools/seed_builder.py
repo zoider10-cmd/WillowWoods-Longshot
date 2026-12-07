@@ -245,26 +245,24 @@ def run_window(paths):
     root.geometry("880x780")
     root.minsize(640, 480)
 
-    if not paths.longshot:
-        messagebox.showerror("Seed builder", "Longshot was not found on this PC. Install Longshot and start it once, then try again.")
-        return
     if not paths.profile:
-        found = paths.profiles()
-        if not found:
-            messagebox.showerror("Seed builder", "No Longshot profile was found on this PC. Start Longshot once and make a "
-                                 "profile for Willow Woods in its launcher (a new one, or a copy of yours), then try again.")
-            return
-        paths.profile = pick_profile(root, found)
+        # (none found is no stop: a portable Longshot's profiles are beside it, not in the installed one's folder, and
+        # the list's Browse... finds them, the owner, 2026-12-07)
+        paths.profile = pick_profile(root, paths.profiles())
         if not paths.profile:
             messagebox.showinfo("Seed builder", "No profile was picked: nothing was changed.")
             return
         paths.keep()
-    if paths.package:   # (the version the profile plays, not an older one an update of Longshot left: longshot_play)
-        import longshot_play
-        now = longshot_play.profile_longshot(paths.data, paths.profile)
+    if paths.package or not paths.longshot:   # (the profile's own Longshot, wherever it is (a portable one's too), and the
+        import longshot_play                  # version it plays, not an older one an update of Longshot left: longshot_play)
+        now = longshot_play.longshot_for(paths.data, paths.profile)
         if now and now != paths.longshot:
             paths.longshot = now
             paths.keep()
+    if not paths.longshot:
+        messagebox.showerror("Seed builder", "Longshot was not found for this profile. Install Longshot (or unpack the "
+                             "portable one) and start it once, then try again.")
+        return
     settings_dir, start_dir = paths.page_folder(SETTINGS_FOLDER), paths.page_folder(START_FOLDER)
     if not settings_dir:
         messagebox.showerror("Seed builder", "The Willow Woods mods were not found (mods/willow-woods-settings).")
@@ -298,6 +296,8 @@ def run_window(paths):
         if not picked or os.path.normcase(picked) == os.path.normcase(paths.profile or ""):
             return
         paths.profile = picked
+        import longshot_play   # (another Longshot's profile, a portable one's: its own program)
+        paths.longshot = longshot_play.longshot_for(paths.data, picked) or paths.longshot
         paths.keep()
         paths.again = True
         root.destroy()
@@ -646,18 +646,53 @@ def ask_profile(root, found):
               text="Willow Woods is added to one Longshot profile: its mods, its seed and its settings. Use a profile of its "
                    "own (in Longshot's launcher: a new profile, or a copy of yours): saves of other games do not fit a "
                    "randomizer seed.").pack(fill="x")
+    found = list(found)
     box = tk.Listbox(win, height=min(12, max(3, len(found))), width=70)
     for name, folder in found:
         box.insert("end", "%s   (%s)" % (name, folder))
     box.pack(fill="both", expand=True, padx=10)
+    ttk.Label(win, padding=(10, 6, 10, 0), wraplength=460, justify="left",
+              text=("A portable Longshot, or a profile not listed: press Browse... and pick its folder (the portable "
+                    "Longshot's folder, or the profile's own)." if found else
+                    "No profile was found in the installed Longshot. A portable Longshot: press Browse... and pick its "
+                    "folder. Else start Longshot once and make a profile for Willow Woods in its launcher.")).pack(fill="x")
     picked = {}
 
     def ok():
         if box.curselection():
             picked["folder"] = found[box.curselection()[0]][1]
         win.destroy()
+
+    def browse():
+        """a folder the player picks: a profile's own, or one with Longshot's profiles under it (a portable Longshot's),
+        its profiles added to the list (one alone: chosen)"""
+        import longshot_play
+        from tkinter import filedialog, messagebox
+        folder = filedialog.askdirectory(parent=win, title="A Longshot folder (a portable one's) or a profile's folder")
+        if not folder:
+            return
+        more = [p for p in longshot_play.profiles_in(folder)
+                if not any(os.path.normcase(p[1]) == os.path.normcase(f) for _n, f in found)]
+        known = [f for _n, f in found if os.path.normcase(f).startswith(os.path.normcase(os.path.normpath(folder)))]
+        if not more and not known:
+            messagebox.showerror("Pick a Longshot profile", "No Longshot profile was found in %s. Pick the portable "
+                                 "Longshot's folder (the one its launcher is in), or a profile's own folder." % folder, parent=win)
+            return
+        for p in more:
+            found.append(p)
+            box.insert("end", "%s   (%s)" % p)
+        box.configure(height=min(12, max(3, len(found))))
+        first = next(i for i, (_n, f) in enumerate(found) if (more and f == more[0][1]) or (not more and f in known))
+        box.selection_clear(0, "end")
+        box.selection_set(first)
+        box.see(first)
+        if len(more) + len(known) == 1:
+            ok()
     box.bind("<Double-Button-1>", lambda _e: ok())
-    ttk.Button(win, text="Use this profile", command=ok).pack(pady=10)
+    buttons = ttk.Frame(win)
+    buttons.pack(pady=10)
+    ttk.Button(buttons, text="Use this profile", command=ok).pack(side="left", padx=4)
+    ttk.Button(buttons, text="Browse...", command=browse).pack(side="left", padx=4)
     root.update_idletasks()   # (over the seed builder's window, not in the screen's corner: 2026-12-07)
     win.geometry("+%d+%d" % (max(0, root.winfo_rootx() + 40), max(0, root.winfo_rooty() + 60)))
     win.grab_set()
