@@ -5,9 +5,10 @@
 // is fired (Link's animation, slot 0, turns to HookshotShoot: HoldItem while aiming, then HookshotShoot, HookshotHit,
 // HookshotCatch, the test copy 2026-12-06; the weapon's Tip bone moves already as he aims), along the camera's aim
 // (camera.state: from its position to its target), at a target in the weapon's reach.
-// - The ring (Obj_LakeHrl_SwitchHit_A_01): the gate's two flags set (tools/rando/rando_seed.py WATER_GATE, what its scene
-//   sets: the pillars light at once) and the area loaded again, Link put back where he stood: the gate is open then
-//   (the test copy, 2026-12-06: the bars stay down until the map is loaded again).
+// - The ring (Obj_LakeHrl_SwitchHit_A_01): nothing is done here any more. Its cause was found 2026-12-06: its hit zone
+//   stands only 0.10 m in front of its solid body, and the tip bounces off the body before its attack counts there.
+//   Every seed's mod now carries the ring's pack with a deeper zone (tools/ring_fix.py), and the game's own hit plays
+//   the gate's scene. (Before: the gate's two flags set and the area loaded again.) A shot at it is still logged.
 // - The vines of the tree (Land_LakeHrl_Tree_A_01, its ivy on the south face, from the ledge at 145 to the top at 152;
 //   the map's own places: the island's ground 131.3, the vines' hookshot board FldObj_AirWall_Hookshot at
 //   (-196.35, 144.81, 515.43), the Gold Skulltula on them at (-196.95, 150.28, 517.38)): where the aim meets their face,
@@ -16,13 +17,12 @@
 //   2026-12-06), so he drops onto the ledge at their foot, where he climbs them as the game has it. The owner's test
 //   2026-12-06 of the first try: some spots took nothing (the old aim test was a pole through the trunk) and Link was
 //   put at once onto the ledge by the Skulltula, no pull.
-import { flags, state, update } from "longshot/game";
+import { state, update } from "longshot/game";
 import { state as camera } from "longshot/camera";
 import { animation, list } from "longshot/actors";
 import player, { setPosition } from "longshot/player";
 import log from "longshot/log";
 import { json } from "longshot/files";
-import { goThere } from "./goto.ts";
 
 type V = { x: number; y: number; z: number };
 
@@ -34,7 +34,6 @@ export const VINES = { z: 514.6, z0: 512.5, z1: 517.5, x0: -199.8, x1: -192.6, y
 // (the ledge at the vines' foot, where Link stands to climb them: he stays on it from x -196.6 to -195.5 at z 511.9 to
 // 513.3, and falls past it at -197.5 and -194.5, the test copy 2026-12-06; its front edge about z 511.5)
 export const LEDGE = { x0: -196.6, x1: -195.5, y: 145.6, z: 512.4, front: 510.8 };
-export const GATE_FLAGS = ["HavePlayedEvent.Dm_WaterTemple_0000", "WaterTemple_EmitGatePillar"];
 export const REACH: Record<string, number> = { Weapon_Range_Hookshot: 12, Weapon_Range_Longshot: 24 };
 const RING_NEAR = 1.5;   // (metres between the aim's line and the ring's middle)
 const VINES_EDGE = 0.6;   // (metres the aim may pass beside the face's edges: its leaves stick out)
@@ -104,15 +103,6 @@ function shooting(): { weapon: string | null; shot: boolean } {
   return { weapon, shot };
 }
 
-function openGate(): void {
-  if (GATE_FLAGS.every((n) => flags.has(n) && flags.get(n) === 1)) return;
-  for (const n of GATE_FLAGS) if (flags.has(n)) flags.set(n, 1);
-  const p = player.state()?.position, map = state().map;
-  log.info(`hookfix: the ring hit: the Water Temple's gate opened (${GATE_FLAGS.join(", ")}); ${map} loaded again`);
-  if (p && map) goThere({ name: "the Water Temple's gate", folder: map.replace(/_(Child|Adult)$/, ""), ages: "CA", at: [p.x, p.y, p.z] },
-    { words: "The Water Temple's gate opens.", travel: true });
-}
-
 /** For the log: where the aim meets the vines' plane (x, height), as a report of a miss needs it. */
 function aimNote(o: V, d: V): string {
   if (d.z <= 0) return " (aimed away from the vines)";
@@ -145,7 +135,6 @@ function step(f: { dt: number }): void {
       const hit = shotAt(cam.position, d, p, REACH[weapon]);
       log.info(`hookfix: ${weapon} fired from (${p.x.toFixed(1)}, ${p.y.toFixed(1)}, ${p.z.toFixed(1)}): ${hit?.kind ?? "neither"}${aimNote(cam.position, d)}`);
       if (watchOnly) log.info(`hookfix: off: the aim ${rayDistance(cam.position, d, RING).toFixed(2)} m from the ring's middle, ${Math.hypot(RING.x - p.x, RING.y - p.y, RING.z - p.z).toFixed(1)} m from Link`);
-      else if (hit?.kind === "ring") openGate();
       else if (hit?.kind === "vines") caught = hit.at;
     }
   }

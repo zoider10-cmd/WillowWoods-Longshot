@@ -162,6 +162,28 @@ def test_open_flags():
         "the Door of Time by the Song of Time is not open from the start"
 
 
+def test_ring_fix():
+    import struct
+    import ring_fix
+    num = lambda x: (210, struct.pack("<f", x))
+    vec = lambda x, y, z: ("dict", {"X": num(x), "Y": num(y), "Z": num(z)})
+    cyl = lambda half, radius: ("dict", {"CenterA": vec(0, -half, 0), "CenterB": vec(0, half, 0), "Radius": num(radius)})
+    read = lambda c, end: struct.unpack("<f", c[1][end][1]["Y"][1])[0]
+    back, front = cyl(0.2516, 0.3808), cyl(0.2113, 0.5212)
+    tree = ("dict", {"Cylinder": ("array", [back, front])})
+    assert abs(ring_fix.deepen(tree) - 0.2113) < 1e-6, "the half length it had"
+    assert abs(read(front, "CenterB") - 0.7) < 1e-6 and abs(read(front, "CenterA") + 0.7) < 1e-6, "the front cylinder, 1.4 m long"
+    assert abs(read(back, "CenterB") - 0.2516) < 1e-6, "the back one (the body's own size) is left"
+    assert struct.unpack("<f", front[1]["Radius"][1])[0] == struct.unpack("<f", num(0.5212)[1])[0], "as wide as before: the aim stays on the ring"
+    for other in (("dict", {"Cylinder": ("array", [cyl(0.2, 0.5)])}), ("dict", {}), tree):
+        try:
+            ring_fix.deepen(other)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("a shape that is not the game's ring's (or one fixed already) was changed")
+
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_") and callable(fn):

@@ -38,6 +38,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import ring_fix  # noqa: E402
 import seed_to_mod  # noqa: E402
 import skip_table  # noqa: E402
 
@@ -274,6 +275,14 @@ def main(argv=None):
         made_with = options(ini_path) if os.path.isfile(ini_path) else {}
         if a.if_changed and a.seed is None and os.path.isdir(os.path.join(a.profile, *SEED_MOD[1].split("/")))                 and not settings_changed(made_with, picked, typed):
             print("the settings are the seed's own: seed %s kept" % made_with.get("rando_seed", "?"))
+            # (a seed made before ring_fix.py: its mod gets the Water Temple gate's fixed ring now)
+            kept, game_files = os.path.join(a.profile, *SEED_MOD[1].split("/")), a.romfs or os.path.join(work, "romfs")
+            if os.path.isdir(game_files) and not os.path.isfile(os.path.join(kept, "romfs", *ring_fix.PACK.split("/"))):
+                try:
+                    ring_fix.write(game_files, kept, a.rando)
+                    print("the Water Temple gate's ring: fixed in the seed's mod (the Hookshot switches it on)")
+                except (OSError, KeyError, ValueError) as e:
+                    print("the Water Temple gate's ring is left as the game has it (%s)" % e)
             play(a)
             return
         if seed is None:
@@ -316,6 +325,11 @@ def main(argv=None):
         shutil.rmtree(seed_dir + ".previous", ignore_errors=True)
         os.rename(seed_dir, seed_dir + ".previous")
     shutil.move(made, seed_dir)
+    # (the Water Temple's gate: the ring's hit zone made deep enough for the Hookshot's hit to count: ring_fix.py)
+    try:
+        ring_fix.write(romfs, seed_dir, a.rando)
+    except (OSError, KeyError, ValueError) as e:
+        print("the Water Temple gate's ring is left as the game has it (%s)" % e)
     script_mod = os.path.join(mods_dir, "willow-woods")
     if not os.path.isdir(script_mod):
         raise SystemExit("the profile has no mods/willow-woods: give --mods <this repository> to copy the mods in")

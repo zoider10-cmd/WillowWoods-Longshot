@@ -27,7 +27,7 @@ import tarfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
-TOOLS = ("longshot_play.py", "longshot_seed.py", "seed_to_mod.py", "skip_table.py", "make_wheel_patch.py", "make_boots_patch.py")
+TOOLS = ("longshot_play.py", "longshot_seed.py", "seed_to_mod.py", "skip_table.py", "make_wheel_patch.py", "make_boots_patch.py", "ring_fix.py")
 MODS = ("willow-woods", "willow-woods-wheel", "willow-woods-boots", "willow-woods-settings", "willow-woods-start")
 # (a mod's folders that are this PC's alone: the seed's data and the map pictures, made of the game; the API's types and
 # the tests, a developer's; a code patch's file, written again by its tool as the mods are installed)
