@@ -380,6 +380,32 @@ def test_add_pots():
         assert seed_to_mod.add_pots(mod, seed) == 0, "marked already: nothing written"
 
 
+
+def test_romfs_keep():
+    """every RomFS file the seed maker names in a folder the first run deletes is kept (the second PC's first seed with
+    the low-health warning stopped at its beep, 2026-12-07), and the trim keeps them"""
+    import re
+    import tempfile
+    folders = "|".join(longshot_seed.ROMFS_UNREAD)
+    named = set()
+    for name in os.listdir(longshot_seed.RANDO):
+        if name.endswith(".py"):
+            with open(os.path.join(longshot_seed.RANDO, name), encoding="utf-8") as f:
+                named |= set(re.findall(r"[\"']((?:%s)/[^\"']+)[\"']" % folders, f.read()))
+    assert named and named <= set(longshot_seed.ROMFS_KEEP), "named but deleted: %s" % sorted(named - set(longshot_seed.ROMFS_KEEP))
+    with tempfile.TemporaryDirectory() as romfs:
+        for rel in longshot_seed.ROMFS_KEEP + ("Sound/Resource/Other.bars.zs", "Effect/a.esetb", "Pack/Actor/b.pack.zs"):
+            os.makedirs(os.path.join(romfs, *rel.split("/")[:-1]), exist_ok=True)
+            open(os.path.join(romfs, *rel.split("/")), "wb").close()
+        assert longshot_seed.romfs_ready(romfs)
+        longshot_seed.trim_romfs(romfs)
+        assert longshot_seed.romfs_ready(romfs), "the kept files are back in their folders"
+        assert not os.path.exists(os.path.join(romfs, "Sound", "Resource", "Other.bars.zs")) and not os.path.exists(os.path.join(romfs, "Effect"))
+        assert os.path.isfile(os.path.join(romfs, "Pack", "Actor", "b.pack.zs")) and sorted(os.listdir(romfs)) == ["Pack", "Sound"]
+        os.remove(os.path.join(romfs, *longshot_seed.ROMFS_KEEP[0].split("/")))
+        assert not longshot_seed.romfs_ready(romfs), "one trimmed before the keep: made again"
+
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_") and callable(fn):

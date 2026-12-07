@@ -61,6 +61,31 @@ KEEP = ("data", "maps")
 # (the RomFS folders the seed maker reads nothing of: a seed made without them was the same in every file as one made
 # with the whole RomFS, the owner's settings, 864 checks, 2026-12-06. Model and Tex are read: the pots' looks.)
 ROMFS_UNREAD = ("Sound", "TerrainArc", "Bake", "Voice", "Effect", "Foliage", "PreComputedCulling", "Shader")
+# (and of those, the files it does read: the low-health warning's beep and the player's sound bank, rando_low_health. The
+# second PC's first seed with it on stopped at the beep, 2026-12-07: the Sound folder had been deleted whole. A RomFS made
+# ready before without them is made again)
+ROMFS_KEEP = ("Sound/Resource/Stream/SE_Sys_HeartAlert.bwav", "Sound/Resource/Player.bars.zs")
+
+
+def romfs_ready(romfs):
+    """the RomFS made ready for the seed maker: there, with the files it reads in the folders taken out (ROMFS_KEEP)"""
+    return os.path.isdir(romfs) and all(os.path.isfile(os.path.join(romfs, *rel.split("/"))) for rel in ROMFS_KEEP)
+
+
+def trim_romfs(romfs):
+    """the folders the seed maker reads nothing of deleted (ROMFS_UNREAD), the files of them it reads kept (ROMFS_KEEP)"""
+    kept = {}
+    for rel in ROMFS_KEEP:
+        path = os.path.join(romfs, *rel.split("/"))
+        if os.path.isfile(path):
+            kept[rel] = os.path.join(romfs, "kept-" + rel.replace("/", "-"))
+            os.replace(path, kept[rel])
+    for name in ROMFS_UNREAD:
+        shutil.rmtree(os.path.join(romfs, name), ignore_errors=True)
+    for rel, aside in kept.items():
+        path = os.path.join(romfs, *rel.split("/"))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        os.replace(aside, path)
 
 
 def options(path):
@@ -431,15 +456,15 @@ def main(argv=None):
     romfs = a.romfs
     if not romfs:
         romfs = os.path.join(work, "romfs")
-        if not os.path.isdir(romfs):
+        if not romfs_ready(romfs):
             if not a.longshot or not profile.get("game"):
                 raise SystemExit("no RomFS: give --romfs <an extracted RomFS>, or --longshot <Longshot.exe> to extract the profile's game")
             # (Longshot writes <out>/romfs, into a folder that is there: 46 s and 25 GB on the owner's PC, 2026-12-06.
             # The folders the seed maker reads nothing of are then deleted, 11 GB of them: ROMFS_UNREAD)
             print("getting the game's files ready for the seed maker, once (about a minute, 14 GB kept)...")
+            shutil.rmtree(romfs, ignore_errors=True)   # (one made ready before ROMFS_KEEP, or stopped halfway)
             subprocess.run([a.longshot, "extract-romfs", "--game", profile["game"], "--out", work], check=True)
-            for name in ROMFS_UNREAD:
-                shutil.rmtree(os.path.join(romfs, name), ignore_errors=True)
+            trim_romfs(romfs)
     # (the seed: rando_seed.py reads the settings from the folder's options file and writes <folder>/mods/rando-seed)
     cmd = [sys.executable, "-I", "-X", "utf8", script, romfs, "--game", work] + (["--seed", str(seed)] if seed is not None else [])
     ran = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
