@@ -287,6 +287,17 @@ def test_qol():
     assert longshot_seed.qol_of({"rando_ammo_pickups": "x"})["ammoPickups"] == 0
 
 
+def test_steps():
+    assert longshot_seed.steps_of({}) == {"bridge": 0, "medallions": 6, "gate": False}, "a setting the file lacks is off"
+    assert longshot_seed.steps_of({"rando_ganon_bridge": "2", "rando_bridge_medallions": "2", "rando_letter": "2"}) ==         {"bridge": 2, "medallions": 4, "gate": True}
+    assert longshot_seed.steps_of({"rando_ganon_bridge": "1", "rando_letter": "1"}) == {"bridge": 1, "medallions": 6, "gate": False},         "Letter shuffled is the seed maker's alone"
+    assert longshot_seed.steps_of({"rando_ganon_bridge": "7"})["bridge"] == 0
+    profile = {"mods": []}
+    have = {"willow-woods", "willow-woods-quests"}
+    on = lambda steps: {m["id"]: m for m in longshot_seed.set_mods(profile, None, have, None, None, None, steps)["mods"]}["willowwoods/story-steps"]["on"]
+    assert on(True) is True and on(False) is False
+
+
 def test_pots():
     import tempfile
     import seed_to_mod
