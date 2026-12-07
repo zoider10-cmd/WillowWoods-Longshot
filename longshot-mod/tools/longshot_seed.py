@@ -1,6 +1,6 @@
 """Makes a Willow Woods seed for a Longshot profile, in one step: what the Willow Woods launcher does at Play, for Longshot.
 
-  python -I tools/longshot_seed.py --profile <the Longshot profile's folder> --rando <the folder rando_seed.py is in>
+  python -I tools/longshot_seed.py --profile <the Longshot profile's folder> [--rando <the folder rando_seed.py is in>]
         [--options <a hookshot_options.ini>] [--seed N] [--romfs <the game's RomFS, extracted>] [--mods <this repository>]
         [--longshot <Longshot.exe>] [--menu-settings]
 
@@ -12,7 +12,7 @@ What it does:
      written into that file (its other lines kept); an empty seed number is a new one. The starting items are the
      ones ticked on the page of the mod Willow Woods: starting items (willow-woods-start, make_start_mod.py), written
      as the file's rando_start_items line; without that mod in the profile the file's own line is kept.
-  2. The seed: Willow Woods's rando_seed.py run with those settings (it reads them from the file), writing the seed's
+  2. The seed: rando_seed.py (this repository's tools/rando unless --rando names another) run with those settings (it reads them from the file), writing the seed's
      mod into that folder, which is then the profile's mods/willow-woods-seed (the one before kept beside it as
      willow-woods-seed.previous).
   3. The script mod's data: seed_to_mod.py's seed.json (with Skip cutscenes, skip_table.py's lists in it) into the profile's mods/willow-woods (--mods: the mods copied from
@@ -21,7 +21,8 @@ What it does:
      then starts the profile's game. Together: what the Willow Woods launcher's Play does.
   4. The profile's list (profile.json, the one before kept as profile.json.before-seed): the seed's mod on, any other
      Willow Woods seed off, the Willow Woods mods on (the boots' with Either age's items alone).
-The game's RomFS: --romfs, an extracted copy (Willow Woods's own game folder has one); without it Longshot extracts the
+The seed maker: --rando, else this repository's own tools/rando (beside longshot-mod/: the seed maker this port keeps;
+Willow Woods's own build is no longer worked on, 2026-12-07). The game's RomFS: --romfs, an extracted copy (Willow Woods's own game folder has one); without it Longshot extracts the
 profile's game once into <profile>/willow-woods-seed-maker/romfs (--longshot, or LONGSHOT_BUILDER_EXE).
 
 Everything it makes is made of the player's own game and stays on the PC. Longshot must not be running the game.
@@ -52,6 +53,7 @@ MODS = (("willowwoods/willow-woods", "willow-woods"), ("willowwoods/wheel-fix", 
         ("willowwoods/day-clock", "willow-woods-clock"))
 SETTINGS_MOD = "willowwoods/seed-settings"
 START_MOD = ("willowwoods/start-items", "willow-woods-start")
+RANDO = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tools", "rando"))   # (this repository's seed maker)
 PATCH_TOOLS = {"willow-woods-wheel": "make_wheel_patch.py", "willow-woods-boots": "make_boots_patch.py",
                "willow-woods-clock": "make_clock_patch.py"}
 # (the script mod's files a copy leaves: the seed's own data, written after, and what a player's run made)
@@ -316,7 +318,7 @@ def copy_mods(repo, mods_dir):
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("--profile", required=True)
-    p.add_argument("--rando", required=True, help="the folder Willow Woods's rando_seed.py is in")
+    p.add_argument("--rando", default=RANDO, help="the folder rando_seed.py is in (left out: this repository's tools/rando)")
     p.add_argument("--options", help="a hookshot_options.ini to use (copied into the profile's seed maker folder)")
     p.add_argument("--seed", type=int, help="the seed's number, in place of the options file's")
     p.add_argument("--romfs", help="the game's RomFS, extracted")

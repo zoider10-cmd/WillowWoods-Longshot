@@ -171,6 +171,11 @@ def test_first_run_lists_no_seed():
     assert by["willowwoods/seed-settings"]["on"] is True and by["willowwoods/start-items"]["on"] is True
 
 
+def test_seed_maker_here():
+    assert os.path.isfile(os.path.join(longshot_seed.RANDO, "rando_seed.py")), "this repository's own seed maker: %s" % longshot_seed.RANDO
+    import rando_seed_probe  # noqa: F401  (a module of the test: the seed maker's starting items as this port has them)
+
+
 def test_play():
     import longshot_play
     kept = {"longshot": "L.exe", "profile": "P"}

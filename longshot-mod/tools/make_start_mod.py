@@ -2,7 +2,7 @@
 StartItemsForm.Items: each { code, name }, the codes of tools/rando/rando_seed.py START_ITEMS), so Longshot's menu has
 a tick box for each item the launcher's Starting items window has.
 
-  python -I tools/make_start_mod.py <Willow Woods's launcher/Launcher.cs> <the willow-woods-start folder>
+  python -I tools/make_start_mod.py ../launcher/Launcher.cs willow-woods-start   (this repository's launcher list)
 
 Each is a toggle whose id is start_<its code, lower case> (start_ks: the Kokiri Sword). tools/longshot_seed.py reads
 them through `Longshot.exe mod settings` and writes the options file's line rando_start_items=<the codes ticked>. A mod

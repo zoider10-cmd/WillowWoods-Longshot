@@ -1,8 +1,8 @@
 """Makes the Willow Woods for Longshot package: a folder a player unpacks anywhere, with its own Python, so nothing
 needs installing on their PC.
 
-  python -I tools/make_package.py --out <folder> --python <a Python folder with zstandard> --willow-woods <Willow Woods's
-        repository> [--ref <its commit, default HEAD>]
+  python -I tools/make_package.py --out <folder> --python <a Python folder with zstandard> [--willow-woods <the repository
+        whose tools/rando is the seed maker, default this one>] [--ref <its commit, default HEAD>]
 
   <out>/
     Play Willow Woods.bat, Make a new seed.bat, README.txt, LICENSE
@@ -134,7 +134,8 @@ def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("--out", required=True)
     p.add_argument("--python", required=True, help="a Python folder (python.exe, Lib) that has zstandard")
-    p.add_argument("--willow-woods", required=True, help="Willow Woods's repository, for tools/rando")
+    p.add_argument("--willow-woods", default=os.path.normpath(os.path.join(REPO, "..")),
+                   help="the repository whose tools/rando is the seed maker (left out: this one, whose seed maker the port keeps)")
     p.add_argument("--ref", default="HEAD", help="its commit (default HEAD): committed files alone are taken")
     a = p.parse_args()
     if os.path.exists(a.out) and os.listdir(a.out):
