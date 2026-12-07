@@ -14,6 +14,7 @@ import { mapOfFile, parsePlan, planText, shelfActor } from "../src/shelfplan.ts"
 import { planFor } from "../src/shelves.ts";
 import { BOSS_GO, bossPlace, roomOf } from "../src/bosses.ts";
 import { adds, away, dungeonOf, itemOf, keyFlag } from "../src/keys.ts";
+import { RING, rayDistance, shotAt } from "../src/hookfix.ts";
 import { hasMagic, jarsFor, meterFor } from "../src/magic.ts";
 import { areaHint, hintArea, HEARD_FLAG, nearestStone, type Hint } from "../src/hints.ts";
 
@@ -64,6 +65,18 @@ export default {
     const map = { id: "e", folder: "HyruleField", dungeonItem: { dungeon: "FireTemple", flag: "IsGetMap" } };
     assert.deepEqual(itemOf(map), { dungeon: "FireTemple", flag: "IsGetMap", count: false });
     assert.ok(away(map) && adds(map, rings) === 1, "a map away: its flag");
+  },
+
+  "a Hookshot shot at Lake Hylia: the ring or the tree, along the aim, within reach": (game, assert) => {
+    const link = { x: -178.34, y: 103.49, z: 491.15 }, eye = { x: -176.0, y: 105.5, z: 488.5 };
+    const at = (p: { x: number; y: number; z: number }) => ({ x: p.x - eye.x, y: p.y - eye.y, z: p.z - eye.z });
+    assert.ok(rayDistance(eye, at(RING), RING) < 1e-6);
+    assert.equal(shotAt(eye, at(RING), link, 24), "ring", "aimed at the ring, in reach");
+    assert.equal(shotAt(eye, at(RING), link, 5), null, "out of the Hookshot's reach");
+    assert.equal(shotAt(eye, { x: 1, y: 0, z: 0 }, link, 24), null, "aimed elsewhere");
+    assert.equal(shotAt(eye, { x: -RING.x + eye.x, y: 0, z: -RING.z + eye.z }, link, 24), null, "the other way: behind");
+    const below = { x: -186.0, y: 125.0, z: 512.0 };
+    assert.equal(shotAt(below, { x: -195.08 - below.x, y: 140 - below.y, z: 520.41 - below.z }, below, 24), "tree", "aimed at the vines");
   },
 
   "a shelf shows its family's next: its own actor, or the tier's": (game, assert) => {
