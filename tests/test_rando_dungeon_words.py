@@ -68,6 +68,18 @@ def main():
           "the get window is not pointed at the dungeon's words")
     check("if (!oot_dungeon_owner(name, owner, sizeof owner, &nearest)) {" in block(host, "static int oot_dungeon_item(Ctx *c, const char *name) {"),
           "the add and the window do not share the owner lookup")
+    # (Longshot, without the window's code: a chest's dungeon item told its dungeon is that dungeon's own pick-up, whose
+    #  words are the dungeon's; none other changes, --dungeon-chests alone)
+    got = S.chest_dungeon_items({1: "Item_Dungeon_SmallKey", 2: "Item_Range_Bow", 3: "Item_Dungeon_Map", 4: "Item_Dungeon_BossKey"},
+                                {1: "WaterTemple", 2: "FireTemple", 4: "InsideGanonCastle"})
+    check(got == {1: ("Item_Dungeon_SmallKey_WaterTemple", "Item_Dungeon_SmallKey"), 4: ("Item_Dungeon_BossKey_InsideGanonCastle", "Item_Dungeon_BossKey")},
+          "a chest's dungeon item is not its dungeon's own pick-up (%r)" % got)
+    script = (ROOT / "tools" / "rando" / "rando_seed.py").read_text(encoding="utf-8")
+    check("chest_dungeon = chest_dungeon_items(gives, owners) if a.dungeon_chests else {}" in script and
+          "shown.update((h, key) for h, (key, _) in chest_dungeon.items())" in script and "skull_dungeon[key] = item" in script,
+          "the chests are not written with the dungeon's own pick-up, or its pack is not made")
+    longshot = (ROOT / "longshot-mod" / "tools" / "longshot_seed.py").read_text(encoding="utf-8")
+    check('"--game", work, "--dungeon-chests"]' in longshot, "the Longshot port does not ask for the dungeon's own pick-ups")
     print("PASS: a dungeon item away from its dungeon says whose")
 
 

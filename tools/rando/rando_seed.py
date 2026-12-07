@@ -4376,6 +4376,17 @@ MASTER_SKULLS_FROM = 34   # (placement: a Gold Skulltula may drop the sword too,
 POT_AS = {"Weapon_Sword_Master": MASTER_PICKUP}   # (what a pot drops for an item that has no chest's item of its own)
 
 
+# (Longshot, 2026-12-07: "Dungeon item words") Without Willow Woods's game code no one names a chest's dungeon item's dungeon as
+# its window opens (host/hos_main.c hos_oot_get_name): the chest is given the dungeon's own pick-up instead, as a pot and a
+# Gold Skulltula are (DUNGEON_PICKUP), whose words are the seed's for that dungeon (DUNGEON_WORDS). Its pouch file is the
+# item's own, so the game adds it as the item; the Longshot mod counts it for its dungeon by the check (src/keys.ts).
+# Not for Willow Woods's own game: its window names it, and its tracker reads the chest's item by name.
+def chest_dungeon_items(gives, owners):
+    """{a chest's hash: (its dungeon's own pick-up, the item)} for each chest whose dungeon item has a dungeon told
+    (owners: the items Anywhere)"""
+    return {h: (DUNGEON_PICKUP % (item, owners[h]), item) for h, item in gives.items() if item in DUNGEON_ITEMS and owners.get(h)}
+
+
 def chest_shown(gives):
     """{hash: what its chest is written with}: the item itself, but for the Master Sword its own item (MASTER_PICKUP), as a
     pot's drop (POT_AS), and for an ocarina its held item (OCARINA_HELD: a chest with the ocarina itself showed nothing). The weapon has no pose for the "You got" scene: got from a chest it hung blade down over Link,
@@ -12819,6 +12830,7 @@ def main():
     p.add_argument("--gerudo-card", action="store_true", help="as rando_gerudo_card=1: the carpenters' thanks is a check and the Gerudo's Card an item of the shuffle (CARD_GIFT); it gates nothing")
     p.add_argument("--ocarinas", action="store_true", help="as rando_ocarinas=1: both ocarinas are items of the shuffle (OCARINA_GIFT, OCARINA_TIME_GIFT); with Songs on")
     p.add_argument("--epona-song", action="store_true", help="as rando_epona_song=1: the first time an adult plays Epona's Song where Link can ride, Epona is his (epona_song_flows); moves no item")
+    p.add_argument("--dungeon-chests", action="store_true", help="a chest's dungeon item told its dungeon is that dungeon's own pick-up (DUNGEON_PICKUP, as a pot's), whose words name the dungeon: for a game without Willow Woods's game code (Longshot, CHEST_DUNGEON_WORDS); moves no item")
     p.add_argument("--chest-size", action="store_true", help="as rando_chest_size=1: a chest holding a major item is a big chest, any other a small one (CHEST_SIZES); moves no item")
     p.add_argument("--letter", action="store_true", help="as rando_letter=1, Kakariko gate: Letter shuffled (letter_need)")
     p.add_argument("--master-sword", action="store_true", help="as rando_master_sword=1: the Master Sword is an item of the shuffle and the pedestal a place (MASTER_GIFT; needs Open Door of Time)")
@@ -14256,11 +14268,20 @@ def main():
         print("TEST: %d chest%s given an item (rando\\test_chests.txt): %s" % (
             len(test_chests), "" if len(test_chests) == 1 else "s", ", ".join("%s in %s" % (i, spots[h][0]) for h, i in sorted(test_chests.items()))))
 
+    # (CHEST_DUNGEON_WORDS: a chest's dungeon item, on Longshot, its dungeon's own pick-up)
+    chest_dungeon = chest_dungeon_items(gives, owners) if a.dungeon_chests else {}
+    for key, item in chest_dungeon.values():
+        skull_dungeon[key] = item
+    if chest_dungeon:
+        print("Chests: %d dungeon items given as their dungeon's own, their words naming it" % len(chest_dungeon))
+
     # ---- the map files ----
     changed, sizes, fixes_done, drops_done, sized_files = collections.OrderedDict(), {}, 0, 0, 0
+    shown = chest_shown(gives)
+    shown.update((h, key) for h, (key, _) in chest_dungeon.items())
     for rel, (data, found) in files.items():
         try:
-            new = rewrite(data, chest_shown(gives))   # (the Master Sword: its item, bug 203)
+            new = rewrite(data, shown)   # (the Master Sword: its item, bug 203)
             if a.chest_size:   # (Chest size matches contents: CHEST_SIZES)
                 sized = chest_kinds(new if new is not None else data, gives)
                 if sized is not None:
@@ -14369,6 +14390,7 @@ def main():
     # (bug 203: a song has no pose of its own for the "You got" scene: its harp hung still over Link's face. Made a pick-up, as the
     #  songs a Gold Skulltula or a pot drops already were, it has the token's, and turns: seen without a window, 2026-12-04)
     pickups = sorted(set(pickups) | {i for i in gives.values() if i in SONG_ITEMS})
+    pickups = sorted(set(pickups) | {item for _, item in chest_dungeon.values()})   # (their packs: the dungeon's own is made from it)
     if pickups:
         def pack(name):
             if name == MASTER_PICKUP:   # (no pack of the game's: made from the Biggoron's item, master_item_pack)
@@ -14835,7 +14857,7 @@ def main():
                 table = shop_files.get("RSDB/" + n) or unpack(open(os.path.join(folder, n), "rb").read(), zs, dicts)
                 shop_files["RSDB/" + n] = table = pot_fall_rows(table, {k: (i, k) for k, i in skull_dungeon.items()})
                 shop_sizes["RSDB/" + (n[:-3] if n.lower().endswith(".zs") else n)] = len(table)
-            print("Gold Skulltulas: %d dungeon items dropped as their dungeon's own (%s)" % (len(skull_dungeon), ", ".join(sorted(skull_dungeon))))
+            print("Gold Skulltulas and chests: %d dungeon items given as their dungeon's own (%s)" % (len(skull_dungeon), ", ".join(sorted(skull_dungeon))))
         except (OSError, ValueError, struct.error, StopIteration, KeyError) as e:
             sys.exit("the Gold Skulltulas' dungeon drops: %s. Nothing written." % e)
     tier_files, tier_maps = {}, {}   # (a shelf of a family: its map for each tier, SHELF_TIERS; a map: its shelves of a family)

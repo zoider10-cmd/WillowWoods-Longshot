@@ -26,7 +26,7 @@ def main():
     ok = shown == {1: S.MASTER_PICKUP, 2: S.HAM, 3: "TBox_Rupee_Red"} and gives[1] == S.MASTER
     src = open(os.path.join(ROOT, "tools", "rando", "rando_seed.py"), encoding="utf-8").read()
     main_src = src[src.index("\ndef main("):]
-    ok = ok and "rewrite(data, chest_shown(gives))" in main_src and "chest_kinds(new if new is not None else data, gives)" in main_src
+    ok = ok and "shown = chest_shown(gives)" in main_src and "rewrite(data, shown)" in main_src and "chest_kinds(new if new is not None else data, gives)" in main_src
     ok = ok and "if MASTER in gives.values():" in main_src   # (its item is made whenever a spot gives the sword, not only a pot)
     # (and every song the seed gives is made a pick-up, for the token's pose and turn: its harp hung still over Link's face)
     ok = ok and "pickups = sorted(set(pickups) | {i for i in gives.values() if i in SONG_ITEMS})" in main_src
