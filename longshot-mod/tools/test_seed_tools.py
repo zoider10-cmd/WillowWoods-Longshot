@@ -298,6 +298,27 @@ def test_steps():
     assert on(True) is True and on(False) is False
 
 
+def test_seed_builder():
+    import seed_builder
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    settings = seed_builder.declared(os.path.join(repo, "willow-woods-settings"))
+    rows = [r for _t, _w, rs in seed_builder.placed(settings) for r in rs if not r.startswith("-")]
+    ids = [s["id"] for s in settings if s["id"] != "rando_seed"]
+    assert sorted(rows) == sorted(ids), "each setting in exactly one place: %s" % sorted(set(ids) ^ set(rows))
+    assert len(rows) == len(set(rows))
+    assert all(t != "More" for t, _w, _r in seed_builder.placed(settings)), "a setting no section names"
+    assert seed_builder.NEEDS_CHESTS <= set(ids)
+    starts = seed_builder.declared(os.path.join(repo, "willow-woods-start"))
+    groups = seed_builder.start_groups(starts)
+    assert [h for h, _ in groups][0] == "Swords" and len(groups) == len(seed_builder.START_GROUPS), groups
+    assert sum(len(i) for _h, i in groups) == len(starts)
+    have = seed_builder.current(settings[:3] + starts[:1], [{"id": "rando_chests", "value": 3.0}])
+    assert have["rando_seed"] == "" and have["rando_chests"] == 3 and have[starts[0]["id"]] is False
+    assert seed_builder.set_args({"a": True, "b": 1, "c": "5"}, {"a": False, "b": 1, "c": " 7 "}) == ["--set", "a=false", "--set", "c=7"]
+    assert seed_builder.seed_number_ok("") and seed_builder.seed_number_ok("2147483647")
+    assert not seed_builder.seed_number_ok("2147483648") and not seed_builder.seed_number_ok("-1") and not seed_builder.seed_number_ok("x")
+
+
 def test_pots():
     import tempfile
     import seed_to_mod

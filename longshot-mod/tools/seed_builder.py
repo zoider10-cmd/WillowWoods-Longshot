@@ -1,0 +1,566 @@
+"""Willow Woods for Longshot: the seed builder. A window, outside the game, with every seed setting and the starting
+items: Make a new seed makes one, Play makes one when the settings changed and starts the game. Nothing needs the game
+open, and the game never needs a restart for a setting.
+
+  python -I tools/seed_builder.py                      (the player's package: Longshot and the profile as Play finds them)
+  python -I tools/seed_builder.py --profile <folder> --longshot <Longshot.exe> [--rando <folder>] [--mods <folder>]
+                                  [--romfs <folder>]   (a test copy: as tools/longshot_seed.py takes them)
+
+The settings are the ones on the pages of the mods Willow Woods: seed settings and Willow Woods: starting items, as
+Longshot keeps them for the profile: the window reads them through `Longshot.exe mod settings` and writes the ones
+changed back the same way (`--set`), so the in-game pages and the window always say the same. The seed itself is
+tools/longshot_seed.py's (--menu-settings), run as the package's two .bat files run it; its words are shown in the
+window. The rows are laid out as in Willow Woods's launcher (its sections, launcher/Launcher.cs RandoSettings.Sections).
+
+Windows and Linux: tkinter, the Python's own window toolkit (the package's Python carries it: tools/make_package.py).
+Longshot is by the MagicBeanDev team and Longshot's contributors.
+"""
+import argparse
+import json
+import os
+import queue
+import subprocess
+import sys
+import threading
+
+try:
+    import tomllib
+except ImportError:   # (Python before 3.11: the pages' declarations are then read by the small reader below)
+    tomllib = None
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import longshot_seed  # noqa: E402
+
+SETTINGS_FOLDER, START_FOLDER = "willow-woods-settings", "willow-woods-start"
+
+# The sections and their rows, as Willow Woods's launcher has them (RandoSettings.Sections; its paired rows are two rows
+# here, side by side in its window). "-Words": a smaller heading over the rows after it. Each setting of the settings
+# page is in exactly one place (tools/test_seed_tools.py test_seed_builder); one not placed would show under "More".
+SECTIONS = (
+    ("What's shuffled", "where items can be", (
+        "-Where items hide", "rando_chests", "rando_heart_pieces", "rando_scrubs", "rando_pots",
+        "rando_skulltulas", "rando_skulltulas_day", "rando_quests", "rando_light_arrows", "rando_frogs", "rando_songs", "rando_ocarinas",
+        "rando_shops", "rando_shop_shelves", "rando_fairy_prices",
+        "-Which items take part", "rando_major", "rando_sword_shield", "rando_master_sword", "rando_gerudo_card", "rando_magic",
+        "-Dungeon items", "rando_keys", "rando_keyrings", "rando_boss_keys", "rando_maps", "rando_dungeon_rewards")),
+    ("Open world", "what's open from a new game's start", (
+        "rando_open_deku", "rando_open_forest", "rando_open_door", "rando_letter", "rando_ganon_bridge",
+        "rando_bridge_medallions", "rando_water_gate",
+        "-Items: how items work", "rando_progressive", "rando_ageless", "rando_ageless_items", "rando_ageless_tunics",
+        "-Goal: how the seed is won", "rando_triforce_hunt", "rando_triforce_need")),
+    ("Quality of life", "moves no item: can be changed for a seed being played", (
+        "-Faster", "rando_skip_intro", "rando_skip_cutscenes", "rando_fast_push", "rando_fast_crawl", "rando_skull_kid_fast",
+        "rando_skip_tower", "rando_any_fish", "rando_archery_wins",
+        "-Help", "rando_hints", "rando_house_hints", "rando_chest_size",
+        "-Easier", "rando_start_rupees", "rando_rupee_fill", "rando_ammo_pickups", "rando_infinite_ammo", "rando_epona_song",
+        "rando_free_scarecrow", "rando_castle_guards", "rando_gerudo_guards", "rando_soil_bottle", "rando_low_health")),
+    ("Experimental", "not finished: a seed may break or not be beatable", (
+        "rando_entrances", "rando_entrances_mix", "rando_boss_shuffle", "rando_jabu_adult", "rando_no_logic")),
+)
+# (as the launcher's NeedsChests: with Chests Off the seed maker shuffles nothing, so these rows are greyed out)
+NEEDS_CHESTS = {
+    "rando_heart_pieces", "rando_scrubs", "rando_pots", "rando_skulltulas", "rando_skulltulas_day", "rando_quests",
+    "rando_light_arrows", "rando_songs", "rando_ocarinas", "rando_shops", "rando_shop_shelves", "rando_fairy_prices",
+    "rando_major", "rando_sword_shield", "rando_master_sword", "rando_gerudo_card", "rando_magic", "rando_keys",
+    "rando_keyrings", "rando_boss_keys", "rando_maps", "rando_dungeon_rewards", "rando_triforce_hunt", "rando_triforce_need",
+    "rando_entrances", "rando_entrances_mix", "rando_boss_shuffle", "rando_no_logic"}
+# (the starting items page's headings, by the first item of each group: the page's own order, grouped as the game's
+# item screens are: tools/rando START_ITEMS)
+START_GROUPS = (("ks", "Swords"), ("ds", "Shields"), ("gt", "Tunics"), ("ib", "Boots"), ("dk", "Items"),
+                ("gb", "Upgrades"), ("fa", "Arrows and spells"), ("bo", "A bottle and the stone"),
+                ("zl", "Songs"))
+
+
+# ---- what the window shows and writes (no window: tools/test_seed_tools.py tests these) ----
+
+def declared(mod_folder):
+    """a page's settings as its mod.toml declares them: [{id, type, label, help, options, default}], in its order"""
+    path = os.path.join(mod_folder, "mod.toml")
+    with open(path, "rb") as f:
+        return list(tomllib.load(f).get("settings", []))
+
+
+def placed(settings):
+    """the settings page's ids in the window's order: [(section title, its words, [rows])], a row a setting's id or
+    "-Words"; the settings no section names last, under "More"; the seed's number is not a row (it is above them)"""
+    known = {s["id"] for s in settings}
+    out, used = [], set()
+    for title, words, rows in SECTIONS:
+        keep = [r for r in rows if r.startswith("-") or r in known]
+        used.update(r for r in keep if not r.startswith("-"))
+        out.append((title, words, keep))
+    more = [s["id"] for s in settings if s["id"] not in used and s["id"] != "rando_seed"]
+    if more:
+        out.append(("More", "settings newer than this window's layout", more))
+    return out
+
+
+def start_groups(settings):
+    """the starting items page's toggles in groups: [(heading, [ids])], the page's order kept"""
+    heads = {"start_" + code: name for code, name in START_GROUPS}
+    out = []
+    for s in settings:
+        if not s["id"].startswith("start_"):
+            continue
+        if s["id"] in heads or not out:
+            out.append((heads.get(s["id"], "Items"), []))
+        out[-1][1].append(s["id"])
+    return out
+
+
+def current(declarations, listed):
+    """{id: value}: Longshot's values (`mod settings`' rows) where it has them, else the declaration's default"""
+    have = {row["id"]: row.get("value") for row in listed or []}
+    out = {}
+    for s in declarations:
+        v = have.get(s["id"], s.get("default"))
+        if s["type"] == "toggle":
+            out[s["id"]] = bool(v)
+        elif s["type"] == "choice":
+            out[s["id"]] = int(v or 0)
+        else:
+            out[s["id"]] = "" if v is None else str(v)
+    return out
+
+
+def set_args(before, now):
+    """`mod settings <id>`'s --set arguments for the values changed: a toggle true/false, a choice its number, a text as it
+    is (the seed's number: digits alone)"""
+    out = []
+    for key, value in now.items():
+        if before.get(key) == value:
+            continue
+        if isinstance(value, bool):
+            text = "true" if value else "false"
+        elif isinstance(value, int):
+            text = str(value)
+        else:
+            text = str(value).strip()
+        out += ["--set", "%s=%s" % (key, text)]
+    return out
+
+
+def seed_number_ok(text):
+    """whether a seed's number as typed can be used: empty (a new one each time) or 0 to 2147483647"""
+    text = text.strip()
+    return not text or (text.isdigit() and int(text) <= 2147483647)
+
+
+# ---- Longshot ----
+
+def no_window():
+    """subprocess's flags so a console program shows no window on Windows"""
+    return {"creationflags": 0x08000000} if os.name == "nt" else {}   # (CREATE_NO_WINDOW)
+
+
+def read_page(longshot, profile, mod_id):
+    """`mod settings`' rows for a mod of the profile, or None when the profile has no such mod yet"""
+    ran = subprocess.run([longshot, "--profile", profile, "--output", "json", "mod", "settings", mod_id],
+                         capture_output=True, text=True, encoding="utf-8", errors="replace", **no_window())
+    try:
+        said = json.loads(ran.stdout)
+    except ValueError:
+        return None
+    return said["result"]["settings"] if said.get("ok") else None
+
+
+def write_page(longshot, profile, mod_id, args):
+    """the values changed written to Longshot's profile; Longshot's words when it refused (else None)"""
+    if not args:
+        return None
+    ran = subprocess.run([longshot, "--profile", profile, "--output", "json", "mod", "settings", mod_id] + args,
+                         capture_output=True, text=True, encoding="utf-8", errors="replace", **no_window())
+    try:
+        said = json.loads(ran.stdout)
+    except ValueError:
+        return (ran.stdout + ran.stderr)[-400:] or "no answer"
+    return None if said.get("ok") else json.dumps(said.get("error", said))[:400]
+
+
+class Paths:
+    """where Longshot, the profile, the seed maker and the mods are: the arguments, else the package's own (Play's
+    choices, kept in willow-woods.json beside it)"""
+
+    def __init__(self, a):
+        import longshot_play
+        self.package = not a.profile
+        kept = {}
+        if self.package and os.path.isfile(longshot_play.KEPT):
+            try:
+                with open(longshot_play.KEPT, encoding="utf-8") as f:
+                    kept = json.load(f)
+            except (OSError, ValueError):
+                kept = {}
+        self.data = longshot_play.longshot_data()
+        self.longshot = a.longshot or (kept.get("longshot") if kept.get("longshot") and os.path.isfile(kept["longshot"]) else None) \
+            or longshot_play.find_longshot(self.data)
+        self.profile = a.profile or (kept.get("profile") if kept.get("profile") and os.path.isfile(os.path.join(kept["profile"], "profile.json")) else None)
+        root = longshot_play.ROOT
+        self.rando = a.rando or (os.path.join(root, "rando") if self.package else longshot_seed.RANDO)
+        self.mods = a.mods or (os.path.join(root, "mods") if self.package else None)
+        self.romfs = a.romfs
+        self.kept_file = longshot_play.KEPT if self.package else None
+
+    def profiles(self):
+        import longshot_play
+        return longshot_play.profiles(self.data)
+
+    def keep(self):
+        """the package's choices kept for Play (willow-woods.json)"""
+        if not self.kept_file:
+            return
+        with open(self.kept_file, "w", encoding="utf-8", newline="\n") as f:
+            json.dump({"longshot": self.longshot, "profile": self.profile}, f, indent=2)
+            f.write("\n")
+
+    def seed_args(self, play):
+        """tools/longshot_seed.py's arguments: the settings as Longshot keeps them; Play: a seed only when they changed,
+        then the game; Make a new seed: a seed whatever they are"""
+        args = ["--profile", self.profile, "--rando", self.rando, "--longshot", self.longshot, "--menu-settings"]
+        if self.mods:
+            args += ["--mods", self.mods]
+        if self.romfs:
+            args += ["--romfs", self.romfs]
+        return args + (["--if-changed", "--play"] if play else [])
+
+    def page_folder(self, folder):
+        """a page's mod folder to read its declarations from: the mods to copy, else the profile's own"""
+        for base in (self.mods, os.path.join(self.profile or "", "mods")):
+            if base and os.path.isfile(os.path.join(base, folder, "mod.toml")):
+                return os.path.join(base, folder)
+        return None
+
+
+# ---- the window ----
+
+def run_window(paths):
+    import tkinter as tk
+    from tkinter import messagebox, ttk
+
+    root = tk.Tk()
+    root.title("Willow Woods for Longshot: seed builder")
+    root.geometry("860x700")
+    root.minsize(640, 480)
+
+    if not paths.longshot:
+        messagebox.showerror("Seed builder", "Longshot was not found on this PC. Install Longshot and start it once, then try again.")
+        return
+    if not paths.profile:
+        paths.profile = ask_profile(root, paths.profiles())
+        if not paths.profile:
+            return
+        paths.keep()
+    settings_dir, start_dir = paths.page_folder(SETTINGS_FOLDER), paths.page_folder(START_FOLDER)
+    if not settings_dir:
+        messagebox.showerror("Seed builder", "The Willow Woods mods were not found (mods/willow-woods-settings).")
+        return
+    settings = declared(settings_dir)
+    starts = declared(start_dir) if start_dir else []
+    by_id = {s["id"]: s for s in settings + starts}
+
+    status = tk.StringVar(value="Reading the settings from Longshot...")
+    values = {}   # (id -> tk variable)
+    widgets = {}  # (id -> the row's widgets, greyed out with Chests Off)
+    before = {"settings": {}, "start": {}}
+
+    # the top: the profile and the seed's number
+    top = ttk.Frame(root, padding=(10, 8))
+    top.pack(fill="x")
+    ttk.Label(top, text="Profile:").pack(side="left")
+    ttk.Label(top, text=profile_name(paths.profile), font=("TkDefaultFont", 9, "bold")).pack(side="left", padx=(4, 18))
+    ttk.Label(top, text="Seed number:").pack(side="left")
+    seed_var = tk.StringVar()
+    seed_entry = ttk.Entry(top, textvariable=seed_var, width=14)
+    seed_entry.pack(side="left", padx=4)
+    ttk.Label(top, text="(empty: a new one each time)").pack(side="left")
+    values["rando_seed"] = seed_var
+
+    # the help line: the setting under the mouse
+    help_var = tk.StringVar(value="Point at a setting to read what it does.")
+    help_box = ttk.Label(root, textvariable=help_var, wraplength=820, justify="left", padding=(10, 4), relief="groove")
+
+    def explain(key):
+        s = by_id.get(key)
+        if s:
+            help_var.set("%s: %s" % (s["label"], s.get("help") or ""))
+
+    tabs = ttk.Notebook(root)
+    tabs.pack(fill="both", expand=True, padx=8)
+
+    def scrolled(parent):
+        """a frame that scrolls (the mouse wheel over it too)"""
+        outer = ttk.Frame(parent)
+        canvas = tk.Canvas(outer, highlightthickness=0)
+        bar = ttk.Scrollbar(outer, orient="vertical", command=canvas.yview)
+        inner = ttk.Frame(canvas, padding=(10, 6))
+        inner.bind("<Configure>", lambda _e: canvas.configure(scrollregion=canvas.bbox("all")))
+        canvas.create_window((0, 0), window=inner, anchor="nw")
+        canvas.configure(yscrollcommand=bar.set)
+        canvas.pack(side="left", fill="both", expand=True)
+        bar.pack(side="right", fill="y")
+
+        def wheel(e):
+            delta = -1 if (getattr(e, "num", 0) == 4 or e.delta > 0) else 1
+            canvas.yview_scroll(delta, "units")
+        for w in (canvas, inner):
+            w.bind("<Enter>", lambda _e: (root.bind_all("<MouseWheel>", wheel), root.bind_all("<Button-4>", wheel), root.bind_all("<Button-5>", wheel)))
+            w.bind("<Leave>", lambda _e: (root.unbind_all("<MouseWheel>"), root.unbind_all("<Button-4>"), root.unbind_all("<Button-5>")))
+        return outer, inner
+
+    def row(parent, r, key):
+        s = by_id[key]
+        label = ttk.Label(parent, text=s["label"])
+        label.grid(row=r, column=0, sticky="w", padx=(12, 10), pady=2)
+        if s["type"] == "toggle":
+            var = tk.BooleanVar()
+            w = ttk.Checkbutton(parent, variable=var, text="On")
+        elif s["type"] == "choice":
+            var = tk.IntVar()
+            names = list(s.get("options", []))
+            w = ttk.Combobox(parent, values=names, state="readonly", width=24)
+            w.bind("<<ComboboxSelected>>", lambda _e, v=var, c=w: (v.set(c.current()), chests_changed()))
+            var.trace_add("write", lambda *_a, v=var, c=w, n=names: c.current(v.get()) if 0 <= v.get() < len(n) else None)
+        else:
+            var = tk.StringVar()
+            w = ttk.Entry(parent, textvariable=var, width=26)
+        w.grid(row=r, column=1, sticky="w", pady=2)
+        for x in (label, w):
+            x.bind("<Enter>", lambda _e, k=key: explain(k))
+        values[key] = var
+        widgets[key] = (label, w)
+
+    for title, words, rows in placed(settings):
+        outer, inner = scrolled(tabs)
+        tabs.add(outer, text=title)
+        ttk.Label(inner, text=words, foreground="#666").grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 6))
+        r = 1
+        for entry in rows:
+            if entry.startswith("-"):
+                ttk.Label(inner, text=entry[1:], font=("TkDefaultFont", 10, "bold")).grid(row=r, column=0, columnspan=2, sticky="w", pady=(10, 2))
+            else:
+                row(inner, r, entry)
+            r += 1
+    if starts:
+        outer, inner = scrolled(tabs)
+        tabs.add(outer, text="Starting items")
+        ttk.Label(inner, text="A new game starts with the items ticked; they are taken out of the shuffle (a song stays in it).",
+                  foreground="#666").grid(row=0, column=0, columnspan=4, sticky="w", pady=(0, 6))
+        r = 1
+        for heading, ids in start_groups(starts):
+            ttk.Label(inner, text=heading, font=("TkDefaultFont", 10, "bold")).grid(row=r, column=0, columnspan=4, sticky="w", pady=(10, 2))
+            r += 1
+            for n, key in enumerate(ids):
+                var = tk.BooleanVar()
+                w = ttk.Checkbutton(inner, variable=var, text=by_id[key]["label"])
+                w.grid(row=r + n // 4, column=n % 4, sticky="w", padx=(12, 16), pady=1)
+                w.bind("<Enter>", lambda _e, k=key: explain(k))
+                values[key] = var
+            r += (len(ids) + 3) // 4
+        bar = ttk.Frame(inner)
+        bar.grid(row=r, column=0, columnspan=4, sticky="w", pady=(12, 0))
+        ttk.Button(bar, text="None", command=lambda: [values[s["id"]].set(False) for s in starts]).pack(side="left")
+
+    help_box.pack(fill="x", padx=8, pady=(6, 0))
+
+    # the bottom: the buttons, the progress and the seed maker's words
+    bottom = ttk.Frame(root, padding=(8, 6))
+    bottom.pack(fill="x")
+    make_b = ttk.Button(bottom, text="Make a new seed")
+    play_b = ttk.Button(bottom, text="Play")
+    make_b.pack(side="left")
+    play_b.pack(side="left", padx=6)
+    bar = ttk.Progressbar(bottom, mode="indeterminate", length=160)
+    bar.pack(side="left", padx=10)
+    ttk.Label(bottom, textvariable=status).pack(side="left")
+    log = tk.Text(root, height=7, wrap="word", state="disabled", font=("TkFixedFont", 9))
+    log.pack(fill="both", padx=8, pady=(0, 8))
+
+    def say(line):
+        log.configure(state="normal")
+        log.insert("end", line.rstrip("\n") + "\n")
+        log.see("end")
+        log.configure(state="disabled")
+
+    def chests_changed():
+        off = values["rando_chests"].get() == 0 if "rando_chests" in values else False
+        for key, (label, w) in widgets.items():
+            if key in NEEDS_CHESTS:
+                state = "disabled" if off else ("readonly" if isinstance(w, ttk.Combobox) else "normal")
+                w.configure(state=state)
+                label.configure(foreground="#999" if off else "")
+
+    def now(decls):
+        out = {}
+        for s in decls:
+            v = values.get(s["id"])
+            if v is not None:
+                out[s["id"]] = v.get()
+        return out
+
+    def busy(on, words):
+        status.set(words)
+        for b in (make_b, play_b):
+            b.configure(state="disabled" if on else "normal")
+        if on:
+            bar.start(12)
+        else:
+            bar.stop()
+            bar["value"] = 0
+
+    lines = queue.Queue()
+
+    def pump():
+        try:
+            while True:
+                kind, text = lines.get_nowait()
+                if kind == "line":
+                    say(text)
+                elif kind == "loaded":
+                    for key, value in text.items():
+                        if key in values:
+                            values[key].set(value)
+                    chests_changed()
+                    busy(False, "Ready.")
+                elif kind == "done":
+                    code, play = text
+                    if code == 0 and play:
+                        busy(False, "The game is starting.")
+                        root.after(2500, root.destroy)
+                    else:
+                        busy(False, "Done." if code == 0 else "Stopped: read the words above.")
+        except queue.Empty:
+            pass
+        root.after(100, pump)
+
+    def load():
+        got = {}
+        for decls, folder, key in ((settings, SETTINGS_FOLDER, "settings"), (starts, START_FOLDER, "start")):
+            mod_id = next((m for m, f in longshot_seed.MODS if f == folder), None)
+            listed = read_page(paths.longshot, paths.profile, mod_id) if mod_id else None
+            before[key] = current(decls, listed)
+            got.update(before[key])
+            if listed is None:
+                lines.put(("line", "(%s: not in the profile yet; the defaults are shown. Make a new seed adds it.)" % folder))
+        lines.put(("loaded", got))
+
+    def go(play):
+        typed = seed_var.get().strip()
+        if not seed_number_ok(typed):
+            messagebox.showwarning("Seed builder", "The seed's number is 0 to 2147483647, or empty for a new one each time.")
+            return
+        if values.get("rando_chests") is not None and values["rando_chests"].get() == 0:
+            messagebox.showwarning("Seed builder", "Chests is Off: the seed maker shuffles nothing. Pick Chests first (What's shuffled).")
+            return
+        if longshot_seed.game_running():
+            messagebox.showwarning("Seed builder", "Longshot's game is running: close it first.")
+            return
+        busy(True, "Making the seed (about a minute)..." if not play else "Getting ready to play...")
+        want = {"settings": now(settings), "start": now(starts)}
+        threading.Thread(target=work, args=(play, want), daemon=True).start()
+
+    def work(play, want):
+        try:
+            if paths.mods:   # (the mods into the profile first, so Longshot knows the pages the values are for)
+                mods_dir = os.path.join(paths.profile, "mods")
+                os.makedirs(mods_dir, exist_ok=True)
+                longshot_seed.copy_mods(paths.mods, mods_dir)
+                longshot_seed.list_mods(os.path.join(paths.profile, "profile.json"), mods_dir, None)
+            for key, folder in (("settings", SETTINGS_FOLDER), ("start", START_FOLDER)):
+                mod_id = next((m for m, f in longshot_seed.MODS if f == folder), None)
+                if not want[key] or not mod_id:
+                    continue
+                refused = write_page(paths.longshot, paths.profile, mod_id, set_args(before[key], want[key]))
+                if refused:
+                    lines.put(("line", "Longshot did not take the settings of %s: %s" % (folder, refused)))
+                    lines.put(("done", (1, False)))
+                    return
+                before[key] = dict(want[key])
+            cmd = [sys.executable, "-I", "-X", "utf8", os.path.join(HERE, "longshot_seed.py")] + paths.seed_args(play)
+            ran = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
+                                   errors="replace", **no_window())
+            for line in ran.stdout:
+                lines.put(("line", line))
+            lines.put(("done", (ran.wait(), play)))
+        except Exception as e:   # (shown in the window: a player has no console to read)
+            lines.put(("line", "%s: %s" % (type(e).__name__, e)))
+            lines.put(("done", (1, False)))
+
+    make_b.configure(command=lambda: go(False))
+    play_b.configure(command=lambda: go(True))
+    busy(True, "Reading the settings from Longshot...")
+    threading.Thread(target=load, daemon=True).start()
+    root.after(100, pump)
+    root.mainloop()
+
+
+def profile_name(folder):
+    """a profile's name as Longshot's launcher shows it (its profile.json), else its folder's"""
+    try:
+        with open(os.path.join(folder, "profile.json"), encoding="utf-8") as f:
+            return str(json.load(f).get("name") or os.path.basename(folder.rstrip("\\/")))
+    except (OSError, ValueError):
+        return os.path.basename(folder.rstrip("\\/"))
+
+
+def ask_profile(root, found):
+    """the Longshot profile to add Willow Woods to, picked from a list (the first time, in the package)"""
+    import tkinter as tk
+    from tkinter import ttk
+    win = tk.Toplevel(root)
+    win.title("Pick a Longshot profile")
+    win.transient(root)
+    ttk.Label(win, padding=10, wraplength=460, justify="left",
+              text="Willow Woods is added to one Longshot profile: its mods, its seed and its settings. Use a profile of its "
+                   "own (in Longshot's launcher: a new profile, or a copy of yours): saves of other games do not fit a "
+                   "randomizer seed.").pack(fill="x")
+    box = tk.Listbox(win, height=min(12, max(3, len(found))), width=70)
+    for name, folder in found:
+        box.insert("end", "%s   (%s)" % (name, folder))
+    box.pack(fill="both", expand=True, padx=10)
+    picked = {}
+
+    def ok():
+        if box.curselection():
+            picked["folder"] = found[box.curselection()[0]][1]
+        win.destroy()
+    ttk.Button(win, text="Use this profile", command=ok).pack(pady=10)
+    win.grab_set()
+    root.wait_window(win)
+    return picked.get("folder")
+
+
+def hide_console():
+    """the console window the package's .bat opens, hidden: the window is the builder (Windows)"""
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+        w = ctypes.windll.kernel32.GetConsoleWindow()
+        if w:
+            ctypes.windll.user32.ShowWindow(w, 0)
+    except (OSError, AttributeError):
+        pass
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    p.add_argument("--profile", help="the Longshot profile's folder (left out: the package's choice, asked the first time)")
+    p.add_argument("--longshot", help="Longshot.exe (left out: the newest on this PC)")
+    p.add_argument("--rando", help="the folder rando_seed.py is in")
+    p.add_argument("--mods", help="the Willow Woods mods to copy into the profile")
+    p.add_argument("--romfs", help="the game's RomFS, extracted")
+    p.add_argument("--console", action="store_true", help="keep the console window (to read errors)")
+    a = p.parse_args(argv)
+    try:
+        import tkinter  # noqa: F401
+    except ImportError:
+        raise SystemExit("This Python has no tkinter, the window toolkit the seed builder needs. On Linux: install your "
+                         "system's python3-tk (or tkinter) package. The Play and Make a new seed files work without it.")
+    if not a.console:
+        hide_console()
+    run_window(Paths(a))
+
+
+if __name__ == "__main__":
+    main()

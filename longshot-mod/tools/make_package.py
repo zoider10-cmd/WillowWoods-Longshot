@@ -5,9 +5,10 @@ needs installing on their PC.
         whose tools/rando is the seed maker, default this one>] [--ref <its commit, default HEAD>]
 
   <out>/
-    Play Willow Woods.bat, Make a new seed.bat, README.txt, LICENSE
+    Seed builder.bat, Play Willow Woods.bat, Make a new seed.bat, README.txt, LICENSE
     python/    the Python given, its standard library and zstandard alone (Willow Woods's builder ships one: its
-               tools/python; the PSF licence is in it)
+               tools/python; the PSF licence is in it), and tkinter for the seed builder's window (--tkinter: the
+               package Python's own, else the one of the Python running this)
     rando/     Willow Woods's seed maker, tools/rando of its repository at the commit (git archive: committed files only)
     tools/     this repository's seed tools (longshot_play.py and what it runs)
     mods/      the Longshot mods: willow-woods (the script), the two code patch mods, the two settings mods
@@ -27,13 +28,14 @@ import tarfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
-TOOLS = ("longshot_play.py", "longshot_seed.py", "seed_to_mod.py", "skip_table.py", "make_wheel_patch.py", "make_boots_patch.py", "make_clock_patch.py", "ring_fix.py", "vine_catch.py")
+TOOLS = ("longshot_play.py", "seed_builder.py", "longshot_seed.py", "seed_to_mod.py", "skip_table.py", "make_wheel_patch.py", "make_boots_patch.py", "make_clock_patch.py", "ring_fix.py", "vine_catch.py")
 MODS = ("willow-woods", "willow-woods-wheel", "willow-woods-boots", "willow-woods-settings", "willow-woods-start", "willow-woods-crawl", "willow-woods-scarecrow", "willow-woods-pots", "willow-woods-clock", "willow-woods-quests")
 # (a mod's folders that are this PC's alone: the seed's data and the map pictures, made of the game; the API's types and
 # the tests, a developer's; a code patch's file, written again by its tool as the mods are installed)
 MOD_NOT = ("data", "maps", "types", "test", "node_modules", "exefs", "patches")
-# (the standard library's parts the seed maker never loads: tests, the IDE, Tk, the installers)
-LIB_NOT = ("site-packages", "test", "idlelib", "tkinter", "turtledemo", "ensurepip", "venv", "pydoc_data", "lib2to3", "__phello__")
+# (the standard library's parts the tools never load: tests, the IDE, the installers. tkinter stays: the seed builder's
+# window)
+LIB_NOT = ("site-packages", "test", "idlelib", "turtledemo", "ensurepip", "venv", "pydoc_data", "lib2to3", "__phello__")
 # (tools/rando's folders the seed maker does not load: the Archipelago world's source, whose README names a folder of
 # the PC it was written on)
 RANDO_NOT = ("archipelago", "install.ps1")   # (and Willow Woods's own installer script, no use here)
@@ -43,6 +45,10 @@ PLAY = """@echo off
 rem Willow Woods on Longshot: makes a seed when the settings picked in Longshot's menu changed, then starts the game.
 "%~dp0python\\python.exe" -I -X utf8 "%~dp0tools\\longshot_play.py" %*
 if errorlevel 1 pause
+"""
+BUILDER = """@echo off
+rem Willow Woods on Longshot: the seed builder, a window with every setting and the starting items. Close the game first.
+start "" "%~dp0python\\python.exe" -I -X utf8 "%~dp0tools\\seed_builder.py" %*
 """
 NEW = """@echo off
 rem Willow Woods on Longshot: makes a new seed from the settings picked in Longshot's menu. Close the game first.
@@ -62,15 +68,16 @@ First time
    it, and starts the game.
 3. Longshot asks about the mods' permissions, and warns about two small code patches (the R item wheel, and young
    Link's boots): accept them to use them. Longshot then rebuilds the game, a few minutes, once.
-4. In the game, open Longshot's menu, Mods:
-     "Willow Woods: seed settings"    the randomizer's settings (set Chests first: with Chests Off no seed is made)
-     "Willow Woods: starting items"   what a new game starts with
-   Close the game.
-5. Double-click "Play Willow Woods.bat" again. The first seed takes longer: the game's files are made ready for the
+4. Close the game. Double-click "Seed builder.bat": a window with every randomizer setting and the starting items
+   (set Chests first: with Chests Off no seed is made). Press Play: it makes the seed and starts the game. The first
+   seed takes longer: the game's files are made ready for the
    seed maker once (about a minute, and 14 GB kept in the profile's folder). Then start a new game.
 
 After that
-- "Play Willow Woods.bat" starts the game. When you changed the settings in the menu, it makes a new seed first.
+- "Seed builder.bat" is where the settings are changed, with the game closed: Make a new seed, or Play (a new seed
+  first when the settings changed). The same settings are on the pages "Willow Woods: seed settings" and "Willow Woods:
+  starting items" in Longshot's menu, Mods; changed there, they take effect at the next Play.
+- "Play Willow Woods.bat" starts the game. When you changed the settings, it makes a new seed first.
 - "Make a new seed.bat" makes a new seed with the same settings.
 - A new seed needs a new game: a save belongs to the seed it was started with.
 - The Checks page (Longshot's menu, Mods, Willow Woods) lists the seed's checks and takes Link to them.
@@ -90,8 +97,22 @@ def clean(names):
     return lambda folder, items: [i for i in items if i == "__pycache__" or i.endswith((".pyc", ".pyo")) or i in names]
 
 
-def copy_python(src, dst):
-    """the Python folder with its standard library and SITE alone"""
+def tkinter_folder(src, given):
+    """the tkinter package to put in the package's Python: given, else the Python folder's own, else the one of the
+    Python running this (its _tkinter and Tcl/Tk DLLs are the package Python's own: Tcl 9 carries its library inside
+    its DLL. 2026-12-07: the 3.15 tkinter on the builder's 3.14 Python opened the window, Tk 9.0.4); None: none found"""
+    for folder in (given, os.path.join(src, "Lib", "tkinter")):
+        if folder and os.path.isfile(os.path.join(folder, "__init__.py")):
+            return folder
+    try:
+        import tkinter
+        return os.path.dirname(tkinter.__file__)
+    except ImportError:
+        return None
+
+
+def copy_python(src, dst, tk=None):
+    """the Python folder with its standard library and SITE alone, tkinter added (tk) when it has none"""
     os.makedirs(dst)
     for name in os.listdir(src):
         path = os.path.join(src, name)
@@ -101,6 +122,8 @@ def copy_python(src, dst):
             shutil.copytree(path, os.path.join(dst, name), ignore=clean(LIB_NOT))
         elif name != "Scripts":
             shutil.copytree(path, os.path.join(dst, name), ignore=clean(()))
+    if tk and not os.path.isdir(os.path.join(dst, "Lib", "tkinter")):
+        shutil.copytree(tk, os.path.join(dst, "Lib", "tkinter"), ignore=clean(("test",)))
     site_src, site_dst = os.path.join(src, "Lib", "site-packages"), os.path.join(dst, "Lib", "site-packages")
     os.makedirs(site_dst)
     for name in os.listdir(site_src) if os.path.isdir(site_src) else []:
@@ -137,11 +160,15 @@ def main():
     p.add_argument("--willow-woods", default=os.path.normpath(os.path.join(REPO, "..")),
                    help="the repository whose tools/rando is the seed maker (left out: this one, whose seed maker the port keeps)")
     p.add_argument("--ref", default="HEAD", help="its commit (default HEAD): committed files alone are taken")
+    p.add_argument("--tkinter", help="a tkinter package folder for the seed builder (left out: found, tkinter_folder)")
     a = p.parse_args()
     if os.path.exists(a.out) and os.listdir(a.out):
         raise SystemExit("%s is not empty: give a new folder" % a.out)
     os.makedirs(a.out, exist_ok=True)
-    copy_python(a.python, os.path.join(a.out, "python"))
+    tk = tkinter_folder(a.python, a.tkinter)
+    if not tk:
+        raise SystemExit("no tkinter found for the seed builder's window: give --tkinter <a Python's Lib/tkinter>")
+    copy_python(a.python, os.path.join(a.out, "python"), tk)
     licence = copy_rando(a.willow_woods, a.ref, os.path.join(a.out, "rando"))
     os.makedirs(os.path.join(a.out, "tools"))
     for name in TOOLS:
@@ -154,7 +181,7 @@ def main():
     with open(os.path.join(data, "seed.json"), "w", encoding="utf-8", newline="\n") as f:
         json.dump(SEED_NONE, f)
         f.write("\n")
-    for name, text in (("Play Willow Woods.bat", PLAY), ("Make a new seed.bat", NEW), ("README.txt", README)):
+    for name, text in (("Seed builder.bat", BUILDER), ("Play Willow Woods.bat", PLAY), ("Make a new seed.bat", NEW), ("README.txt", README)):
         with open(os.path.join(a.out, name), "w", encoding="utf-8", newline="\r\n") as f:
             f.write(text)
     if licence:
