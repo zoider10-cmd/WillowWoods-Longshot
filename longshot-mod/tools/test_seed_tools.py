@@ -205,6 +205,33 @@ def test_play():
         with open(os.path.join(profile, "profile.json"), "w", encoding="utf-8") as f:
             json.dump({"version": "gone"}, f)
         assert longshot_play.profile_longshot(data, profile) is None and longshot_play.profile_longshot(None, profile) is None
+        # (a profile with saves of its own, Willow Woods never added: asked about; yes uses it, else the list again)
+        assert not longshot_play.saves_at_risk(profile), "no saves"
+        os.makedirs(os.path.join(profile, "saves", "slot"))
+        assert not longshot_play.saves_at_risk(profile), "an empty saves folder"
+        open(os.path.join(profile, "saves", "slot", "progress.sav"), "wb").close()
+        assert longshot_play.saves_at_risk(profile), "the player's saves"
+        found = [("Mine", profile)]
+        said = []
+        answers = iter(["1", "no", "1", "yes"])
+        assert longshot_play.choose(found, ask=lambda _q: next(answers), say=said.append) == profile
+        assert sum("already has saves" in line for line in said) == 2, said
+        os.makedirs(os.path.join(profile, "willow-woods-seed-maker"))
+        assert not longshot_play.saves_at_risk(profile), "Willow Woods's own profile: its saves are the randomizer's"
+    with tempfile.TemporaryDirectory() as folder:   # (profile.json: only "mods" changed, written whole)
+        path = os.path.join(folder, "profile.json")
+        mine = {"v": 1, "name": "Mine", "game": "g.nup", "licenses": {"amd": "x"}, "mods_recorded": 1,
+                "mods": [{"id": "someone/other", "path": "mods/other", "on": True, "granted": ["state.read"]},
+                         {"id": "willowwoods/willow-woods", "path": "mods/willow-woods", "on": True, "granted": ["storage"]}]}
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(mine, f)
+        os.makedirs(os.path.join(folder, "mods", "willow-woods"))
+        longshot_seed.list_mods(path, os.path.join(folder, "mods"), True)
+        with open(path, encoding="utf-8") as f:
+            now = json.load(f)
+        assert {k: v for k, v in now.items() if k != "mods"} == {k: v for k, v in mine.items() if k != "mods"}, "Longshot's keys kept"
+        assert mine["mods"][0] in now["mods"] and mine["mods"][1] in now["mods"], "another mod and the grants kept"
+        assert sorted(os.listdir(folder)) == ["mods", "profile.json", "profile.json.before-seed"], "no half-written file left"
 
 
 def test_open_flags():

@@ -371,9 +371,13 @@ def list_mods(profile_path, mods_dir, ageless_items, crawl=None, scarecrow=None,
     if json.dumps(profile, sort_keys=True) == before:
         return
     shutil.copyfile(profile_path, profile_path + ".before-seed")
-    with open(profile_path, "w", encoding="utf-8", newline="\n") as f:
+    # (written whole beside it, then put in its place: a stop halfway never leaves Longshot a broken profile.json.
+    # Only "mods" is changed: every other key, every other mod and each mod's grants stay as Longshot wrote them)
+    new = profile_path + ".willow-woods-new"
+    with open(new, "w", encoding="utf-8", newline="\n") as f:
         json.dump(profile, f, indent=2)
         f.write("\n")
+    os.replace(new, profile_path)
 
 
 def copy_mods(repo, mods_dir):

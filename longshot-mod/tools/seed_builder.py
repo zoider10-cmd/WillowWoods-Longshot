@@ -253,7 +253,7 @@ def run_window(paths):
             messagebox.showerror("Seed builder", "No Longshot profile was found on this PC. Start Longshot once and make a "
                                  "profile for Willow Woods in its launcher (a new one, or a copy of yours), then try again.")
             return
-        paths.profile = ask_profile(root, found)
+        paths.profile = pick_profile(root, found)
         if not paths.profile:
             messagebox.showinfo("Seed builder", "No profile was picked: nothing was changed.")
             return
@@ -293,7 +293,7 @@ def run_window(paths):
         found = paths.profiles()
         if paths.profile and not any(os.path.normcase(f) == os.path.normcase(paths.profile) for _n, f in found):
             found.append((profile_name(paths.profile), paths.profile))
-        picked = ask_profile(root, found)
+        picked = pick_profile(root, found)
         if not picked or os.path.normcase(picked) == os.path.normcase(paths.profile or ""):
             return
         paths.profile = picked
@@ -540,6 +540,20 @@ def profile_name(folder):
             return str(json.load(f).get("name") or os.path.basename(folder.rstrip("\\/")))
     except (OSError, ValueError):
         return os.path.basename(folder.rstrip("\\/"))
+
+
+def pick_profile(root, found):
+    """ask_profile, and a profile with saves of its own that Willow Woods was never added to asked about again (No, the
+    default: the list again)"""
+    from tkinter import messagebox
+    import longshot_play
+    while True:
+        picked = ask_profile(root, found)
+        if not picked or not longshot_play.saves_at_risk(picked):
+            return picked
+        if messagebox.askyesno("Seed builder", (longshot_play.SAVES_WARNING % profile_name(picked)) + "\n\nUse it anyway?",
+                               icon="warning", default="no"):
+            return picked
 
 
 def ask_profile(root, found):

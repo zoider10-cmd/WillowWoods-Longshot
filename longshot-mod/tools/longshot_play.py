@@ -68,7 +68,35 @@ def profiles(data):
     return sorted(out, key=lambda p: p[0].lower())
 
 
+SAVES_WARNING = ("The profile %s already has saves, and Willow Woods has never been added to it. Willow Woods changes the "
+                 "game for every save of the profile it is in: a save of the normal game played with it can be spoiled, "
+                 "and Willow Woods's saves would sit among yours. Use a profile of its own instead (in Longshot's "
+                 "launcher: a new profile, or a copy of yours).")
+
+
+def saves_at_risk(profile):
+    """whether the profile has saves of its own and Willow Woods was never added to it (no seed maker's folder): the
+    player's normal saves, which the randomizer's mods would be played over (2026-12-07: the second PC's first test
+    went into its default profile)"""
+    saves = os.path.join(profile, "saves")
+    if os.path.isdir(os.path.join(profile, "willow-woods-seed-maker")) or not os.path.isdir(saves):
+        return False
+    return any(names for _r, _d, names in os.walk(saves))
+
+
 def choose(found, ask=input, say=print):
+    """the profile the player picks from the list, or a folder they type; None when they give up. A profile with saves
+    of its own asks again (saves_at_risk)"""
+    while True:
+        picked = choose_one(found, ask, say)
+        if not picked or not saves_at_risk(picked):
+            return picked
+        say(SAVES_WARNING % picked)
+        if ask("Use it anyway? Type yes to use it, anything else to pick another: ").strip().lower() == "yes":
+            return picked
+
+
+def choose_one(found, ask=input, say=print):
     """the profile the player picks from the list, or a folder they type; None when they give up"""
     say("Willow Woods is added to one Longshot profile: its mods, its seed and its settings.")
     say("Use a profile of its own (in Longshot's launcher: a new profile, or a copy of yours): saves of other games")
