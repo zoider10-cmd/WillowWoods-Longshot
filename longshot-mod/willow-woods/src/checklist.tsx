@@ -34,6 +34,7 @@ export interface Check extends Partial<Omit<Place, "name">> {
   rule?: string; after?: string[]; key?: { dungeon: string; boss: boolean };   // (the Tracker's logic: logic.ts)
   pot?: string; potLook?: string; potActor?: string;   // (a pot of the shuffle: what it holds, the game's pot it was, its own actor: pots.ts)
   shelf?: { flag: string; item: string; price?: number };   // (a shop's shelf: its "still for sale" flag, its item and price: sales.ts)
+  swap?: { own: "piece" | "container" | "sun" | "letter"; gives: string };   // (its actor gives its own item: pieces.ts)
 }
 export interface Triforce { need: number; total: number }
 export interface Area { name: string; checks: Check[] }

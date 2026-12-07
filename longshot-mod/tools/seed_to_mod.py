@@ -41,6 +41,12 @@ UPGRADES = {"Item_BombBag_Small", "Item_BombBag_Medium", "Item_BombBag_Large", "
 # SHELF_FLAGS), true in a new game. Its id on the Checks page is SHELF_ID and the hash, which no placement's id is)
 SHELF_FLAGS = "shelf_flags.txt"
 SHELF_ID = "shelf-"
+# (A Piece of Heart lying in the world, a boss's Heart Container, Lake Hylia's Fire Arrows and Ruto's Letter give their
+# own item in the game, whatever the seed put there: Willow Woods's game code gave the seed's in its place
+# (host/hos_main.c oot_piece_gives). The script does it after (willow-woods/src/pieces.ts), by these checks' names, as
+# tools/rando/rando_seed.py writes them: (the name's start, (what the game gives, its own item))
+OWN_GIVES = (("Piece of Heart", ("piece", "Obj_Heart_Piece")), ("Heart Container, ", ("container", "Obj_Heart_Container")),
+             ("Fire Arrows, the sun's shot", ("sun", "Item_Arrow_Fire")), ("Ruto's Letter, at the bottom", ("letter", "Item_Bottle_Letter")))
 SMALL_KEY, BOSS_KEY = "Item_Dungeon_SmallKey", "Item_Dungeon_BossKey"   # (dungeon_items.txt's item column)
 # (and a map's and a compass's, with Maps and compasses: Anywhere: the flag each sets of its dungeon, src/keys.ts)
 DUNGEON_FLAGS = {"Item_Dungeon_Map": "IsGetMap", "Item_Dungeon_Compass": "IsGetCompass"}
@@ -104,6 +110,9 @@ def read_seed(folder):
                     check["hole"] = hole   # (a grotto's check: the hole in the area that leads down to it, where its map draws it)
                 if len(parts) > 7 and parts[7] == TRIFORCE_ITEM:
                     check["piece"] = True
+                own = next((it for start, it in OWN_GIVES if parts[1].startswith(start)), None)
+                if own and len(parts) > 7 and parts[7] and parts[7] != own[1]:
+                    check["swap"] = {"own": own[0], "gives": parts[7]}   # (willow-woods/src/pieces.ts)
                 if len(parts) > 7 and parts[7] in UPGRADES and not shelf:   # (a shelf's tier is shelves.ts's, by its actor)
                     check["upgrade"] = parts[7]
                 check["rule"] = parts[5]   # (the Tracker's letters: ways apart by "/", items by ","; "-" none, "?" not known)

@@ -595,6 +595,28 @@ def test_shelves():
     assert "shelf" not in by["00000000000000a1"]
 
 
+
+def test_swaps():
+    """a lying piece, a boss's heart, the sun's arrows and Ruto's Letter that the seed made another item say which
+    (willow-woods/src/pieces.ts); one that gives its own says nothing"""
+    import tempfile
+    import seed_to_mod
+    with tempfile.TemporaryDirectory() as d:
+        with open(os.path.join(d, "rando_stamp.txt"), "w", encoding="utf-8") as f:
+            f.write("placement 63 seed 7\n")
+        with open(os.path.join(d, "checks.txt"), "w", encoding="utf-8", newline="\n") as f:
+            f.write("Hyrule Field|Piece of Heart, Lon Lon Ranch|HyruleField|C|1 2 3|-|88358af5b5300aa9|Item_DekuStickBundle_Small\n"
+                    "Hyrule Field|Piece of Heart, Lake Hylia|HyruleField|A|1 2 3|-|baec91d6ed8dd96b|Obj_Heart_Piece\n"
+                    "Fire Temple|Heart Container, Volvagia|FireTemple|CA|1 2 3|-|8389cafb1277d318|Item_Token_Gold\n"
+                    "Hyrule Field|Fire Arrows, the sun's shot from the lake's island|HyruleField|A|1 2 3|-|3fd1b7093f47892e|Item_Arrow_Fire\n"
+                    "Hyrule Field|Ruto's Letter, at the bottom of Lake Hylia|HyruleField|C|1 2 3|-|069478be843d2c62|TBox_Rupee_Red\n")
+        by = {c["id"]: c for c in seed_to_mod.read_seed(d)["checks"]}
+    assert by["88358af5b5300aa9"]["swap"] == {"own": "piece", "gives": "Item_DekuStickBundle_Small"}
+    assert by["8389cafb1277d318"]["swap"] == {"own": "container", "gives": "Item_Token_Gold"}
+    assert by["069478be843d2c62"]["swap"] == {"own": "letter", "gives": "TBox_Rupee_Red"}
+    assert "swap" not in by["baec91d6ed8dd96b"] and "swap" not in by["3fd1b7093f47892e"], "their own item: nothing to put right"
+
+
 def test_add_pots():
     import json
     import tempfile

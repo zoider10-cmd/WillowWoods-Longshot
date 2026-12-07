@@ -788,6 +788,8 @@ def main(argv=None):
     for on, names, value in zip(open_flags(ini), (seed_to_mod.OPEN_DOOR, seed_to_mod.OPEN_DEKU, seed_to_mod.OPEN_FOREST), (1, 0, 0)):
         if on:
             data["flags"].update({name: value for name in names})
+    if ini.get("rando_open_door") == "2":   # (the Door of Time by the Song of Time: willow-woods/src/timedoor.ts)
+        data["doorSong"] = True
     # (Skip cutscenes: the events to skip by map, from the game's event table: skip_table.py, src/skips.ts)
     if ini.get("rando_skip_cutscenes") == "1":
         data["skips"] = skip_table.table(skip_table.event_names(romfs, a.rando), skip_table.event_parents(romfs, a.rando))[0]

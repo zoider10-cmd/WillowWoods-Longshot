@@ -5,6 +5,8 @@ import { startTier, UNREAD } from "../src/starttiers.ts";
 import { atBreak, isOwnPot, NO_POUCH, placesOf, potDone, potOf, takenOf } from "../src/pots.ts";
 import { LIMIT, skipsFor } from "../src/skips.ts";
 import { areaMarks, byArea, chestFlag, pieceWords, piecesHeld, shelfDone } from "../src/checklist.tsx";
+import { undoOf, type Life } from "../src/pieces.ts";
+import { doorOpens } from "../src/timedoor.ts";
 import { gives, saleOf, shopAt, type Have as SaleHave, type ShelfCheck } from "../src/sales.ts";
 import { afterWords, inLogic, missingWords, wayHeld, type Have } from "../src/logic.ts";
 import { inFolder, mapFor, SETTLE_SAME, SETTLE_TRAVEL } from "../src/goto.ts";
@@ -22,6 +24,28 @@ import { hasMagic, jarsFor, meterFor } from "../src/magic.ts";
 import { areaHint, hintArea, HEARD_FLAG, nearestStone, type Hint } from "../src/hints.ts";
 
 export default {
+
+  "the Door of Time by the Song of Time: the song and either ocarina": (game, assert) => {
+    const have = (h: Record<string, number>) => (n: string) => h[n] ?? 0;
+    assert.ok(doorOpens(have({ Item_Melody_TimeSong: 1, Item_Ocarina_Fairy: 1 })));
+    assert.ok(doorOpens(have({ Item_Melody_TimeSong: 1, Item_Ocarina_Time: 1 })));
+    assert.ok(!doorOpens(have({ Item_Melody_TimeSong: 1 })), "no ocarina");
+    assert.ok(!doorOpens(have({ Item_Ocarina_Time: 1 })), "no song");
+    assert.ok(!doorOpens(() => null), "not known");
+  },
+
+  "a lying piece, a boss's heart, the sun's arrows, Ruto's Letter: what the game gave is taken back": (game, assert) => {
+    const was: Life = { pieces: 1, maxLife: 12, fire: 0, letter: 0 };
+    assert.equal(undoOf("piece", was, was), null, "nothing yet: wait");
+    assert.deepEqual(undoOf("piece", was, { ...was, pieces: 2 }), { remove: "Obj_Heart_Piece" });
+    assert.deepEqual(undoOf("piece", { ...was, pieces: 3 }, { ...was, pieces: 0, maxLife: 16 }), { maxLife: 12, pieces: 3 }, "the fourth: the heart it made");
+    assert.deepEqual(undoOf("container", was, { ...was, maxLife: 16 }), { maxLife: 12 });
+    assert.equal(undoOf("container", was, { ...was, maxLife: 12 }), null);
+    assert.deepEqual(undoOf("sun", was, { ...was, fire: 1 }), { remove: "Item_Arrow_Fire" });
+    assert.equal(undoOf("sun", { ...was, fire: 1 }, { ...was, fire: 1 }), null, "had them already: none taken");
+    assert.deepEqual(undoOf("letter", was, { ...was, letter: 1 }), { remove: "Item_Bottle_Letter" });
+    assert.equal(undoOf("piece", { ...was, pieces: null }, was), null, "not known: nothing taken");
+  },
 
   "a shop's shelf bought: the rupees paid, then the item it gives; two items alike marked only when nothing else can be": (game, assert) => {
     const kokiri: [number, number, number] = [-1.9, 110.7, -22.6];

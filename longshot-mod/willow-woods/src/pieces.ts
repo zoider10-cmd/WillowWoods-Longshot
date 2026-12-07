@@ -1,0 +1,129 @@
+// What a lying Piece of Heart, a boss's Heart Container, Lake Hylia's Fire Arrows (the sun's shot) and Ruto's Letter
+// give: the seed's item. The seed leaves their actors as they are (the item itself lying there came back at each visit:
+// tools/rando/rando_seed.py, before PIECE_LOOK), and shows the seed's item's model; the game still gives its own: a
+// piece, a heart, the arrows, the letter. Willow Woods's game code put the seed's item in the pouch in its place
+// (host/hos_main.c oot_piece_gives). Longshot 4.0 has no rule that changes a lying actor's own give (a reward is a
+// placement's drop's), so it is put right after: once the check is done (items.checked) and its scene is over, what the
+// game gave is taken back (a piece, a heart of most life, the arrows, the letter) and the seed's item granted, once (by
+// its key). Seen 2026-12-07 in the test copy: Lon Lon Ranch's piece, the seed's Deku Sticks, gave a Piece of Heart.
+// With Progressive items a family's item is progressive.ts's to give (the check's scene over and the family not moved).
+
+import { flags, state, update } from "longshot/game";
+import { checked, grant, held, remove } from "longshot/items";
+import player from "longshot/player";
+import log from "longshot/log";
+import { familyOf } from "./progressive.ts";
+
+export type Own = "piece" | "container" | "sun" | "letter";
+/** A check whose actor gives its own item where the seed put another (tools/seed_to_mod.py OWN_GIVES). */
+export interface Swap { id: string; name: string; swap: { own: Own; gives: string } }
+
+/** What Link has that these give: pieces of heart, most life (quarter hearts), Fire Arrows, Ruto's Letter. */
+export interface Life { pieces: number | null; maxLife: number | null; fire: number | null; letter: number | null }
+
+export const FIRE = "Item_Arrow_Fire";
+export const LETTER = "Item_Bottle_Letter";
+export const PIECE = "Obj_Heart_Piece";
+const HEART = 4;            // (PlayerStatus.MaxLife counts quarter hearts)
+export const MAX_LIFE = "PlayerStatus.MaxLife";
+
+/** What to put back, from what Link had before the check and has now; null while the game has given nothing yet.
+ *  remove: an item to take; maxLife: the most life to set again (a heart the game made); pieces: the pieces to have
+ *  again (the fourth piece made a heart: none is left to take). */
+export function undoOf(own: Own, before: Life, after: Life): { remove?: string; maxLife?: number; pieces?: number } | null {
+  const up = (a: number | null, b: number | null) => a !== null && b !== null && a > b;
+  if (own === "container") return before.maxLife !== null && after.maxLife === before.maxLife + HEART ? { maxLife: before.maxLife } : null;
+  if (own === "sun") return up(after.fire, before.fire) ? { remove: FIRE } : null;
+  if (own === "letter") return up(after.letter, before.letter) ? { remove: LETTER } : null;
+  if (up(after.pieces, before.pieces)) return { remove: PIECE };
+  if (before.pieces !== null && before.pieces > 0 && after.pieces === 0 && before.maxLife !== null && after.maxLife === before.maxLife + HEART)
+    return { maxLife: before.maxLife, pieces: before.pieces };   // (the fourth: a heart made of them)
+  return null;
+}
+
+/** What Link has now. The pieces: the pouch's count (player.state()'s heartPieces was null in Longshot 4.0, 2026-12-07). */
+function lifeNow(): Life {
+  const p = player.state();
+  const h = (n: string) => { try { return held(n); } catch { return null; } };
+  return { pieces: h(PIECE) ?? p?.heartPieces ?? null, maxLife: p?.maxLife ?? null, fire: h(FIRE), letter: h(LETTER) };
+}
+
+const HISTORY = 40;          // (snapshots, one each EVERY frames: about 6 s at 60 a second)
+const EVERY = 10;
+const AFTER = 45;            // (frames in play after the scene before it is put right)
+const WAIT_MAX = 60 * 90;    // (frames: a check whose scene never ends is given anyway)
+
+let seed = "";
+let progressive = false;
+let swaps = new Map<string, Swap>();
+const history: Life[] = [];
+let frame = 0;
+let inPlay = 0;
+const waiting: { s: Swap; before: Life; at: number }[] = [];
+
+function onChecked(e: { id: string }): void {
+  const s = swaps.get(e.id);
+  if (!s || waiting.some((w) => w.s.id === s.id)) return;
+  // (the oldest of the last seconds: what Link had before the actor was taken, whatever the order of the events)
+  const before = history.length ? history[0] : lifeNow();
+  waiting.push({ s, before, at: frame });
+  log.info(`pieces: ${s.name} taken: it gives ${s.swap.gives}, not the game's own (${s.swap.own})`);
+}
+
+function putRight(w: { s: Swap; before: Life }, last: boolean): boolean {
+  const after = lifeNow();
+  const undo = undoOf(w.s.swap.own, w.before, after);
+  if (!undo && !last) return false;   // (the game's own not in yet: wait)
+  const done: string[] = [];
+  try {
+    if (undo?.remove) done.push(`${undo.remove} taken back${remove(undo.remove) ? "" : " (the game refused)"}`);
+    if (undo?.maxLife !== undefined) {
+      const ok = flags.set(MAX_LIFE, undo.maxLife);
+      done.push(`most life ${after.maxLife} -> ${undo.maxLife}${ok ? "" : " (refused)"}`);
+      const life = player.state()?.life;
+      if (ok && life !== undefined && life !== null && life > undo.maxLife) flags.set("PlayerStatus.Life", undo.maxLife);
+    }
+    if (undo?.pieces) {   // (no flag keeps the count, 2026-12-07: they are given again, after the heart is taken)
+      void grant(PIECE, { count: undo.pieces }).then((r) => log.info(`pieces: ${undo.pieces} pieces given again: ${r}`),
+        (e) => log.warn(`pieces: the ${undo.pieces} pieces not given again: ${e}`));
+      done.push(`${undo.pieces} pieces given again`);
+    }
+  } catch (e) { log.warn(`pieces: ${w.s.name}: ${e}`); }
+  const f = familyOf(w.s.swap.gives);
+  if (progressive && f >= 0) done.push("its family's next is progressive.ts's");
+  else {
+    void grant(w.s.swap.gives, { key: `swap:${seed}:${w.s.id}` })
+      .then((r) => log.info(`pieces: ${w.s.swap.gives} for ${w.s.name}: ${r}`), (e) => log.warn(`pieces: ${w.s.swap.gives} not granted: ${e}`));
+    done.push(`${w.s.swap.gives} granted`);
+  }
+  log.info(`pieces: ${w.s.name}: ${undo ? "" : "the game's own never seen; "}${done.join(", ")}`);
+  return true;
+}
+
+function step(): void {
+  frame++;
+  let mode: string | null = null;
+  try { mode = state().mode; } catch { mode = null; }
+  inPlay = mode === "play" ? inPlay + 1 : 0;
+  if (frame % EVERY === 0 && !waiting.length && player.state()) {
+    history.push(lifeNow());
+    if (history.length > HISTORY) history.shift();
+  }
+  for (let i = waiting.length - 1; i >= 0; i--) {
+    const w = waiting[i];
+    const last = frame - w.at > WAIT_MAX;
+    if (!last && (inPlay < AFTER || frame - w.at < AFTER)) continue;   // (writes and removes are taken only in play)
+    if (putRight(w, last)) { waiting.splice(i, 1); if (!waiting.length) history.length = 0; }
+  }
+}
+
+/** Starts it for the seed's checks whose actor gives its own item (none: nothing to do). */
+export function startPieces(seedId: string, list: readonly Swap[], isProgressive: boolean): void {
+  if (!list.length) return;
+  seed = seedId;
+  progressive = isProgressive;
+  swaps = new Map(list.map((s) => [s.id, s]));
+  checked.on(onChecked);
+  update.on(step);
+  log.info(`pieces: ${list.length} checks give the seed's item in their own's place`);
+}

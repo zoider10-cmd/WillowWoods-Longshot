@@ -6,7 +6,8 @@
 // - the flags a setting keeps set in a save made before it (Open Door of Time: oot_time_door);
 // - the cutscenes skipped (oot_skip_cutscene_locked), by name, the list of the map Link is in (src/skips.ts);
 // - the Checks page: the seed's checks by area, and which are done (src/checklist.tsx);
-// - a shop's shelf bought kept bought: its "still for sale" flag put out (oot_shelf_flags: src/sales.ts).
+// - a shop's shelf bought kept bought: its "still for sale" flag put out (oot_shelf_flags: src/sales.ts);
+// - a lying piece, a boss's heart, the sun's arrows and Ruto's Letter give the seed's item (oot_piece_gives: src/pieces.ts).
 // The R item wheel's fix (bug 57) is no script: the mod willow-woods-wheel holds it as a code patch.
 // What the seed asks for is data/seed.json, written by tools/seed_to_mod.py from the seed's folder.
 
@@ -27,6 +28,8 @@ import { startMagic } from "./magic.ts";
 import { startQol } from "./qol.ts";
 import { startPots } from "./pots.ts";
 import { startSales, type ShelfCheck } from "./sales.ts";
+import { startPieces, type Swap } from "./pieces.ts";
+import { startTimeDoor } from "./timedoor.ts";
 
 export interface StartItem { item: string; ammo?: string; count?: number }
 export interface Seed {
@@ -46,6 +49,7 @@ export interface Seed {
   keyrings?: Record<string, number>;     // (Key rings: the keys each dungeon's ring is, keyrings.txt)
   pickupTiers?: string[];                // (Progressive items: the tiers the seed made pick-ups, skull_tiers.txt)
   bossFlag?: string;                     // (Boss shuffle: the flag its rooms' doors share, tools/longshot_seed.py)
+  doorSong?: boolean;                    // (Open Door of Time "With the Song of Time": src/timedoor.ts)
 }
 
 let seed: Seed | null = null;
@@ -177,6 +181,8 @@ readSeed().then((v) => {
   if (s.progressive) starts.push(() => startShelves(s.seed, s.shelves ?? []));
   if (s.magic) starts.push(() => startMagic());
   starts.push(() => startPots((s.checks ?? []).filter((c) => c.pot && c.folder).map((c) => ({ id: c.id, item: c.pot!, folder: c.folder!, look: c.potLook, actor: c.potActor }))));
+  if (s.doorSong) starts.push(() => startTimeDoor());
+  starts.push(() => startPieces(s.seed, (s.checks ?? []).filter((c): c is Check & Swap => !!c.swap), !!s.progressive));
   starts.push(() => startSales((s.checks ?? []).filter((c): c is Check & ShelfCheck => !!c.shelf && !!c.folder)));
   starts.push(() => startChecklist(s.checks ?? [], s.triforce ?? null, s.hints ?? [], s.doors ?? [], s.bosses ?? [], s.bossFlag ?? null, s.keyrings ?? {}));
   starts.push(() => mountChecklist());
