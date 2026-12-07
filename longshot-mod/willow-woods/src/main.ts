@@ -22,6 +22,7 @@ import { startProgressive } from "./progressive.ts";
 import { startShelves, type Shelf } from "./shelves.ts";
 import { startMagic } from "./magic.ts";
 import { startQol } from "./qol.ts";
+import { startPots } from "./pots.ts";
 
 export interface StartItem { item: string; ammo?: string; count?: number }
 export interface Seed {
@@ -129,6 +130,7 @@ readSeed().then((v) => {
     startProgressive((seed.checks ?? []).filter((c) => c.upgrade).map((c) => ({ id: c.id, item: c.upgrade!, name: c.name, folder: c.folder })));
   if (seed.progressive) startShelves(seed.seed, seed.shelves ?? []);
   if (seed.magic) startMagic();
+  startPots((seed.checks ?? []).filter((c) => c.pot && c.folder).map((c) => ({ id: c.id, item: c.pot!, folder: c.folder! })));
   startChecklist(seed.checks ?? [], seed.triforce ?? null, seed.hints ?? [], seed.doors ?? [], seed.bosses ?? [], seed.bossFlag ?? null, seed.keyrings ?? {});
 }, (e) => log.warn(`the seed's data could not be read (${e}): its starting items, flags and checks are left out`));
 

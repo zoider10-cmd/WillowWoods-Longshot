@@ -311,6 +311,12 @@ def main(argv=None):
             print("the settings are the seed's own: seed %s kept" % made_with.get("rando_seed", "?"))
             # (a seed made before ring_fix.py or vine_catch.py: its mod gets the parts it lacks now)
             write_qol(os.path.join(mods_dir, "willow-woods"), made_with)
+            try:   # (a seed made before the pots' record: its data says which checks are pots now)
+                marked = seed_to_mod.add_pots(os.path.join(mods_dir, "willow-woods"), os.path.join(a.profile, *SEED_MOD[1].split("/")))
+                if marked:
+                    print("the seed's pots: %d marked in the mod's data (a pot gives its item once)" % marked)
+            except (OSError, ValueError, KeyError) as e:
+                print("the seed's pots are not marked in the mod's data (%s)" % e)
             game_files = a.romfs or os.path.join(work, "romfs")
             if os.path.isdir(game_files):
                 for line in hook_fixes(game_files, os.path.join(a.profile, *SEED_MOD[1].split("/")), a.rando):

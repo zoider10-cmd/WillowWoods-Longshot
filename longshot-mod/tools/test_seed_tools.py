@@ -251,6 +251,45 @@ def test_qol():
     assert longshot_seed.qol_of({"rando_ammo_pickups": "x"})["ammoPickups"] == 0
 
 
+def test_pots():
+    import tempfile
+    import seed_to_mod
+    with tempfile.TemporaryDirectory() as d:
+        def w(name, text):
+            with open(os.path.join(d, name), "w", encoding="utf-8", newline="\n") as f:
+                f.write(text)
+        w("rando_stamp.txt", "placement 61 seed 7 pots 1\n")
+        w("checks.txt", "# head\nKakariko Village|Pot #17|KakarikoVillage|A|1 2 3|-|c2924ed4052c6496|Item_Token_Gold\n"
+                        "Kakariko Village|A chest|KakarikoVillage|CA|1 2 3|-|00000000000000a1|Item_Token_Gold\n")
+        w("pot_looks.txt", "# head\nObj_PotR403|c2924ed4052c6496|Obj_Pot_A_08|\nObj_PotR404|ffffffffffffffff|Obj_Pot_A_08|\n")
+        by = {c["id"]: c for c in seed_to_mod.read_seed(d)["checks"]}
+    assert by["c2924ed4052c6496"]["pot"] == "Item_Token_Gold", "a pot's check says what the pot holds"
+    assert "pot" not in by["00000000000000a1"], "a chest is no pot"
+
+
+def test_add_pots():
+    import json
+    import tempfile
+    import seed_to_mod
+    with tempfile.TemporaryDirectory() as d:
+        seed, mod = os.path.join(d, "seed"), os.path.join(d, "mod")
+        os.makedirs(seed)
+        def w(name, text):
+            with open(os.path.join(seed, name), "w", encoding="utf-8", newline="\n") as f:
+                f.write(text)
+        w("rando_stamp.txt", "placement 61 seed 7\n")
+        w("checks.txt", "A|Pot #1|KakarikoVillage|A|1 2 3|-|c2924ed4052c6496|Item_Token_Gold\nA|A chest|KakarikoVillage|CA|1 2 3|-|00000000000000a1|Item_Bottle\n")
+        w("pot_looks.txt", "Obj_PotR403|c2924ed4052c6496|Obj_Pot_A_08|\n")
+        kept = {"seed": "7", "flags": {"X": 1}, "skips": {"M": ["E"]}, "checks": [{"id": "c2924ed4052c6496", "name": "Pot #1"}, {"id": "00000000000000a1", "name": "A chest"}]}
+        seed_to_mod.write_seed(mod, kept)
+        assert seed_to_mod.add_pots(mod, seed) == 1
+        with open(os.path.join(mod, "data", "seed.json"), encoding="utf-8") as f:
+            now = json.load(f)
+        assert now["checks"][0]["pot"] == "Item_Token_Gold" and "pot" not in now["checks"][1]
+        assert now["flags"] == {"X": 1} and now["skips"] == {"M": ["E"]}, "what the kept data had beside is left"
+        assert seed_to_mod.add_pots(mod, seed) == 0, "marked already: nothing written"
+
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_") and callable(fn):

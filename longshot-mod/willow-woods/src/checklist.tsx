@@ -14,6 +14,7 @@ import { Button, Checkbox, Column, Fact, Field, Link, Note, Progress, Row, Secti
 import { goThere, inFolder, startGoThere, type Place } from "./goto.ts";
 import { startWin } from "./win.ts";
 import { FILTERS, isJunk, junkVersion, shown, startJunk, toggleJunk } from "./junk.ts";
+import { potDone } from "./pots.ts";
 import { areaHint, heardLines, hintsVersion, hintTotal, startHints, type Hint } from "./hints.ts";
 import { doorLines, doorsSays, doorsVersion, startDoors, type Door } from "./doors.ts";
 import { startWarp } from "./warp.ts";
@@ -29,6 +30,7 @@ export interface Check extends Partial<Omit<Place, "name">> {
   face?: [number, number, number];   // (the check itself, where the area's map draws it: seed_to_mod.py)
   hole?: [number, number, number];   // (a grotto's check: its hole in the area, where the map draws it instead)
   rule?: string; after?: string[]; key?: { dungeon: string; boss: boolean };   // (the Tracker's logic: logic.ts)
+  pot?: string;   // (a pot of the shuffle: what it holds, pots.ts)
 }
 export interface Triforce { need: number; total: number }
 export interface Area { name: string; checks: Check[] }
@@ -146,6 +148,8 @@ function logicNow(): Map<string, Logic> {
 }
 
 function isDone(c: Check): boolean {
+  const pot = potDone(c.id);   // (a pot comes back: done by the mod's own record, pots.ts)
+  if (pot !== null) return pot;
   const flag = chestFlag(c);
   if (flag !== null) {
     try { if (flags.has(flag)) return flags.get(flag) === 1; } catch { /* (no game data yet) */ }

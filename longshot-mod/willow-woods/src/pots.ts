@@ -1,0 +1,131 @@
+// Pots of the shuffle (rando_pots): a pot gives its check's item once.
+// Each pot taking part is an actor of its own in the seed's files (Obj_PotR000..., tools/rando/rando_seed.py POT_ACTOR)
+// that drops its item by its own table, and the game brings a broken pot back after about a day of play: the pot then
+// gave its item again (a key, a Gold Skulltula's token, a song twice). Willow Woods kept a record of the pots collected
+// and told the game a collected pot was the game's own (host/hos_main.c oot_pot_looks); here, through Longshot's mod API
+// (by the MagicBeanDev team and Longshot's contributors):
+// - the record is the mod's, kept with the save slot (storage.save);
+// - a pot is collected when its item is taken: a supply (SUPPLIES: what the game drops as its own pick-up, or as a green
+//   rupee where Link has no use for it) at the break, as Willow Woods's FIXES 98; any other item when its falling
+//   pick-up reaches the pouch (the game adds it under a name ending in "_Fall": Item_Token_Gold_Fall, seen in the test
+//   copy 2026-12-06), so an item that fell out of reach is still the pot's when the pot is back;
+// - a collected pot that is back gives a green rupee: a reward rule for its place (rules.rewards; seen in the test copy
+//   2026-12-06: the Market's pot holding the Empty Bottle, with the rule, gave one green rupee). It keeps its colour.
+// The game tells a pot's break as a place checked (items.checked, its id the pot's, "resets": it comes back), and its
+// flag reads true while it is broken (flags.placement).
+// A save from before this record: a pot that is broken when the save is loaded is taken as collected.
+
+import { flags, state, update } from "longshot/game";
+import { checked, granted } from "longshot/items";
+import { rewards } from "longshot/rules";
+import { save } from "longshot/storage";
+import log from "longshot/log";
+
+export interface Pot { id: string; item: string; folder: string }
+
+/** What a pot holds that the game drops as its own pick-up (rando_seed.py POT_WORLD): collected at the break. */
+export const SUPPLIES: readonly string[] = ["TBox_DekuNutBundle", "Item_DekuStickBundle_Small", "Item_ScrubBusinessSeed",
+  "Item_BombBundle_Small", "TBox_ArrowBundle_Medium", "TBox_ArrowBundle_Large", "Tbox_MagicJar_Large"];
+const KEY = "pots";
+const GIVES = "Obj_Rupee_Green";   // (what a collected pot gives when it is back)
+const OPEN_FOR = 120;              // (seconds a broken pot waits for its item to be taken, in its map)
+
+export function atBreak(item: string): boolean { return SUPPLIES.includes(item); }
+
+/** The places a pot's reward rule names: its map by each of its names (a dungeon's own, an area's by age). */
+export function placesOf(p: Pot): string[] {
+  return [`${p.folder}/${p.id}`, `${p.folder}_Child/${p.id}`, `${p.folder}_Adult/${p.id}`];
+}
+
+/** Which broken pot a falling pick-up taken is of: the one whose item its name starts with (the newest of them), else
+ * the newest broken (a dungeon's key falls under its dungeon's name, a family's item under the tier's); null: none. */
+export function potOf(open: readonly { id: string; item: string }[], taken: string): string | null {
+  if (!taken.endsWith("_Fall") || !open.length) return null;
+  const stem = taken.slice(0, -"_Fall".length);
+  for (let i = open.length - 1; i >= 0; i--) if (stem === open[i].item || stem.startsWith(open[i].item + "_")) return open[i].id;
+  return open[open.length - 1].id;
+}
+
+const pots = new Map<string, Pot>();
+const collected = new Set<string>();
+const rules = new Map<string, { remove(): boolean }[]>();
+let open: { id: string; item: string; map: string | null; at: number }[] = [];
+let clock = 0;
+let looked = true;     // (false: a save with no record yet, its broken pots still to be taken as collected, in play)
+let changed = 0;
+
+/** Whether a check is a pot of the shuffle, and collected: null when it is no pot. */
+export function potDone(id: string): boolean | null { return pots.has(id) ? collected.has(id) : null; }
+export function potsVersion(): number { return changed; }
+
+function seal(id: string): void {
+  const p = pots.get(id);
+  if (!p || rules.has(id)) return;
+  const made: { remove(): boolean }[] = [];
+  for (const location of placesOf(p)) {
+    try { made.push(rewards.add({ where: { location }, give: { item: GIVES } }) as unknown as { remove(): boolean }); }
+    catch (e) { log.warn(`pots: no rule for ${location}: ${e}`); break; }
+  }
+  rules.set(id, made);
+}
+
+function collect(id: string, why: string): void {
+  if (collected.has(id)) return;
+  collected.add(id);
+  changed++;
+  seal(id);
+  try { save.set(KEY, [...collected]); } catch (e) { log.warn(`pots: the record not kept: ${e}`); }
+  log.info(`pots: ${pots.get(id)?.item ?? id} of pot ${id} collected (${why}): ${collected.size} of ${pots.size} pots`);
+}
+
+function load(): void {
+  for (const made of rules.values()) for (const r of made) { try { r.remove(); } catch { /* (gone with its mod) */ } }
+  rules.clear();
+  collected.clear();
+  open = [];
+  looked = true;
+  try {
+    const v = save.get(KEY);
+    if (Array.isArray(v)) { for (const id of v) if (typeof id === "string" && pots.has(id)) collected.add(id); }
+    else looked = false;   // (a save with no record yet: its broken pots are looked at once, in play)
+  } catch (e) { log.warn(`pots: the slot's record could not be read: ${e}`); }
+  for (const id of collected) seal(id);
+  changed++;
+}
+
+/** Starts the record for the seed's pots ({a pot's id: what it holds}, and each one's map folder). */
+export function startPots(list: readonly Pot[]): void {
+  if (!list.length) return;
+  for (const p of list) pots.set(p.id, p);
+  load();
+  save.loaded.on(() => load());
+  checked.on((e) => {
+    const p = pots.get(e.id);
+    if (!p || collected.has(p.id)) return;
+    if (atBreak(p.item)) collect(p.id, "broken");
+    else open.push({ id: p.id, item: p.item, map: state().map, at: clock });
+  });
+  granted.on((e) => {
+    if (e.mod !== null) return;
+    const id = potOf(open, e.item);
+    if (id === null) return;
+    open = open.filter((o) => o.id !== id);
+    collect(id, `${e.item} taken`);
+  });
+  update.on((f) => {
+    clock += f.dt;
+    const st = state();
+    if (open.length) open = open.filter((o) => o.map === st.map && clock - o.at < OPEN_FOR);
+    if (looked || st.mode !== "play") return;
+    looked = true;
+    let found = 0;
+    for (const p of pots.values()) {
+      if (collected.has(p.id)) continue;
+      try { if (flags.placement(p.id) === true) { collected.add(p.id); seal(p.id); found++; } } catch { /* (no game data yet) */ }
+    }
+    changed++;
+    try { save.set(KEY, [...collected]); } catch (e) { log.warn(`pots: the record not kept: ${e}`); }   // (the record begun: not looked at again)
+    log.info(`pots: a save with no record: ${found} pots broken in it are taken as collected`);
+  });
+  log.info(`pots: ${pots.size} pots of the shuffle, ${collected.size} collected in this save`);
+}

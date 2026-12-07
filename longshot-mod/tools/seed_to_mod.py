@@ -2,7 +2,8 @@
 into the mod's data/seed.json: the seed's id, its starting items, the flags a setting keeps set, and its checks (area, name,
 placement id, map folder, ages and where Go there puts Link, its rule's letters, what the story holds it back for and
 the dungeon key it gives, from checks.txt, check_after.txt and dungeon_items.txt, for the Checks page: never what a check
-gives, but whether it holds a Triforce Piece, which the count needs, or with Progressive items an upgrade), Triforce Hunt's two numbers (triforce.txt), the
+gives, but whether it holds a Triforce Piece, which the count needs, with Progressive items an upgrade, or what a pot of the
+shuffle holds, which the pots' record needs: src/pots.ts), Triforce Hunt's two numbers (triforce.txt), the
 Gossip Stones' places and hints (rando_hints.txt), the shop shelves of a family (shelf_tiers.txt) and the doors and boss rooms shuffled (entrances.txt, boss_doors.txt).
 
   python -I tools/seed_to_mod.py <the seed's folder> <the willow-woods mod folder> [--open-door] [--open-deku] [--open-forest]
@@ -100,6 +101,20 @@ def read_seed(folder):
             by_id[parts[0]]["key"] = {"dungeon": parts[1], "boss": parts[2] == BOSS_KEY}
         elif len(parts) >= 3 and parts[0] in by_id and parts[2] in DUNGEON_FLAGS:
             by_id[parts[0]]["dungeonItem"] = {"dungeon": parts[1], "flag": DUNGEON_FLAGS[parts[2]]}
+    # (Pots: pot_looks.txt, "<the pot's actor of its own>|<its hash>|...": a check of such a hash is a pot, and what it
+    # holds is checks.txt's item: willow-woods/src/pots.ts)
+    items = {}
+    path = os.path.join(folder, "checks.txt")
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                parts = line.rstrip("\r\n").split("|")
+                if not line.startswith("#") and len(parts) > 7:
+                    items[parts[6]] = parts[7]
+    for line in read_lines(folder, "pot_looks.txt"):
+        parts = line.split("|")
+        if len(parts) >= 2 and parts[1] in by_id and items.get(parts[1]):
+            by_id[parts[1]]["pot"] = items[parts[1]]
     out = {"seed": m.group(1) if m else stamp, "stamp": stamp, "startItems": start, "checks": checks}
     # (Key rings: keyrings.txt, "<dungeon>|<the keys its ring is>": a dungeon's small key of the shuffle is its ring)
     rings = {}
@@ -212,6 +227,33 @@ def write_seed(mod, data):
         with open(os.path.join(folder, name), "w", encoding="utf-8", newline="\n") as f:
             f.write(text)
     return os.path.join(folder, "seed.json")
+
+
+def add_pots(mod, seed):
+    """A kept seed's data files (written before the pots' record, src/pots.ts) given each pot's "pot": read back from the
+    mod's data folder, the checks of the seed's folder said which are pots, written again. How many checks were marked;
+    0 writes nothing (no pots in the seed, or marked already)."""
+    folder = os.path.join(mod, "data")
+    path = os.path.join(folder, "seed.json")
+    if not os.path.isfile(path):
+        return 0
+    with open(path, encoding="utf-8") as f:
+        data = json.load(f)
+    parts = data.pop("checkParts", 0)
+    if parts:
+        data["checks"] = []
+        for n in range(parts):
+            with open(os.path.join(folder, "checks-%d.json" % n), encoding="utf-8") as f:
+                data["checks"].extend(json.load(f))
+    pots = {c["id"]: c["pot"] for c in read_seed(seed)["checks"] if "pot" in c}
+    marked = 0
+    for check in data.get("checks", []):
+        if check.get("id") in pots and "pot" not in check:
+            check["pot"] = pots[check["id"]]
+            marked += 1
+    if marked:
+        write_seed(mod, data)
+    return marked
 
 
 def main():

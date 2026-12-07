@@ -1,6 +1,7 @@
 // Willow Woods's tests: `Longshot.exe mod test` runs them over Longshot's fake game (no game run). Map names are made up.
 import type { Tests } from "longshot/testing";
 import { ammoBack, pickupAmmo, pickupExtra } from "../src/qol.ts";
+import { atBreak, placesOf, potDone, potOf } from "../src/pots.ts";
 import { LIMIT, skipsFor } from "../src/skips.ts";
 import { areaMarks, byArea, chestFlag, pieceWords, piecesHeld } from "../src/checklist.tsx";
 import { afterWords, inLogic, missingWords, wayHeld, type Have } from "../src/logic.ts";
@@ -67,6 +68,20 @@ export default {
     assert.ok(away(map) && adds(map, rings) === 1, "a map away: its flag");
   },
 
+
+  "a pot of the shuffle: collected at the break or when its item is taken, and where its rule is": (game, assert) => {
+    assert.ok(atBreak("TBox_DekuNutBundle") && atBreak("Item_ScrubBusinessSeed"), "a supply: collected when the pot breaks");
+    assert.ok(!atBreak("Item_Token_Gold") && !atBreak("Item_Dungeon_BossKey"), "an item: collected when it is taken");
+    const open = [{ id: "a", item: "Item_Token_Gold" }, { id: "b", item: "Item_Dungeon_BossKey" }, { id: "c", item: "Item_Token_Gold" }];
+    assert.equal(potOf(open, "Item_Token_Gold_Fall"), "c", "the newest broken pot holding it");
+    assert.equal(potOf(open, "Item_Dungeon_BossKey_FireTemple_Fall"), "b", "a dungeon's key falls under its dungeon's name");
+    assert.equal(potOf(open, "Item_Gauntlet_Goron_Fall"), "c", "another name (a family's tier): the newest broken pot");
+    assert.equal(potOf(open, "Obj_Rupee_Green"), null, "a rupee is no pot's item");
+    assert.equal(potOf([], "Item_Token_Gold_Fall"), null, "no pot broken: a token from elsewhere");
+    assert.deepEqual(placesOf({ id: "c2924ed4052c6496", item: "x", folder: "KakarikoVillage" }),
+      ["KakarikoVillage/c2924ed4052c6496", "KakarikoVillage_Child/c2924ed4052c6496", "KakarikoVillage_Adult/c2924ed4052c6496"]);
+    assert.equal(potDone("0000000000000000"), null, "a check that is no pot");
+  },
 
   "pick-ups and infinite ammo: which pick-up, how many more, what is given back": (game, assert) => {
     assert.equal(pickupAmmo("Obj_DekuNut"), "Item_DekuNut");
