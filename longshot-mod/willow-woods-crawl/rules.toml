@@ -1,0 +1,14 @@
+# Link crawls faster (Willow Woods's rando_fast_crawl, host/hos_main.c hos_oot_cct_speed: a crawl's forward speed made
+# OOT_CRAWL_FASTER times as much). The game's site player.speedMove is that very place: Link's move has its speed in
+# metres a frame in s0 (a crawl's: 0.025 at the game's own pace), before it is set. The rule scales it by the mod's
+# snapshot, which src/main.ts publishes: while Link's crawl animation plays, crawl is 2 and the speeds between over and
+# under (-0.1 to 0.1: a crawl's pace, either way) are the ones scaled; at any other time under and over are 0, so no
+# speed is between them and nothing is changed. A snapshot starts as zeros: before the script's first publish, and if
+# it ever stopped, the rule does nothing.
+format = 1
+
+[[rule]]
+site  = "player.speedMove"
+when  = [{ arg = "speed", lt = "snapshot.under" }, { arg = "speed", gt = "snapshot.over" }]
+scale = "speed"
+by    = "snapshot.crawl"

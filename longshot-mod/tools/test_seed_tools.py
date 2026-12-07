@@ -68,6 +68,10 @@ def test_set_mods():
     assert by["willowwoods/child-boots"]["on"] is False, "the boots' patch with Either age's items alone"
     assert "willowwoods/seed-settings" not in by, "a mod the profile has no folder of is not listed"
     assert {m["id"]: m for m in longshot_seed.set_mods(profile, True, have)["mods"]}["willowwoods/child-boots"]["on"] is True
+    have_crawl = have | {"willow-woods-crawl"}
+    crawl = lambda setting: {m["id"]: m for m in longshot_seed.set_mods(profile, None, have_crawl, setting)["mods"]}["willowwoods/fast-crawl"]["on"]
+    assert crawl(True) is True and crawl(False) is False, "the crawl's mod on with Link crawls faster alone"
+    assert crawl(None) is False, "no setting known: a mod not listed before starts off"
 
 
 def test_start_items():
