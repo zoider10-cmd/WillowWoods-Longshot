@@ -19,6 +19,13 @@ MOD_ID = "willowwoods/seed-settings"
 SEED_ID = "rando_seed"
 LIMIT = 64
 TOGGLE = ["Off", "On"]   # (a setting of these two choices is a toggle)
+# (Willow Woods's settings the Longshot port does not offer: {ini key: why})
+LEFT_OUT = {
+    # (the owner, 2026-12-07: "now that the switch works properly it can stay closed and use its normal logic". On
+    # Longshot it did nothing anyway: the seed maker never reads it, and Willow Woods's game code that opened the gate
+    # was not ported)
+    "rando_water_gate": "the Water Temple's gate stays shut, opened by its switch as the game has it",
+}
 STRING = re.compile(r'"((?:[^"\\]|\\.)*)"')
 
 HEAD = '''#:schema https://longshot.magicbean.dev/schemas/mod.schema.json
@@ -82,6 +89,8 @@ def manifest(rows):
         raise ValueError("%d settings and the seed: Longshot allows a mod %d" % (len(rows), LIMIT))
     out = [HEAD % (MOD_ID, SEED_ID)]
     for key, label, help_text, choices in rows:
+        if key in LEFT_OUT:
+            continue
         if not re.fullmatch(r"[a-z][a-z0-9_]{0,63}", key):
             raise ValueError("%s is not an id Longshot takes" % key)
         if len(set(choices)) != len(choices):

@@ -298,6 +298,18 @@ def test_steps():
     assert on(True) is True and on(False) is False
 
 
+def test_left_out():
+    rows = make_settings_mod.table(HEADER)
+    rows.append(("rando_water_gate", "Water Temple gate", "x", ["Shut", "Open"]))
+    text = make_settings_mod.manifest(rows)
+    assert "rando_water_gate" not in text, "a setting the port does not offer is not on the page"
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(repo, "willow-woods-settings", "mod.toml"), encoding="utf-8") as f:
+        page = f.read()
+    for key in make_settings_mod.LEFT_OUT:
+        assert key not in page, "%s is on the page: write it again with make_settings_mod.py" % key
+
+
 def test_seed_builder():
     import seed_builder
     repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

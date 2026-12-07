@@ -306,14 +306,6 @@ help = "Young Link can wear the Goron and Zora Tunics: equip them from the Equip
 default = false
 
 [[settings]]
-id = "rando_water_gate"
-type = "choice"
-label = "Water Temple gate"
-help = "The gate in front of the Water Temple, at the bottom of Lake Hylia. Shut (the default): it is closed as the game has it; with the Iron Boots on, fire the Hookshot or Longshot at the ring above the door to open it (the Ice Cavern is not needed). Open: it is open from the start. The logic asks for the Iron Boots, the Longshot and the Bow to enter either way. A save whose gate is already open keeps it open. Moves no item."
-options = ["Shut", "Open"]
-default = 0
-
-[[settings]]
 id = "rando_any_fish"
 type = "toggle"
 label = "Any fish wins"

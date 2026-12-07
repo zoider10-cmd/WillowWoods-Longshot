@@ -46,7 +46,7 @@ SECTIONS = (
         "-Dungeon items", "rando_keys", "rando_keyrings", "rando_boss_keys", "rando_maps", "rando_dungeon_rewards")),
     ("Open world", "what's open from a new game's start", (
         "rando_open_deku", "rando_open_forest", "rando_open_door", "rando_letter", "rando_ganon_bridge",
-        "rando_bridge_medallions", "rando_water_gate",
+        "rando_bridge_medallions",
         "-Items: how items work", "rando_progressive", "rando_ageless", "rando_ageless_items", "rando_ageless_tunics",
         "-Goal: how the seed is won", "rando_triforce_hunt", "rando_triforce_need")),
     ("Quality of life", "moves no item: can be changed for a seed being played", (
