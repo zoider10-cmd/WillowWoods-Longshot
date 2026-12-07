@@ -2772,20 +2772,16 @@ class SeedDiffForm : Form {
 // side gives them, host/hos_main.c oot_start_items)
 class StartItemsForm : Form {
     internal static readonly string[][] Items = {
-        new[] { "KS", "Kokiri Sword" }, new[] { "DS", "Deku Shield" }, new[] { "DK", "Deku Sticks" }, new[] { "DN", "Deku Nuts" },
-        new[] { "HY", "Hylian Shield" }, new[] { "SL", "Fairy Slingshot" },
-        new[] { "BM", "Boomerang" }, new[] { "BB", "Bomb Bag" }, new[] { "BW", "Fairy Bow" }, new[] { "HS", "Hookshot" },
-        new[] { "LS", "Longshot" }, new[] { "HM", "Megaton Hammer" }, new[] { "LT", "Lens of Truth" }, new[] { "IB", "Iron Boots" },
-        new[] { "HB", "Hover Boots" }, new[] { "GB", "Goron's Bracelet" }, new[] { "SS", "Silver Scale" }, new[] { "FO", "Fairy Ocarina" },
-        new[] { "AW", "Adult's Wallet" }, new[] { "DF", "Din's Fire" },
-        new[] { "ZL", "Zelda's Lullaby" }, new[] { "EP", "Epona's Song" }, new[] { "SR", "Saria's Song" }, new[] { "SU", "Sun's Song" },
-        new[] { "ST", "Song of Time" }, new[] { "SO", "Song of Storms" }, new[] { "MI", "Minuet of Forest" }, new[] { "BF", "Bolero of Fire" },
-        new[] { "SE", "Serenade of Water" }, new[] { "NC", "Nocturne of Shadow" }, new[] { "RQ", "Requiem of Spirit" }, new[] { "PR", "Prelude of Light" },
-        new[] { "MW", "Master Sword" }, new[] { "GK", "Giant's Knife" }, new[] { "BG", "Biggoron's Sword" }, new[] { "MS", "Mirror Shield" },
-        new[] { "GT", "Goron Tunic" }, new[] { "ZT", "Zora Tunic" }, new[] { "SG", "Silver Gauntlets" }, new[] { "GG", "Golden Gauntlets" },
-        new[] { "GS", "Golden Scale" }, new[] { "GW", "Giant's Wallet" }, new[] { "IS", "Improved Spin Attack" }, new[] { "MG", "Double Magic" },
-        new[] { "DD", "Double Defense" }, new[] { "FA", "Fire Arrows" }, new[] { "IA", "Ice Arrows" }, new[] { "LA", "Light Arrows" },
-        new[] { "FW", "Farore's Wind" }, new[] { "NL", "Nayru's Love" }, new[] { "BO", "Empty Bottle" }, new[] { "AG", "Stone of Agony" } };
+        new[] { "KS", "Kokiri Sword" }, new[] { "MW", "Master Sword" }, new[] { "GK", "Giant's Knife" }, new[] { "BG", "Biggoron's Sword" },
+        new[] { "DS", "Deku Shield" }, new[] { "HY", "Hylian Shield" }, new[] { "MS", "Mirror Shield" },
+        new[] { "GT", "Goron Tunic" }, new[] { "ZT", "Zora Tunic" },
+        new[] { "IB", "Iron Boots" }, new[] { "HB", "Hover Boots" },
+        new[] { "DK", "Deku Sticks" }, new[] { "DN", "Deku Nuts" }, new[] { "SL", "Fairy Slingshot" }, new[] { "BM", "Boomerang" }, new[] { "BB", "Bomb Bag" }, new[] { "BW", "Fairy Bow" }, new[] { "HS", "Hookshot" }, new[] { "LS", "Longshot" }, new[] { "HM", "Megaton Hammer" }, new[] { "LT", "Lens of Truth" }, new[] { "FO", "Fairy Ocarina" },
+        new[] { "GB", "Goron's Bracelet" }, new[] { "SG", "Silver Gauntlets" }, new[] { "GG", "Golden Gauntlets" }, new[] { "SS", "Silver Scale" }, new[] { "GS", "Golden Scale" }, new[] { "AW", "Adult's Wallet" }, new[] { "GW", "Giant's Wallet" },
+        new[] { "IS", "Improved Spin Attack" }, new[] { "MG", "Double Magic" }, new[] { "DD", "Double Defense" },
+        new[] { "FA", "Fire Arrows" }, new[] { "IA", "Ice Arrows" }, new[] { "LA", "Light Arrows" }, new[] { "DF", "Din's Fire" }, new[] { "FW", "Farore's Wind" }, new[] { "NL", "Nayru's Love" },
+        new[] { "BO", "Empty Bottle" }, new[] { "AG", "Stone of Agony" },
+        new[] { "ZL", "Zelda's Lullaby" }, new[] { "EP", "Epona's Song" }, new[] { "SR", "Saria's Song" }, new[] { "SU", "Sun's Song" }, new[] { "ST", "Song of Time" }, new[] { "SO", "Song of Storms" }, new[] { "MI", "Minuet of Forest" }, new[] { "BF", "Bolero of Fire" }, new[] { "SE", "Serenade of Water" }, new[] { "NC", "Nocturne of Shadow" }, new[] { "RQ", "Requiem of Spirit" }, new[] { "PR", "Prelude of Light" } };
     public string Codes;
     readonly CheckedListBox list = new CheckedListBox();
     // (the words a value says on New seed's button: "none", or the items' names)

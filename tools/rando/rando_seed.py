@@ -8788,39 +8788,70 @@ START_FILE = "start_items.txt"
 START_JUNK = "TBox_Rupee_Blue"
 # code: (the seed's item, the game's names to give it by (host: oot_item_names), the ammo it comes with (name, count))
 START_ITEMS = {
-    "KS": (S, ("Weapon_Sword_Kokiri",), None), "DS": (DS, ("Weapon_Shield_Deku",), None),
+    # (in the game's own grouping, the owner's ask of 2026-12-07: swords, shields, tunics, boots, items, upgrades, the
+    #  fairies' gifts, arrows and spells, a bottle and the stone, songs; the launcher's list in the same order)
+    # swords
+    "KS": (S, ("Weapon_Sword_Kokiri",), None),
+    "MW": ("Weapon_Sword_Master", ("Weapon_Sword_Master",), None),
+    "GK": ("Item_Sword_Giant", ("Weapon_Sword_Giant",), None),
+    "BG": ("Item_Sword_Biggoron", ("Weapon_Sword_Biggoron",), None),
+    # shields
+    "DS": (DS, ("Weapon_Shield_Deku",), None),
+    "HY": ("TBox_Shield_Hylian", ("Weapon_Shield_Hylian",), None),
+    "MS": (MS, ("Weapon_Shield_Mirror",), None),
+    # tunics
+    "GT": (GT, ("Armor_Adult_Goron",), None),
+    "ZT": (ZT, ("Armor_Adult_Zora",), None),
+    # boots
+    "IB": (IRON, ("Armor_Adult_HeavyBoot",), None),
+    "HB": (HOVER, ("Armor_Adult_HoverBoot",), None),
+    # items
     "DK": ("Item_DekuStickBundle_Small", ("Item_StickBag_Small",), ("Item_DekuStick", 10)),
     "DN": ("TBox_DekuNutBundle", ("Item_NutBag_Small",), ("Item_DekuNut", 20)),
-    "HY": ("TBox_Shield_Hylian", ("Weapon_Shield_Hylian",), None),
     "SL": (SL, ("Weapon_Range_SlingShot", "Item_BulletBag_Small"), ("Item_DekuSeed", 30)),
-    "BM": (BM, ("Item_Boomerang",), None), "BB": (BB, ("Item_BombBag_Small",), ("Item_Bomb", 20)),
+    "BM": (BM, ("Item_Boomerang",), None),
+    "BB": (BB, ("Item_BombBag_Small",), ("Item_Bomb", 20)),
     "BW": (BOW, ("Weapon_Range_Bow", "Item_Quiver_Small"), ("Item_Arrow_Normal", 30)),
-    "HS": ("Item_Hookshot", ("Item_Hookshot",), None), "LS": (LONG, ("Item_Hookshot", "Item_Longshot"), None),
-    "HM": (HAM, ("Item_Hammer",), None), "LT": (LENS, ("Item_GlassTruth",), None),
-    "IB": (IRON, ("Armor_Adult_HeavyBoot",), None), "HB": (HOVER, ("Armor_Adult_HoverBoot",), None),
-    "GB": ("Item_Gauntlet_Goron", ("Item_Gauntlet_Goron",), None), "SS": ("Item_Scale_Silver", ("Item_Scale_Silver",), None),
-    "FO": ("Item_Ocarina_Fairy", ("Item_Ocarina_Fairy",), None), "AW": ("Item_Wallet_Medium", ("Item_Wallet_Medium",), None),
-    "DF": ("Item_DinFire", ("Item_DinFire",), None),
-    "ZL": ("Item_Melody_ZeldaLullaby", ("Item_Melody_ZeldaLullaby",), None), "EP": ("Item_Melody_EponaSong", ("Item_Melody_EponaSong",), None),
-    "SR": ("Item_Melody_SariaSong", ("Item_Melody_SariaSong",), None), "SU": ("Item_Melody_SunSong", ("Item_Melody_SunSong",), None),
-    "ST": ("Item_Melody_TimeSong", ("Item_Melody_TimeSong",), None), "SO": ("Item_Melody_StormSong", ("Item_Melody_StormSong",), None),
-    "MI": ("Item_Melody_ForestMinuet", ("Item_Melody_ForestMinuet",), None), "BF": ("Item_Melody_FireBolero", ("Item_Melody_FireBolero",), None),
-    "SE": ("Item_Melody_WaterSerenade", ("Item_Melody_WaterSerenade",), None), "NC": ("Item_Melody_ShadowNocturne", ("Item_Melody_ShadowNocturne",), None),
-    "RQ": ("Item_Melody_SpiritRequiem", ("Item_Melody_SpiritRequiem",), None), "PR": ("Item_Melody_LightPrelude", ("Item_Melody_LightPrelude",), None),
-    # (the rest of the game's items, asked 2026-12-07: "the starting items menu is missing some items, the master and
-    #  biggoron swords are some of them". Each by the seed's name the rules and the pool know it by, and the game side's
-    #  name it is given by, gpu/vk/oot_cheat_items.h; a higher tier holds the lower ones for the rules, START_ALSO)
-    "MW": ("Weapon_Sword_Master", ("Weapon_Sword_Master",), None), "GK": ("Item_Sword_Giant", ("Weapon_Sword_Giant",), None),
-    "BG": ("Item_Sword_Biggoron", ("Weapon_Sword_Biggoron",), None), "MS": (MS, ("Weapon_Shield_Mirror",), None),
-    "GT": (GT, ("Armor_Adult_Goron",), None), "ZT": (ZT, ("Armor_Adult_Zora",), None),
-    "SG": (SG, ("Armor_Adult_Gauntlet_Silver",), None), "GG": (GG, ("Armor_Adult_Gauntlet_Gold",), None),
-    "GS": (GOLD_SCALE, (GOLD_SCALE,), None), "GW": ("Item_Wallet_Large", ("Item_Wallet_Large",), None),
-    "IS": ("Item_FairyBless_MP", ("Item_FairyBless_MP",), None), "MG": ("Item_FairyBless_MPDouble", ("Item_FairyBless_MPDouble",), None),
+    "HS": ("Item_Hookshot", ("Item_Hookshot",), None),
+    "LS": (LONG, ("Item_Hookshot", "Item_Longshot"), None),
+    "HM": (HAM, ("Item_Hammer",), None),
+    "LT": (LENS, ("Item_GlassTruth",), None),
+    "FO": ("Item_Ocarina_Fairy", ("Item_Ocarina_Fairy",), None),
+    # upgrades
+    "GB": ("Item_Gauntlet_Goron", ("Item_Gauntlet_Goron",), None),
+    "SG": (SG, ("Armor_Adult_Gauntlet_Silver",), None),
+    "GG": (GG, ("Armor_Adult_Gauntlet_Gold",), None),
+    "SS": ("Item_Scale_Silver", ("Item_Scale_Silver",), None),
+    "GS": (GOLD_SCALE, (GOLD_SCALE,), None),
+    "AW": ("Item_Wallet_Medium", ("Item_Wallet_Medium",), None),
+    "GW": ("Item_Wallet_Large", ("Item_Wallet_Large",), None),
+    # the fairies' gifts
+    "IS": ("Item_FairyBless_MP", ("Item_FairyBless_MP",), None),
+    "MG": ("Item_FairyBless_MPDouble", ("Item_FairyBless_MPDouble",), None),
     "DD": ("Item_FairyBless_DefenseDouble", ("Item_FairyBless_DefenseDouble",), None),
-    "FA": ("Item_Arrow_Fire", ("Item_Arrow_Fire",), None), "IA": ("Item_Arrow_Ice", ("Item_Arrow_Ice",), None),
-    "LA": ("Item_Arrow_Light", ("Item_Arrow_Light",), None), "FW": ("Item_FaroreWind", ("Item_FaroreWind",), None),
-    "NL": ("Item_NayruLove", ("Item_NayruLove",), None), "BO": (BOTTLE, (BOTTLE,), None),
+    # arrows and spells
+    "FA": ("Item_Arrow_Fire", ("Item_Arrow_Fire",), None),
+    "IA": ("Item_Arrow_Ice", ("Item_Arrow_Ice",), None),
+    "LA": ("Item_Arrow_Light", ("Item_Arrow_Light",), None),
+    "DF": ("Item_DinFire", ("Item_DinFire",), None),
+    "FW": ("Item_FaroreWind", ("Item_FaroreWind",), None),
+    "NL": ("Item_NayruLove", ("Item_NayruLove",), None),
+    # a bottle and the Stone of Agony
+    "BO": (BOTTLE, (BOTTLE,), None),
     "AG": ("Item_AgonyStone", ("Item_AgonyStone",), None),
+    # songs
+    "ZL": ("Item_Melody_ZeldaLullaby", ("Item_Melody_ZeldaLullaby",), None),
+    "EP": ("Item_Melody_EponaSong", ("Item_Melody_EponaSong",), None),
+    "SR": ("Item_Melody_SariaSong", ("Item_Melody_SariaSong",), None),
+    "SU": ("Item_Melody_SunSong", ("Item_Melody_SunSong",), None),
+    "ST": ("Item_Melody_TimeSong", ("Item_Melody_TimeSong",), None),
+    "SO": ("Item_Melody_StormSong", ("Item_Melody_StormSong",), None),
+    "MI": ("Item_Melody_ForestMinuet", ("Item_Melody_ForestMinuet",), None),
+    "BF": ("Item_Melody_FireBolero", ("Item_Melody_FireBolero",), None),
+    "SE": ("Item_Melody_WaterSerenade", ("Item_Melody_WaterSerenade",), None),
+    "NC": ("Item_Melody_ShadowNocturne", ("Item_Melody_ShadowNocturne",), None),
+    "RQ": ("Item_Melody_SpiritRequiem", ("Item_Melody_SpiritRequiem",), None),
+    "PR": ("Item_Melody_LightPrelude", ("Item_Melody_LightPrelude",), None),
 }
 # ---- Test pins (asked 2026-11-21, for testing only) ----
 # While PIN_FILE lies beside this script, every seed made puts the items it names in the spots it names (place's
