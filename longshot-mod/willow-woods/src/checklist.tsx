@@ -50,8 +50,15 @@ export function byArea(checks: readonly Check[]): Area[] {
 
 /** The flag the game sets when a chest opens: IsTreasureBoxOpen.<the chest's hash in decimal>; null for another check. */
 export function chestFlag(c: Check): string | null {
-  return /chest/i.test(c.name) ? `IsTreasureBoxOpen.${BigInt("0x" + c.id).toString()}` : null;
+  // (kept by id: worked out at each read, a BigInt and a pattern per check, it was a part of the frames' own time)
+  let f = chestFlags.get(c.id);
+  if (f === undefined) {
+    f = /chest/i.test(c.name) ? `IsTreasureBoxOpen.${BigInt("0x" + c.id).toString()}` : null;
+    chestFlags.set(c.id, f);
+  }
+  return f;
 }
+const chestFlags = new Map<string, string | null>();
 
 /** The pieces Link has: the done checks that hold one. */
 export function piecesHeld(checks: readonly Check[], isDone: (id: string) => boolean): number {
@@ -90,6 +97,7 @@ let logicFor = -1;
 // (where Link last stood in play, for the areas' maps: the menu stops him, and player.state() is null while it is open)
 let link: LinkPlace | null = null;
 let linkVersion = 0;     // (the version the answers are of)
+let linkMoved = false;   // (he moved since the page last showed where he is)
 let inputs = 0;        // (bumped when an item's count or a temple changes)
 
 function readItems(): void {
@@ -134,15 +142,18 @@ const keyCounts = new Map<string, { got: number; all: number }>();
 // of 864 checks at once, in the page's draw, took it past the 5 ms of CPU a mod's draw may take, and three such faults
 // in a minute stopped the mod, 2026-12-06. The page draws again when a round is done.)
 const LOGIC_PER_FRAME = 24;
+const LOGIC_MS = 0.5;  // (and fewer once this is spent: the owner's second PC, an i7-8700, is about half as fast as this one)
 let logicAt = 0;       // (the next check of the round under way; all.length: none)
 
 function logicStep(): void {
   if (inputs !== logicFor) { logicFor = inputs; logicAt = 0; }
   if (logicAt >= all.length) return;
   const end = Math.min(all.length, logicAt + LOGIC_PER_FRAME);
+  const t0 = now();
   for (; logicAt < end; logicAt++) {
     const c = all[logicAt];
     logic.set(c.id, inLogic(c.rule, c.after, have, templesDone));
+    if (now() - t0 > LOGIC_MS) { logicAt++; break; }
   }
   if (logicAt >= all.length) version++;   // (the round done: the page drawn again with it)
 }
@@ -178,8 +189,14 @@ function step(): void {
     // (a new place only when he moved a unit or changed map: the page is not drawn again for less)
     if (!link || link.map !== map || Math.abs(link.x - p.x) + Math.abs(link.z - p.z) + Math.abs(link.y - p.y) > 1 || link.age !== st.age) {
       link = { map, x: p.x, y: p.y, z: p.z, age: st.age ?? null };
-      linkVersion++;
+      linkMoved = true;
     }
+  } else if (linkMoved) {
+    // (the page drawn again for where Link is only once he stands still for it: the menu open (player.state() null).
+    // Drawn again at each unit he walked, the whole page took up to 2.5 ms of a frame while he walked, the menu shut,
+    // and the owner's second PC (an i7-8700) is about half as fast, 2026-12-07)
+    linkMoved = false;
+    linkVersion++;
   }
   if (map !== lastMap) { lastMap = map; counted = -1; sinceLoad = 0; }   // (a load: its count is no news)
   const t0 = now();
@@ -408,5 +425,10 @@ export function startChecklist(checks: readonly Check[], hunt: Triforce | null =
   startKeys(all, (c) => isDone(c as Check), keyrings);
   loadPictures().then((n) => { if (n) version++; });   // (the page drawn again with them)
   checked.on((e) => { for (const c of all) if (c.id === e.id) look(c); });
+}
+
+/** The Checks page put in the Mods tab: its first drawing is the most of a frame the mod takes (2.3 ms here, about
+ *  twice that on the owner's i7-8700), so main.ts does it on a frame of its own, after startChecklist. */
+export function mountChecklist(): void {
   mount(<Checks />, { surface: "settings" });
 }

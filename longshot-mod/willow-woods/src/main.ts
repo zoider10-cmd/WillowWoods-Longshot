@@ -15,7 +15,7 @@ import { json } from "longshot/files";
 import log from "longshot/log";
 import { skips } from "longshot/rules";
 import { skipsFor } from "./skips.ts";
-import { startChecklist, type Check, type Triforce } from "./checklist.tsx";
+import { mountChecklist, startChecklist, type Check, type Triforce } from "./checklist.tsx";
 import type { Hint } from "./hints.ts";
 import type { Door } from "./doors.ts";
 import { familyOf, level, startProgressive } from "./progressive.ts";
@@ -159,16 +159,24 @@ async function readSeed(): Promise<Seed> {
   return s;
 }
 
+// (the seed's parts started one a frame, not all in the frame the seed was read: together, with the Checks page's first
+// drawing, they took 5 ms of one frame here, and the owner's second PC (an i7-8700) is about half as fast: past what
+// Longshot lets a mod's frame take, 2026-12-07)
+const starts: (() => void)[] = [];
+update.on(() => { const next = starts.shift(); if (next) next(); });
+
 readSeed().then((v) => {
   seed = v;
   log.info(`seed ${seed.seed}: ${seed.startItems.length} starting items, ${Object.keys(seed.flags).length} flags, ${seed.checks?.length ?? 0} checks${seed.triforce ? `, Triforce Hunt ${seed.triforce.need} of ${seed.triforce.total}` : ""}`);
-  if (seed.progressive)
-    startProgressive((seed.checks ?? []).filter((c) => c.upgrade).map((c) => ({ id: c.id, item: c.upgrade!, name: c.name, folder: c.folder,
-      kind: c.pot ? "pot" as const : /^Gold Skulltula/.test(c.name) ? "skull" as const : undefined })), seed.pickupTiers ?? []);
-  if (seed.progressive) startShelves(seed.seed, seed.shelves ?? []);
-  if (seed.magic) startMagic();
-  startPots((seed.checks ?? []).filter((c) => c.pot && c.folder).map((c) => ({ id: c.id, item: c.pot!, folder: c.folder!, look: c.potLook, actor: c.potActor })));
-  startChecklist(seed.checks ?? [], seed.triforce ?? null, seed.hints ?? [], seed.doors ?? [], seed.bosses ?? [], seed.bossFlag ?? null, seed.keyrings ?? {});
+  const s = seed;
+  if (s.progressive) starts.push(() =>
+    startProgressive((s.checks ?? []).filter((c) => c.upgrade).map((c) => ({ id: c.id, item: c.upgrade!, name: c.name, folder: c.folder,
+      kind: c.pot ? "pot" as const : /^Gold Skulltula/.test(c.name) ? "skull" as const : undefined })), s.pickupTiers ?? []));
+  if (s.progressive) starts.push(() => startShelves(s.seed, s.shelves ?? []));
+  if (s.magic) starts.push(() => startMagic());
+  starts.push(() => startPots((s.checks ?? []).filter((c) => c.pot && c.folder).map((c) => ({ id: c.id, item: c.pot!, folder: c.folder!, look: c.potLook, actor: c.potActor }))));
+  starts.push(() => startChecklist(s.checks ?? [], s.triforce ?? null, s.hints ?? [], s.doors ?? [], s.bosses ?? [], s.bossFlag ?? null, s.keyrings ?? {}));
+  starts.push(() => mountChecklist());
 }, (e) => log.warn(`the seed's data could not be read (${e}): its starting items, flags and checks are left out`));
 
 startQol();
