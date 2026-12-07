@@ -62,9 +62,11 @@ new folder beside the old one, keeps your settings, and opens it from there: use
   Stone of Agony); either age's swords, items and tunics; Gold Skulltula drops by tier.
 - **Quality of life:** skip cutscenes, Gossip Stone hints, the fairies' gifts, ammo pick-ups, rupees that fill the
   wallet, infinite ammo, faster crawling, the free Scarecrow's Song, pots that come back, and fixes for the day's clock
-  and the Hookshot's targets.
+  and the Hookshot's targets; a key, map or compass found away from its dungeon says whose it is.
+- **Colours:** the three tunics, the hearts, the magic meter, Navi, the shields and the swords, picked in the seed
+  builder's Colours section and made from your own game at the next Play (no new seed needed).
 
-**Not yet:** Jabu-Jabu as an adult, the dungeon item words. Young Link's tunics work, but he shows the adult's tunic,
+**Not yet:** Jabu-Jabu as an adult; the character models. Young Link's tunics work, but he shows the adult's tunic,
 which does not fit him. Windows only for now.
 
 ## What you need

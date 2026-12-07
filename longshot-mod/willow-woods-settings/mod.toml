@@ -228,14 +228,6 @@ options = ["As the game has it", "Letter shuffled", "Open"]
 default = 0
 
 [[settings]]
-id = "rando_adult_doors"
-type = "choice"
-label = "Adult Link's way in"
-help = "Whether adult Link can go into the Deku Tree and the Bottom of the Well. Shut: the door is the game's own, closed to adult Link, and the logic never counts on him there. Open: the Deku Tree's mouth stays open after young Link's visit, or the door at the well's bottom is open, so adult Link can walk in too; with Dungeon entrances moving that door, the logic may count on adult Link going through it, and an adult's dungeon may be behind it. Without Dungeon entrances the logic counts on young Link in both dungeons either way."
-options = ["Both shut", "Deku Tree open", "Well open", "Both open"]
-default = 0
-
-[[settings]]
 id = "rando_magic"
 type = "toggle"
 label = "Magic and the fairies' gifts"
@@ -478,4 +470,108 @@ type = "choice"
 label = "Triforce Pieces required"
 help = "How many Triforce Pieces win the seed: all of them, or fewer, so some can be left where they are hard to get. Never more than the seed has."
 options = ["All", "5", "10", "15", "20", "25", "30", "35", "40", "45"]
+default = 0
+
+[[settings]]
+id = "rando_adult_doors"
+type = "choice"
+label = "Adult Link's way in"
+help = "Whether adult Link can go into the Deku Tree and the Bottom of the Well. Shut (the default): the door is the game's own, closed to adult Link, and the logic never counts on him there. Open: the Deku Tree's mouth stays open after young Link's visit, and the door at the well's bottom is open, so adult Link can walk in too; with Dungeon entrances moving that door, the logic may count on adult Link going through it, and an adult's dungeon may be behind it. Without Dungeon entrances the logic counts on young Link in both dungeons either way. A seed made before this setting keeps both open."
+options = ["Both shut", "Deku Tree open", "Well open", "Both open"]
+default = 0
+
+[[settings]]
+id = "cosmetic_tunic_kokiri"
+type = "choice"
+label = "Kokiri Tunic"
+help = "The colour of the green tunic, young Link's and adult Link's. Young Link's tunic shares its cloth with a few Kokiri things (Mido's clothes, a bed, the Fairy Ocarina's strap), which change with it. Changed at the next Play: no new seed, and a game being played keeps its save."
+options = ["The game's", "Green", "Red", "Blue", "Purple", "Pink", "Orange", "Yellow", "Teal", "White", "Black"]
+default = 0
+
+[[settings]]
+id = "cosmetic_tunic_goron"
+type = "choice"
+label = "Goron Tunic"
+help = "The colour of the red tunic. Changed at the next Play: no new seed, and a game being played keeps its save."
+options = ["The game's", "Green", "Red", "Blue", "Purple", "Pink", "Orange", "Yellow", "Teal", "White", "Black"]
+default = 0
+
+[[settings]]
+id = "cosmetic_tunic_zora"
+type = "choice"
+label = "Zora Tunic"
+help = "The colour of the blue tunic. Changed at the next Play: no new seed, and a game being played keeps its save."
+options = ["The game's", "Green", "Red", "Blue", "Purple", "Pink", "Orange", "Yellow", "Teal", "White", "Black"]
+default = 0
+
+[[settings]]
+id = "cosmetic_hearts"
+type = "choice"
+label = "Hearts"
+help = "The colour of the hearts in the screen's corner (their gold frame stays). Changed at the next Play: no new seed, and a game being played keeps its save."
+options = ["The game's", "Green", "Red", "Blue", "Purple", "Pink", "Orange", "Yellow", "Teal", "White", "Black"]
+default = 0
+
+[[settings]]
+id = "cosmetic_magic"
+type = "choice"
+label = "Magic meter"
+help = "The colour of the magic meter. Changed at the next Play: no new seed, and a game being played keeps its save."
+options = ["The game's", "Green", "Red", "Blue", "Purple", "Pink", "Orange", "Yellow", "Teal", "White", "Black"]
+default = 0
+
+[[settings]]
+id = "cosmetic_navi"
+type = "choice"
+label = "Navi"
+help = "Navi's colour: her rim, her halo and her trail (her middle and wings stay white; the colours she turns at a target stay). Changed at the next Play: no new seed, and a game being played keeps its save."
+options = ["The game's", "Green", "Red", "Blue", "Purple", "Pink", "Orange", "Yellow", "Teal", "White", "Black"]
+default = 0
+
+[[settings]]
+id = "cosmetic_colour_shield_deku"
+type = "choice"
+label = "Deku Shield emblem"
+help = "The colour of the Deku Shield's red spiral (its wood stays). Changed at the next Play: no new seed, and a game being played keeps its save."
+options = ["The game's", "Green", "Red", "Blue", "Purple", "Pink", "Orange", "Yellow", "Teal", "White", "Black"]
+default = 0
+
+[[settings]]
+id = "cosmetic_colour_shield_hylian"
+type = "choice"
+label = "Hylian Shield face"
+help = "The colour of the Hylian Shield's blue face (its red bird and its metal stay). Changed at the next Play: no new seed, and a game being played keeps its save."
+options = ["The game's", "Green", "Red", "Blue", "Purple", "Pink", "Orange", "Yellow", "Teal", "White", "Black"]
+default = 0
+
+[[settings]]
+id = "cosmetic_colour_shield_mirror"
+type = "choice"
+label = "Mirror Shield rim"
+help = "The colour of the Mirror Shield's red rim. Changed at the next Play: no new seed, and a game being played keeps its save."
+options = ["The game's", "Green", "Red", "Blue", "Purple", "Pink", "Orange", "Yellow", "Teal", "White", "Black"]
+default = 0
+
+[[settings]]
+id = "cosmetic_colour_sword_kokiri"
+type = "choice"
+label = "Kokiri Sword hilt"
+help = "The colour of the Kokiri Sword's wooden hilt (its blade takes a faint tint). Changed at the next Play: no new seed, and a game being played keeps its save."
+options = ["The game's", "Green", "Red", "Blue", "Purple", "Pink", "Orange", "Yellow", "Teal", "White", "Black"]
+default = 0
+
+[[settings]]
+id = "cosmetic_colour_sword_master"
+type = "choice"
+label = "Master Sword hilt"
+help = "The colour of the Master Sword's purple hilt, in Link's hand and in the pedestal. Changed at the next Play: no new seed, and a game being played keeps its save."
+options = ["The game's", "Green", "Red", "Blue", "Purple", "Pink", "Orange", "Yellow", "Teal", "White", "Black"]
+default = 0
+
+[[settings]]
+id = "cosmetic_colour_sword_biggoron"
+type = "choice"
+label = "Biggoron's Sword grip"
+help = "The colour of Biggoron's Sword's blue grip. Changed at the next Play: no new seed, and a game being played keeps its save."
+options = ["The game's", "Green", "Red", "Blue", "Purple", "Pink", "Orange", "Yellow", "Teal", "White", "Black"]
 default = 0

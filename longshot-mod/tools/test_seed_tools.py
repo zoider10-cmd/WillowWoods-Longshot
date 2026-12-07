@@ -30,10 +30,10 @@ def test_table():
     assert rows == [("rando_chests", "Chests", 'Which chests. "All" is every chest.', ["Off", "Overworld", "Dungeons", "All"]),
                     ("rando_quests", "Quest rewards", "What some characters give.", ["Off", "On"])], rows
     text = make_settings_mod.manifest(rows)
-    assert text.count("[[settings]]") == 3, "the two settings and the seed's number"
+    assert text.count("[[settings]]") == 3 + len(make_settings_mod.COLOUR_ROWS), "the two settings, the seed's number and the colours"
+    quests = text[text.index('id = "rando_quests"'):text.index('id = "cosmetic_')]
     assert 'id = "rando_chests"' in text and 'options = ["Off", "Overworld", "Dungeons", "All"]' in text
     assert 'help = "Which chests. \\"All\\" is every chest."' in text, text
-    quests = text[text.index('id = "rando_quests"'):]
     assert 'type = "toggle"' in quests and "default = false" in quests and "options" not in quests, "Off and On: a tick box"
     try:
         make_settings_mod.manifest(rows * 40)
@@ -700,6 +700,45 @@ def test_portable_longshot():
         said = []
         answers = iter([portable, "1"])
         assert LP.choose_one([], ask=lambda _q: next(answers), say=said.append) == port_prof, "Play: the folder typed, then its number"
+
+
+def test_colours():
+    """the seed builder's colours (2026-12-07): Willow Woods's colour rows, the same names in the same order as its colour
+    maker's (a value is a place in rando_cosmetics.COLOURS); never the seed's options; their mod listed last, and out of
+    the list once every colour is the game's"""
+    rando = os.path.normpath(os.path.join(HERE, "..", "..", "tools", "rando"))
+    sys.path.insert(0, rando)
+    try:
+        import rando_cosmetics as RC
+    finally:
+        sys.path.remove(rando)
+    assert make_settings_mod.COLOUR_NAMES == [c[0] for c in RC.COLOURS], "the colours' names, in the colour maker's order"
+    assert sorted(k for k, _l, _h in make_settings_mod.COLOUR_ROWS) == sorted(c[1] for c in RC.COSMETICS), "a row for each colour, none else"
+    text = make_settings_mod.manifest(make_settings_mod.table(HEADER))
+    assert all('id = "%s"' % k in text for k, _l, _h in make_settings_mod.COLOUR_ROWS)
+    repo = os.path.dirname(HERE)
+    with open(os.path.join(repo, "willow-woods-settings", "mod.toml"), encoding="utf-8") as f:
+        page = f.read()
+    assert all('id = "%s"' % k in page for k, _l, _h in make_settings_mod.COLOUR_ROWS), "write the page again with make_settings_mod.py"
+    picked = {"rando_chests": "3", "cosmetic_hearts": "3", "cosmetic_navi": "0"}
+    assert longshot_seed.colours_of(picked) == {"cosmetic_hearts": "3", "cosmetic_navi": "0"} and picked == {"rando_chests": "3"},         "the colours taken out of the seed's settings"
+    assert not longshot_seed.settings_changed({"rando_chests": "3"}, picked, ""), "a colour changed makes no new seed"
+    folder = longshot_seed.COLOURS_MOD[1].split("/")[-1]
+    other = {"id": "someone/else", "path": "mods/else", "on": True}
+    mods = longshot_seed.set_mods({"mods": [other]}, None, {"willow-woods", folder}, colours=True)["mods"]
+    assert mods[-1] == {"id": longshot_seed.COLOURS_MOD[0], "path": longshot_seed.COLOURS_MOD[1], "on": True}, mods
+    assert longshot_seed.set_mods({"mods": list(mods)}, None, {"willow-woods", folder}, colours=False)["mods"][-1]["id"] != longshot_seed.COLOURS_MOD[0]
+    assert longshot_seed.set_mods({"mods": list(mods)}, None, {"willow-woods"})["mods"][-1]["id"] != longshot_seed.COLOURS_MOD[0], "its folder gone: out of the list"
+    assert longshot_seed.set_mods({"mods": list(mods)}, None, {"willow-woods", folder})["mods"] == mods, "None: left as it is"
+    with tempfile.TemporaryDirectory() as tmp:   # (every colour the game's: no mod, nothing run)
+        mods_dir = os.path.join(tmp, "mods")
+        os.makedirs(os.path.join(mods_dir, folder, "romfs"))
+        assert longshot_seed.make_colours(None, tmp, mods_dir, None, {"cosmetic_hearts": "0"}) is False
+        assert not os.path.exists(os.path.join(mods_dir, folder))
+        with open(os.path.join(tmp, longshot_seed.COLOURS_INI), encoding="utf-8") as f:
+            assert f.read() == "cosmetic_hearts=0\n"
+    import seed_builder
+    assert [t for t, _w, _r in seed_builder.SECTIONS].count("Colours") == 1
 
 
 if __name__ == "__main__":

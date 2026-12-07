@@ -26,6 +26,32 @@ LEFT_OUT = {
     # was not ported)
     "rando_water_gate": "the Water Temple's gate stays shut, opened by its switch as the game has it",
 }
+# (the colours, asked 2026-12-07: "tunic, sword, shield, heart, magic and navi colours", not the model swaps: Willow
+# Woods's Cosmetics page's colour rows, made by its colour maker, tools/rando/rando_cosmetics.py (COSMETICS, COLOURS:
+# a value is its colour's place there). Their lines go to hookshot_cosmetics.ini, never the seed's options: a colour
+# changed needs no new seed (tools/longshot_seed.py make_colours). After the seed's rows: the page is the seed
+# builder's alone, not a mod of a profile, so Longshot's 64 settings do not bind them)
+COLOUR_NAMES = ["The game's", "Green", "Red", "Blue", "Purple", "Pink", "Orange", "Yellow", "Teal", "White", "Black"]
+COLOUR_SAYS = " Changed at the next Play: no new seed, and a game being played keeps its save."
+COLOUR_ROWS = (
+    ("cosmetic_tunic_kokiri", "Kokiri Tunic", "The colour of the green tunic, young Link's and adult Link's. Young Link's tunic shares its cloth with a few Kokiri things (Mido's clothes, a bed, the Fairy Ocarina's strap), which change with it."),
+    ("cosmetic_tunic_goron", "Goron Tunic", "The colour of the red tunic."),
+    ("cosmetic_tunic_zora", "Zora Tunic", "The colour of the blue tunic."),
+    ("cosmetic_hearts", "Hearts", "The colour of the hearts in the screen's corner (their gold frame stays)."),
+    ("cosmetic_magic", "Magic meter", "The colour of the magic meter."),
+    ("cosmetic_navi", "Navi", "Navi's colour: her rim, her halo and her trail (her middle and wings stay white; the colours she turns at a target stay)."),
+    ("cosmetic_colour_shield_deku", "Deku Shield emblem", "The colour of the Deku Shield's red spiral (its wood stays)."),
+    ("cosmetic_colour_shield_hylian", "Hylian Shield face", "The colour of the Hylian Shield's blue face (its red bird and its metal stay)."),
+    ("cosmetic_colour_shield_mirror", "Mirror Shield rim", "The colour of the Mirror Shield's red rim."),
+    ("cosmetic_colour_sword_kokiri", "Kokiri Sword hilt", "The colour of the Kokiri Sword's wooden hilt (its blade takes a faint tint)."),
+    ("cosmetic_colour_sword_master", "Master Sword hilt", "The colour of the Master Sword's purple hilt, in Link's hand and in the pedestal."),
+    ("cosmetic_colour_sword_biggoron", "Biggoron's Sword grip", "The colour of Biggoron's Sword's blue grip."),
+)
+# (a help the port says otherwise than Willow Woods: {ini key: the port's})
+HELP = {
+    # (Longshot, 2026-12-07: his tunic's look could not be changed in time, longshot-tunics)
+    "rando_ageless_tunics": "Young Link can wear the Goron and Zora Tunics: equip them from the Equipment screen; the Goron Tunic keeps the heat off, the Zora Tunic lets him breathe underwater. For now he shows the adult's tunic, which does not fit him (spikes over his head and body): the look only. The logic does not count on it. Moves no item.",
+}
 STRING = re.compile(r'"((?:[^"\\]|\\.)*)"')
 
 HEAD = '''#:schema https://longshot.magicbean.dev/schemas/mod.schema.json
@@ -85,12 +111,14 @@ def cut(text, most):
 
 
 def manifest(rows):
-    if len(rows) + 1 > LIMIT:
-        raise ValueError("%d settings and the seed: Longshot allows a mod %d" % (len(rows), LIMIT))
+    offered = [r for r in rows if r[0] not in LEFT_OUT]   # (the ones left out take no place)
+    if len(offered) + 1 > LIMIT:
+        raise ValueError("%d settings and the seed: Longshot allows a mod %d" % (len(offered), LIMIT))
     out = [HEAD % (MOD_ID, SEED_ID)]
     for key, label, help_text, choices in rows:
         if key in LEFT_OUT:
             continue
+        help_text = HELP.get(key, help_text)
         if not re.fullmatch(r"[a-z][a-z0-9_]{0,63}", key):
             raise ValueError("%s is not an id Longshot takes" % key)
         if len(set(choices)) != len(choices):
@@ -101,6 +129,9 @@ def manifest(rows):
             continue
         out.append('\n[[settings]]\nid = "%s"\ntype = "choice"\nlabel = %s\nhelp = %s\noptions = [%s]\ndefault = 0\n' % (
             key, toml(cut(label, 128)), toml(cut(help_text, 1024)), ", ".join(toml(cut(c, 128)) for c in choices)))
+    for key, label, help_text in COLOUR_ROWS:
+        out.append('\n[[settings]]\nid = "%s"\ntype = "choice"\nlabel = %s\nhelp = %s\noptions = [%s]\ndefault = 0\n' % (
+            key, toml(label), toml(help_text + COLOUR_SAYS), ", ".join(toml(c) for c in COLOUR_NAMES)))
     return "".join(out)
 
 

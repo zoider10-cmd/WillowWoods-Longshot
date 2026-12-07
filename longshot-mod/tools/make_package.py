@@ -105,6 +105,8 @@ After that
 - "Seed builder.bat" is where the settings are changed, with the game closed: Make a new seed, or Play (a new seed
   first when the settings changed). Its Change... button switches to another Longshot profile; each profile keeps its
   own settings and seed.
+- Colours (the seed builder's Colours section: tunics, hearts, magic meter, Navi, shields, swords) are made from your
+  game at the next Play, with no new seed.
 - Updates: the seed builder looks for a newer version when it opens; its Update button (top right) downloads it into a
   new folder beside this one and opens it from there. Use that folder from then on, and delete this one.
 - "Play Willow Woods.bat" starts the game. When you changed the settings, it makes a new seed first.
