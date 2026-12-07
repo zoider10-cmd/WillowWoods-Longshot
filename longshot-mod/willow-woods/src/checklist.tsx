@@ -10,6 +10,7 @@ import { flags, state, update } from "longshot/game";
 import { checked, held } from "longshot/items";
 import { Box, Icon, mount, notify, Text, useGame, useState } from "longshot/ui";
 import log from "longshot/log";
+import { now } from "longshot/time";
 import { Button, Checkbox, Column, Fact, Field, Link, Note, Progress, Row, Section } from "longshot/ui/kit";
 import { goThere, inFolder, startGoThere, type Place } from "./goto.ts";
 import { startWin } from "./win.ts";
@@ -67,7 +68,7 @@ export function pieceWords(was: number, now: number, t: Triforce): string | null
 let triforce: Triforce | null = null;
 let pieces = 0;
 let counted = -1;      // (the count after a whole round of the list; -1: none yet since the last map change or load)
-let roundAt = 0;
+let sinceLoad = 0;     // (checks read since the last map change or load: a whole round once it reaches all.length)
 let lastMap: string | null = null;
 let areas: Area[] = [];
 let all: Check[] = [];
@@ -75,6 +76,9 @@ const done = new Set<string>();
 let version = 0;
 let next = 0;
 const PER_FRAME = 8;   // (a read is about 20 microseconds: all of them at once took 2 ms of a frame)
+// (and fewer when they are slow: two reads of placement flags took 6.4 ms on the owner's second PC, past the 5 ms of
+// CPU a mod's update may take, and Longshot stopped the mod, 2026-12-07. The frame's reads stop once this is spent)
+const LOOK_MS = 1;
 
 // (the Tracker's logic: the items the rules read, a few each frame as the checks; the temples done; each check's answer,
 // worked out again only when one of them or a check's done changes)
@@ -177,15 +181,21 @@ function step(): void {
       linkVersion++;
     }
   }
-  if (map !== lastMap) { lastMap = map; counted = -1; roundAt = next; }   // (a load: its count is no news)
-  for (let k = 0; k < PER_FRAME && all.length > 0; k++, next = (next + 1) % all.length) look(all[next]);
+  if (map !== lastMap) { lastMap = map; counted = -1; sinceLoad = 0; }   // (a load: its count is no news)
+  const t0 = now();
+  for (let k = 0; k < PER_FRAME && all.length > 0; k++) {
+    look(all[next]);
+    next = (next + 1) % all.length;
+    sinceLoad++;
+    if (now() - t0 > LOOK_MS) break;
+  }
   readItems();
   logicStep();   // (what is in logic, a few checks a frame: the page draws again when its round is done)
   if (!triforce) return;
   pieces = piecesHeld(all, (id) => done.has(id));
   if (counted < 0) {
     // (a whole round read since the load: what Link has then is where the news starts)
-    if ((next - roundAt + all.length) % all.length < PER_FRAME) counted = pieces;
+    if (sinceLoad >= all.length) counted = pieces;
     return;
   }
   const words = pieceWords(counted, pieces, triforce);

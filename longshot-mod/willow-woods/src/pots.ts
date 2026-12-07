@@ -25,6 +25,7 @@ import { checked, granted } from "longshot/items";
 import { rewards } from "longshot/rules";
 import { save } from "longshot/storage";
 import log from "longshot/log";
+import { now } from "longshot/time";
 
 export interface Pot { id: string; item: string; folder: string; look?: string; actor?: string }
 
@@ -57,6 +58,10 @@ const rules = new Map<string, { remove(): boolean }[]>();
 let open: { id: string; item: string; map: string | null; at: number }[] = [];
 let clock = 0;
 let looked = true;     // (false: a save with no record yet, its broken pots still to be taken as collected, in play)
+// (those pots, read a few each frame: one read of a placement flag took over 3 ms on the owner's second PC, and the
+// mod's update may take 5 ms of CPU: three such faults in a minute and Longshot stops the mod, 2026-12-07)
+let toLook: string[] | null = null, lookFound = 0;
+const LOOK_MS = 1;   // (the reads stop for the frame once this much time is spent)
 let changed = 0;
 const swapped = new Set<string>();   // (collected pots made the game's own in this map's load)
 let swapMap: string | null = null, swapSince = 0, swapFault = false, swapTick = 0;
@@ -120,6 +125,7 @@ function load(): void {
   collected.clear();
   open = [];
   looked = true;
+  toLook = null;
   try {
     const v = save.get(KEY);
     if (Array.isArray(v)) { for (const id of v) if (typeof id === "string" && pots.has(id)) collected.add(id); }
@@ -154,12 +160,16 @@ export function startPots(list: readonly Pot[]): void {
     const st = state();
     if (open.length) open = open.filter((o) => o.map === st.map && clock - o.at < OPEN_FOR);
     if (looked || st.mode !== "play") return;
-    looked = true;
-    let found = 0;
-    for (const p of pots.values()) {
-      if (collected.has(p.id)) continue;
-      try { if (flags.placement(p.id) === true) { collected.add(p.id); seal(p.id); found++; } } catch { /* (no game data yet) */ }
+    if (toLook === null) { toLook = [...pots.keys()].filter((id) => !collected.has(id)); lookFound = 0; }
+    const t0 = now();
+    while (toLook.length && now() - t0 < LOOK_MS) {
+      const id = toLook.pop() as string;
+      try { if (flags.placement(id) === true) { collected.add(id); seal(id); lookFound++; } } catch { /* (no game data yet) */ }
     }
+    if (toLook.length) return;   // (the rest in the next frames)
+    looked = true;
+    toLook = null;
+    const found = lookFound;
     changed++;
     try { save.set(KEY, [...collected]); } catch (e) { log.warn(`pots: the record not kept: ${e}`); }   // (the record begun: not looked at again)
     log.info(`pots: a save with no record: ${found} pots broken in it are taken as collected`);
