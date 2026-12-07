@@ -65,6 +65,8 @@ def test_set_mods():
     assert by["willowwoods/willow-woods"]["on"] is True and by["willowwoods/willow-woods"]["granted"] == ["storage"]
     assert by["other/mod"]["on"] is True, "another mod is left"
     assert by["willowwoods/wheel-fix"]["on"] is True
+    clock = {m["id"]: m for m in longshot_seed.set_mods(profile, False, have | {"willow-woods-clock"})["mods"]}
+    assert clock["willowwoods/day-clock"]["on"] is True, "the day's 15:00 fix: always on, as the wheel's"
     assert by["willowwoods/child-boots"]["on"] is False, "the boots' patch with Either age's items alone"
     assert "willowwoods/seed-settings" not in by, "a mod the profile has no folder of is not listed"
     assert {m["id"]: m for m in longshot_seed.set_mods(profile, True, have)["mods"]}["willowwoods/child-boots"]["on"] is True

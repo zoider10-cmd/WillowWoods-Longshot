@@ -48,10 +48,12 @@ SEED_MOD = ("local/willow-woods-seed", "mods/willow-woods-seed")
 MODS = (("willowwoods/willow-woods", "willow-woods"), ("willowwoods/wheel-fix", "willow-woods-wheel"),
         ("willowwoods/child-boots", "willow-woods-boots"), ("willowwoods/seed-settings", "willow-woods-settings"),
         ("willowwoods/start-items", "willow-woods-start"), ("willowwoods/fast-crawl", "willow-woods-crawl"),
-        ("willowwoods/free-scarecrow", "willow-woods-scarecrow"), ("willowwoods/pots-return", "willow-woods-pots"))
+        ("willowwoods/free-scarecrow", "willow-woods-scarecrow"), ("willowwoods/pots-return", "willow-woods-pots"),
+        ("willowwoods/day-clock", "willow-woods-clock"))
 SETTINGS_MOD = "willowwoods/seed-settings"
 START_MOD = ("willowwoods/start-items", "willow-woods-start")
-PATCH_TOOLS = {"willow-woods-wheel": "make_wheel_patch.py", "willow-woods-boots": "make_boots_patch.py"}
+PATCH_TOOLS = {"willow-woods-wheel": "make_wheel_patch.py", "willow-woods-boots": "make_boots_patch.py",
+               "willow-woods-clock": "make_clock_patch.py"}
 # (the script mod's files a copy leaves: the seed's own data, written after, and what a player's run made)
 KEEP = ("data", "maps")
 # (the RomFS folders the seed maker reads nothing of: a seed made without them was the same in every file as one made
