@@ -14,7 +14,6 @@ import { mapOfFile, parsePlan, planText, shelfActor } from "../src/shelfplan.ts"
 import { planFor } from "../src/shelves.ts";
 import { BOSS_GO, bossPlace, roomOf } from "../src/bosses.ts";
 import { adds, away, dungeonOf, itemOf, keyFlag } from "../src/keys.ts";
-import { LEDGE, RING, VINES, pullStep, pullWay, rayDistance, shotAt } from "../src/hookfix.ts";
 import { hasMagic, jarsFor, meterFor } from "../src/magic.ts";
 import { areaHint, hintArea, HEARD_FLAG, nearestStone, type Hint } from "../src/hints.ts";
 
@@ -67,35 +66,6 @@ export default {
     assert.ok(away(map) && adds(map, rings) === 1, "a map away: its flag");
   },
 
-  "a Hookshot shot at Lake Hylia: the ring or the tree, along the aim, within reach": (game, assert) => {
-    const link = { x: -178.34, y: 103.49, z: 491.15 }, eye = { x: -176.0, y: 105.5, z: 488.5 };
-    const at = (p: { x: number; y: number; z: number }) => ({ x: p.x - eye.x, y: p.y - eye.y, z: p.z - eye.z });
-    assert.ok(rayDistance(eye, at(RING), RING) < 1e-6);
-    assert.deepEqual(shotAt(eye, at(RING), link, 24), { kind: "ring" }, "aimed at the ring, in reach");
-    assert.equal(shotAt(eye, at(RING), link, 5), null, "out of the Hookshot's reach");
-    assert.equal(shotAt(eye, { x: 1, y: 0, z: 0 }, link, 24), null, "aimed elsewhere");
-    assert.equal(shotAt(eye, { x: -RING.x + eye.x, y: 0, z: -RING.z + eye.z }, link, 24), null, "the other way: behind");
-    const ground = { x: -194.0, y: 133.0, z: 503.0 };   // (on the island, south of the tree)
-    const to = (x: number, y: number) => ({ x: x - ground.x, y: y - ground.y, z: VINES.z - ground.z });
-    for (const [x, y] of [[-196.3, 148], [-199.5, 144.2], [-192.8, 152.8], [-196.95, 150.3]]) {
-      const hit = shotAt(ground, to(x, y), ground, 24);
-      assert.ok(hit?.kind === "vines" && Math.abs(hit.at.x - x) < 1.5 && hit.at.y <= y + 1e-6 && hit.at.y > y - 4, `the vines (where the aim enters them) at ${x}, ${y}`);
-    }
-    assert.equal(shotAt(ground, to(-196.3, 134), ground, 24), null, "the bare trunk low down");
-    const steep = { x: -196.0, y: 132.5, z: 503.0 };   // (under the tree: the aim of the test copy, 141 at the face)
-    assert.equal(shotAt(steep, { x: -1.4, y: 8.7, z: 11.6 }, steep, 24)?.kind, "vines", "steep from below: the leaves under the ledge");
-    assert.equal(shotAt(ground, to(-188, 148), ground, 24), null, "beside the vines");
-    assert.equal(shotAt(ground, to(-196.3, 148), ground, 12), null, "too far for the Hookshot");
-    assert.equal(shotAt({ x: -196, y: 140, z: 530 }, { x: 0, y: 0, z: -1 }, ground, 24), null, "from behind the tree");
-    const way = pullWay({ x: -199, y: 150, z: 513 }, ground);
-    assert.ok(way.length === 2 && way[0].z <= LEDGE.front && way[0].y > LEDGE.y, "from below: up in front of the ledge first");
-    const end = way[1];
-    assert.ok(end.x >= LEDGE.x0 && end.x <= LEDGE.x1 && end.y === LEDGE.y && end.z === LEDGE.z, "then onto the ledge, within it");
-    assert.equal(pullWay({ x: -196, y: 147, z: 513 }, { x: -195.8, y: 145.2, z: 511.9 }).length, 1, "from the ledge: onto it");
-    let p = ground, n = 0;
-    for (let done = false; !done && n < 1000; n++) ({ at: p, done } = pullStep(p, end, 0.3));
-    assert.ok(n > 30 && n < 100 && p === end, "a pull of some frames, not a jump");
-  },
 
   "a shelf shows its family's next: its own actor, or the tier's": (game, assert) => {
     const wallet = FAMILIES[familyOf("Item_Wallet_Large")], gaunt = FAMILIES[familyOf("Item_Gauntlet_Silver")];

@@ -184,6 +184,67 @@ def test_ring_fix():
             raise AssertionError("a shape that is not the game's ring's (or one fixed already) was changed")
 
 
+def test_vine_catch():
+    import collections
+    import copy
+    import vine_catch as vc
+    S = lambda s: ("string", s)
+    D = lambda **k: ("dict", collections.OrderedDict(k))
+    files = collections.OrderedDict((
+        (vc.ACTOR % vc.WALL, D(Components=D(PhysicsRef=S("?" + vc.PHYSICS % vc.WALL)))),
+        (vc.BODY % vc.WALL, D(EnableSubLayerHitMask=S("HitOnlyHookshot"), SubLayerEntity=S("AirWall"))),
+        (vc.WALL_SHAPE, D(Box=("array", [D(MaterialPresets=("array", [S("Material_AirWall_All")]))]))),
+        ("Actor/FldObj_AirWall_Base.engine__actor__ActorParam.bgyml", D()),
+        (vc.PHYSICS % vc.WALL, D(ControllerSetPath=S(vc.work(vc.SET % vc.WALL)))),
+        (vc.SET % vc.WALL, D(RigidBodyEntityNamePathAry=("array", [D(FilePath=S(vc.work(vc.BODY % vc.WALL)))]),
+                             ShapeNamePathAry=("array", [D(FilePath=S(vc.work(vc.WALL_SHAPE)))])))))
+    parse, build = (lambda data: (copy.deepcopy(data), 7)), (lambda tree, version: tree)
+    out, own = vc.catch_files(files, parse, build)
+    assert sorted(own) == sorted(n for n in out if vc.CATCH in n) and len(own) == 5, own
+    assert vc.ACTOR % vc.WALL not in out and vc.WALL_SHAPE in out, "the plate's own actor is not in the catch's pack; the files others share stay"
+    assert out[vc.ACTOR % vc.CATCH][1]["Components"][1]["PhysicsRef"] == S("?" + vc.PHYSICS % vc.CATCH)
+    assert out[vc.PHYSICS % vc.CATCH][1]["ControllerSetPath"] == S(vc.work(vc.SET % vc.CATCH))
+    cset = out[vc.SET % vc.CATCH][1]
+    assert cset["RigidBodyEntityNamePathAry"][1][0][1]["FilePath"] == S(vc.work(vc.BODY % vc.CATCH))
+    assert cset["ShapeNamePathAry"][1][0][1]["FilePath"] == S(vc.work(vc.SHAPE))
+    assert "EnableSubLayerHitMask" not in out[vc.BODY % vc.CATCH][1], "solid for Link too: he holds on where he arrives"
+    assert out[vc.SHAPE][1]["Box"][1][0][1]["MaterialPresets"] == ("array", [S("Material_Grass_Vine"), S("Wall_StickHookshot")])
+    assert files[vc.WALL_SHAPE][1]["Box"][1][0][1]["MaterialPresets"] == ("array", [S("Material_AirWall_All")]), "the plate's own files are not touched"
+    other = collections.OrderedDict(files)
+    other[vc.BODY % vc.WALL] = D(EnableSubLayerHitMask=S("Default"))
+    try:
+        vc.catch_files(other, parse, build)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("a plate that is not the Hookshot's was made a catch")
+
+    wall = lambda flag: D(Gyaml=S(vc.WALL), Hash=(211, b"1234"), Presence=D(FlagName=S(flag)), Translate=("array", []))
+    game = D(Actors=("array", [D(Gyaml=S("Other")), wall(vc.WALL_FLAG), D(Gyaml=S(vc.WALL))]))
+    seed = D(Actors=("array", [D(Gyaml=S("Other")), D(Gyaml=S(vc.WALL))]))
+    vc.catch_placed(seed, game)
+    added = seed[1]["Actors"][1][-1][1]
+    assert len(seed[1]["Actors"][1]) == 3 and added["Gyaml"] == S(vc.CATCH) and "Presence" not in added and added["Hash"] == (211, b"1234"), added
+    assert "Presence" in game[1]["Actors"][1][1][1], "the game's map is left as read"
+    still = D(Actors=("array", [wall(vc.WALL_FLAG), wall("AnotherFlag")]))
+    vc.catch_placed(still, game)
+    assert [a[1]["Gyaml"][1] for a in still[1]["Actors"][1]] == [vc.WALL, vc.CATCH], "a map that still has the plate: the catch in its place, another plate left"
+    for bad_seed, bad_game in ((seed, game), (D(Actors=("array", [])), D(Actors=("array", [])))):
+        try:
+            vc.catch_placed(bad_seed, bad_game)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("the catch was placed twice, or with no plate in the game's map")
+
+    row = lambda name: D(__RowId=S(name), Class=S("x"))
+    table = ("array", [row("A"), row(vc.WALL), row("Z")])
+    rows = vc.catch_rows(table)
+    assert [r[1]["__RowId"][1] for r in rows[1]] == ["A", vc.WALL, vc.CATCH, "Z"], rows
+    assert rows[1][2][1]["Class"] == S("x") and len(table[1]) == 3
+    assert vc.catch_rows(rows) is rows and vc.catch_rows(("array", [row("A")]))[1] == [row("A")], "a list with the catch, or without the plate, is left"
+
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_") and callable(fn):

@@ -39,6 +39,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import ring_fix  # noqa: E402
+import vine_catch  # noqa: E402
 import seed_to_mod  # noqa: E402
 import skip_table  # noqa: E402
 
@@ -130,6 +131,22 @@ def settings_changed(made_with, picked, typed):
         if key != "rando_seed" and made_with.get(key, "" if key == "rando_start_items" else "0") != value:
             return True
     return bool(typed) and typed != made_with.get("rando_seed", "")
+
+
+def hook_fixes(romfs, seed_dir, rando):
+    """The two Hookshot fixes a seed's mod carries, written where it lacks them (ring_fix.py, vine_catch.py): what to
+    say, a line each. One that cannot be made (a game file not the one known) is left out, and said."""
+    said = []
+    for what, tool, rel in (("the Water Temple gate's ring: the Hookshot switches it on", ring_fix, ring_fix.PACK),
+                            ("the vines of Lake Hylia's dead tree: the Hookshot catches them", vine_catch, vine_catch.PACK % vine_catch.CATCH)):
+        if os.path.isfile(os.path.join(seed_dir, "romfs", *rel.split("/"))):
+            continue
+        try:
+            tool.write(romfs, seed_dir, rando)
+            said.append("%s (written into the seed's mod)" % what)
+        except (OSError, KeyError, ValueError, StopIteration) as e:
+            said.append("%s: NOT written, the game's own is kept (%s)" % (what.split(":")[0], e))
+    return said
 
 
 def play(a):
@@ -275,14 +292,11 @@ def main(argv=None):
         made_with = options(ini_path) if os.path.isfile(ini_path) else {}
         if a.if_changed and a.seed is None and os.path.isdir(os.path.join(a.profile, *SEED_MOD[1].split("/")))                 and not settings_changed(made_with, picked, typed):
             print("the settings are the seed's own: seed %s kept" % made_with.get("rando_seed", "?"))
-            # (a seed made before ring_fix.py: its mod gets the Water Temple gate's fixed ring now)
-            kept, game_files = os.path.join(a.profile, *SEED_MOD[1].split("/")), a.romfs or os.path.join(work, "romfs")
-            if os.path.isdir(game_files) and not os.path.isfile(os.path.join(kept, "romfs", *ring_fix.PACK.split("/"))):
-                try:
-                    ring_fix.write(game_files, kept, a.rando)
-                    print("the Water Temple gate's ring: fixed in the seed's mod (the Hookshot switches it on)")
-                except (OSError, KeyError, ValueError) as e:
-                    print("the Water Temple gate's ring is left as the game has it (%s)" % e)
+            # (a seed made before ring_fix.py or vine_catch.py: its mod gets the parts it lacks now)
+            game_files = a.romfs or os.path.join(work, "romfs")
+            if os.path.isdir(game_files):
+                for line in hook_fixes(game_files, os.path.join(a.profile, *SEED_MOD[1].split("/")), a.rando):
+                    print(line)
             play(a)
             return
         if seed is None:
@@ -325,11 +339,10 @@ def main(argv=None):
         shutil.rmtree(seed_dir + ".previous", ignore_errors=True)
         os.rename(seed_dir, seed_dir + ".previous")
     shutil.move(made, seed_dir)
-    # (the Water Temple's gate: the ring's hit zone made deep enough for the Hookshot's hit to count: ring_fix.py)
-    try:
-        ring_fix.write(romfs, seed_dir, a.rando)
-    except (OSError, KeyError, ValueError) as e:
-        print("the Water Temple gate's ring is left as the game has it (%s)" % e)
+    # (the Water Temple's gate: the ring's hit zone made deep enough for the Hookshot's hit to count: ring_fix.py; the
+    # vines of Lake Hylia's dead tree: the Hookshot's catch over them: vine_catch.py)
+    for line in hook_fixes(romfs, seed_dir, a.rando):
+        print(line)
     script_mod = os.path.join(mods_dir, "willow-woods")
     if not os.path.isdir(script_mod):
         raise SystemExit("the profile has no mods/willow-woods: give --mods <this repository> to copy the mods in")
