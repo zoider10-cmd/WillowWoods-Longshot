@@ -194,8 +194,33 @@ function onTaken(e: { item: string; count: number; reason: string; mod: string |
   const fix = dropFix(e.item, before);
   if (!fix) return;
   log.info(`progressive: a drop's ${e.item} taken, ${FAMILIES[f][0][0]} family at ${before}: ${fix.take ? `${fix.take} taken back, ` : ""}${fix.give ?? "nothing"} given`);
-  if (fix.take) { try { remove(fix.take); } catch (err) { log.warn(`progressive: ${fix.take} not taken back: ${err}`); } }
+  // (taken back once it is in the pouch: the pick-up is told as its scene starts, and a remove then found nothing, the
+  // test copy 2026-12-07: the Golden Scale's pot gave both scales)
+  if (fix.take) takeBack.push({ item: fix.take, at: frame });
   if (fix.give) void grant(fix.give).catch((err) => log.warn(`progressive: ${fix.give} not granted: ${err}`));
+}
+
+/** A tier given ahead of its turn, to take out of the pouch once the game has put it there. */
+const takeBack: { item: string; at: number }[] = [];
+const TAKE_WAIT = 60 * 60;   // (frames: a tier not seen in the pouch by then is given up)
+
+function takeBackNow(): void {
+  if (!takeBack.length) return;
+  let mode: string | null = null;
+  try { mode = state().mode; } catch { mode = null; }
+  if (mode !== "play") return;
+  for (let i = takeBack.length - 1; i >= 0; i--) {
+    const t = takeBack[i];
+    let n = 0;
+    try { n = held(t.item) ?? 0; } catch { n = 0; }
+    if (n > 0) {
+      let ok = false;
+      try { ok = remove(t.item); } catch (err) { log.warn(`progressive: ${t.item} not taken back: ${err}`); }
+      log.info(`progressive: ${t.item} taken back${ok ? "" : ": the game refused"}`);
+      if (ok) { takeBack.splice(i, 1); continue; }
+    }
+    if (frame - t.at > TAKE_WAIT) { takeBack.splice(i, 1); log.warn(`progressive: ${t.item} never seen in the pouch: not taken back`); }
+  }
 }
 
 function settle(): void {
@@ -222,6 +247,7 @@ function settle(): void {
 function step(): void {
   frame++;
   settle();
+  if (frame % 15 === 0) takeBackNow();
   if (frame % 10 === 0) watchChests();
   if (frame % EVERY) return;
   const changed = read();

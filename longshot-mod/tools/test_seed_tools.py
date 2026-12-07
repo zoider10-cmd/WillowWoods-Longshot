@@ -80,6 +80,22 @@ def test_set_mods():
         open(os.path.join(d, "scarecrow_free.txt"), "w").close()
         assert longshot_seed.scarecrow_free(d) is True
     assert longshot_seed.scarecrow_free(os.path.join(d, "gone")) is None
+    pots_on = lambda setting: {m["id"]: m for m in longshot_seed.set_mods(profile, None, have | {"willow-woods-pots"}, None, None, setting)["mods"]}["willowwoods/pots-return"]["on"]
+    assert pots_on(True) is True and pots_on(False) is False, "the pots' mod on for a seed with pots"
+    with tempfile.TemporaryDirectory() as d:
+        seed, mod = os.path.join(d, "seed"), os.path.join(d, "willow-woods-pots")
+        os.makedirs(seed)
+        os.makedirs(mod)
+        with open(os.path.join(seed, "checks.txt"), "w", encoding="utf-8") as f:
+            f.write("# head\nKakariko Village|Pot #17|KakarikoVillage|A|1 2 3|-|c2924ed4052c6496|Item_Token_Gold\n"
+                    "Market|Pot #29|Market|C|1 2 3|-|b8084eb27380ee0e|Item_Scale_Gold\nMarket|A chest|Market|C|1 2 3|-|00000000000000a1|X\n")
+        with open(os.path.join(seed, "pot_looks.txt"), "w", encoding="utf-8") as f:
+            f.write("# head\nObj_PotR403|c2924ed4052c6496|Obj_Pot_A_08|\nObj_PotR383|b8084eb27380ee0e|Obj_Pot_A_08|\n")
+        assert longshot_seed.write_pots(mod, seed) is True
+        import json
+        with open(os.path.join(mod, "data", "pots.json"), encoding="utf-8") as f:
+            assert json.load(f) == {"KakarikoVillage": ["c2924ed4052c6496"], "Market": ["b8084eb27380ee0e"]}
+        assert longshot_seed.write_pots(os.path.join(d, "none"), seed) is None, "no such mod in the profile"
 
 
 def test_start_items():
