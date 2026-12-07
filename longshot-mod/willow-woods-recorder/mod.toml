@@ -1,0 +1,24 @@
+#:schema https://longshot.magicbean.dev/schemas/mod.schema.json
+# A test tool for the test copy, not one of the mods players get (tools/longshot_seed.py MODS and make_package.py
+# leave it out).
+id = "willowwoods/recorder"
+name = "Willow Woods: input recorder (tests)"
+version = "0.1.0"
+description = "Records the controller (buttons and sticks) from the moment you start it to the moment you stop it, and plays a recording back, for repeatable tests. Click both sticks (or F9) to start and stop: one rumble at the start, two at the end. The gyro is not recorded: aim with the stick."
+license = "GPL-3.0-or-later"
+api = "0.1"
+runtime = "js"
+entry = "src/main.ts"
+permissions = ["state.read", "input.read", "input.write", "storage"]
+multiplayer = "all"
+
+[game]
+builds = ["*"]
+
+[[settings]]
+id = "record"
+type = "keybind"
+label = "Start or stop recording"
+default = "F9"
+pad = "LS+RS"
+help = "Starts a recording, or stops the one being made (it is kept with the time it was started). One rumble at the start, two at the end."
