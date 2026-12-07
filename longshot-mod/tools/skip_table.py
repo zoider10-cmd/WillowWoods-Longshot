@@ -84,9 +84,27 @@ def group(name):
     return stem
 
 
-def table(names):
-    """The maps' lists from the game's event names: {map start: [event, ...]} (at most LIMIT each), and what no map has."""
+# (a cutscene inside a script: the game asks for the script's event, KokiriForest_Meet_DekuTree_MeetDekuTree_01, whose
+# flowchart plays the cutscenes Dm_Kokiri_0070 and _0075, and Longshot's skip is of the event asked for alone: with the
+# cutscenes' own names listed the Deku Tree's talk played whole (the owner, 2026-12-06). The game's analyzed event table
+# names each event's cutscenes (ChildEventList), so an event that holds a skipped cutscene is listed beside it; Longshot
+# then starts none of its timelines and tells its script it was skipped. Not the kept ones, and not the dungeons' shared
+# door scripts (Common_: a locked door's opening with the boss's scene inside it).)
+PARENTS_NOT = ("Common_",)
+
+
+def table(names, parents=None):
+    """The maps' lists from the game's event names: {map start: [event, ...]} (at most LIMIT each), what no map has, and
+    what the limit cut. parents: {an event: the cutscenes it plays} (event_parents): each event that plays a skipped
+    cutscene is listed right after it."""
     skip = sorted(n for n in names if n.startswith("Dm_") and not n.startswith(KEPT))
+    holders = collections.defaultdict(list)
+    for parent, children in sorted((parents or {}).items()):
+        if parent.startswith(KEPT + PARENTS_NOT) or parent in skip:
+            continue
+        for child in children:
+            if child in skip and parent not in holders[child]:
+                holders[child].append(parent)
     groups = collections.defaultdict(list)
     for n in skip:
         groups[group(n)].append(n)
@@ -94,7 +112,10 @@ def table(names):
     for m, gs in MAPS.items():
         lst = []
         for g in gs:
-            lst += [n for n in groups.get(g, []) if n not in lst]
+            for n in groups.get(g, []):
+                for e in [n] + holders.get(n, []):
+                    if e not in lst:
+                        lst.append(e)
         if len(lst) > LIMIT:
             cut.append("%s: %d past %d" % (m, len(lst) - LIMIT, LIMIT))
             lst = lst[:LIMIT]
@@ -103,19 +124,26 @@ def table(names):
     return out, sorted(set(skip) - placed), cut
 
 
+def _table_rows(romfs, rando, which):
+    """the rows of one of the game's event tables (rando_seed.py EVENT_TABLES[which]), as rando_seed.py's readers give them"""
+    here = os.path.dirname(os.path.abspath(__file__))
+    rando = rando or os.path.normpath(os.path.join(here, "..", "..", "tools", "rando"))
+    rs = sys.modules.get("rando_seed")
+    if rs is None:
+        spec = importlib.util.spec_from_file_location("rando_seed", os.path.join(rando, "rando_seed.py"))
+        rs = importlib.util.module_from_spec(spec)
+        sys.path.insert(0, rando)
+        sys.modules["rando_seed"] = rs
+        spec.loader.exec_module(rs)
+    import zstandard as zs
+    dicts = rs.dictionaries(romfs, zs)
+    raw = rs.unpack(open(os.path.join(romfs, rs.EVENT_TABLES[which]), "rb").read(), zs, dicts)
+    return rs.byml_parse(raw)[0]
+
+
 def event_names(romfs, rando=None):
     """the game's event names, read with rando_seed.py's readers (rando: its folder; else tools/rando beside this
     repository's parent)"""
-    here = os.path.dirname(os.path.abspath(__file__))
-    rando = rando or os.path.normpath(os.path.join(here, "..", "..", "tools", "rando"))
-    spec = importlib.util.spec_from_file_location("rando_seed", os.path.join(rando, "rando_seed.py"))
-    rs = importlib.util.module_from_spec(spec)
-    sys.path.insert(0, rando)
-    spec.loader.exec_module(rs)
-    import zstandard as zs
-    dicts = rs.dictionaries(romfs, zs)
-    raw = rs.unpack(open(os.path.join(romfs, rs.EVENT_TABLES[0]), "rb").read(), zs, dicts)
-    tree, _ = rs.byml_parse(raw)
     names = set()
 
     def walk(n):
@@ -128,8 +156,28 @@ def event_names(romfs, rando=None):
         elif isinstance(n, tuple) and n[0] == "array":
             for v in n[1]:
                 walk(v)
-    walk(tree)
+    walk(_table_rows(romfs, rando, 0))
     return names
+
+
+def event_parents(romfs, rando=None):
+    """{an event: the events it plays} from the game's analyzed event table (its rows' ChildEventList)"""
+    out = {}
+
+    def walk(n):
+        if isinstance(n, tuple) and n[0] == "dict":
+            rid, kids = n[1].get("__RowId"), n[1].get("ChildEventList")
+            if isinstance(rid, tuple) and rid[0] == "string" and isinstance(kids, tuple) and kids[0] == "array":
+                names = [k[1] for k in kids[1] if isinstance(k, tuple) and k[0] == "string"]
+                if names:
+                    out[rid[1]] = names
+            for v in n[1].values():
+                walk(v)
+        elif isinstance(n, tuple) and n[0] == "array":
+            for v in n[1]:
+                walk(v)
+    walk(_table_rows(romfs, rando, 1))
+    return out
 
 
 def main():
@@ -137,7 +185,7 @@ def main():
     p.add_argument("romfs")
     p.add_argument("mod")
     a = p.parse_args()
-    out, unplaced, cut = table(event_names(a.romfs))
+    out, unplaced, cut = table(event_names(a.romfs), event_parents(a.romfs))
     path = os.path.join(a.mod, "data", "seed.json")
     with open(path, encoding="utf-8") as f:
         data = json.load(f)

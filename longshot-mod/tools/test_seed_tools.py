@@ -118,6 +118,17 @@ def test_seed_files():
     assert max(len(text.encode("utf-8")) for text in files.values()) < 262144, "each file is one Longshot reads"
 
 
+def test_skip_parents():
+    import skip_table
+    names = {"Dm_Kokiri_0070", "Dm_Kokiri_0075", "Dm_Kokiri_0000", "Dm_SY_Treasurebox", "KokiriForest_Meet_DekuTree_MeetDekuTree_01"}
+    parents = {"KokiriForest_Meet_DekuTree_MeetDekuTree_01": ["Dm_Kokiri_0070", "Dm_Kokiri_0075"],
+               "Common_Dungeon_OpenDoor": ["Dm_Kokiri_0070"], "Dm_SY_BancChangeArrive_X": ["Dm_Kokiri_0075"],
+               "Opening": ["Dm_Kokiri_0000"]}
+    out, _unplaced, _cut = skip_table.table(names, parents)
+    assert out["KokiriForest"] == ["Dm_Kokiri_0070", "KokiriForest_Meet_DekuTree_MeetDekuTree_01", "Dm_Kokiri_0075"], out["KokiriForest"]
+    assert skip_table.table(names)[0]["KokiriForest"] == ["Dm_Kokiri_0070", "Dm_Kokiri_0075"], "without the parents: the cutscenes alone"
+
+
 def test_open_flags():
     assert longshot_seed.open_flags({"rando_open_door": "1", "rando_open_deku": "0"}) == (True, False, False)
     assert longshot_seed.open_flags({"rando_open_door": "2", "rando_open_forest": "1"}) == (False, False, True), \
