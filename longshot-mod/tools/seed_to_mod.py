@@ -36,6 +36,8 @@ UPGRADES = {"Item_BombBag_Small", "Item_BombBag_Medium", "Item_BombBag_Large", "
 
 
 SMALL_KEY, BOSS_KEY = "Item_Dungeon_SmallKey", "Item_Dungeon_BossKey"   # (dungeon_items.txt's item column)
+# (and a map's and a compass's, with Maps and compasses: Anywhere: the flag each sets of its dungeon, src/keys.ts)
+DUNGEON_FLAGS = {"Item_Dungeon_Map": "IsGetMap", "Item_Dungeon_Compass": "IsGetCompass"}
 
 
 def read_lines(folder, name):
@@ -96,7 +98,17 @@ def read_seed(folder):
         parts = line.split("|")
         if len(parts) >= 3 and parts[0] in by_id and parts[2] in (SMALL_KEY, BOSS_KEY):
             by_id[parts[0]]["key"] = {"dungeon": parts[1], "boss": parts[2] == BOSS_KEY}
+        elif len(parts) >= 3 and parts[0] in by_id and parts[2] in DUNGEON_FLAGS:
+            by_id[parts[0]]["dungeonItem"] = {"dungeon": parts[1], "flag": DUNGEON_FLAGS[parts[2]]}
     out = {"seed": m.group(1) if m else stamp, "stamp": stamp, "startItems": start, "checks": checks}
+    # (Key rings: keyrings.txt, "<dungeon>|<the keys its ring is>": a dungeon's small key of the shuffle is its ring)
+    rings = {}
+    for line in read_lines(folder, "keyrings.txt"):
+        d, _, n = line.partition("|")
+        if d and n.strip().isdigit():
+            rings[d] = int(n)
+    if rings:
+        out["keyrings"] = rings
     if re.search(r"\bmagic 1\b", stamp):   # (Magic and the fairies' gifts: rando_magic, willow-woods/src/magic.ts)
         out["magic"] = True
     if re.search(r"\bprogressive 1\b", stamp):   # (rando_progressive: the stamp's words, tools/rando/rando_seed.py)

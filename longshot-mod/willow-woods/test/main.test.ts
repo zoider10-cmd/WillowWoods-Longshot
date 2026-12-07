@@ -13,7 +13,7 @@ import { chestOpened, FAMILIES, familyOf, level, netGives, nextOf } from "../src
 import { mapOfFile, parsePlan, planText, shelfActor } from "../src/shelfplan.ts";
 import { planFor } from "../src/shelves.ts";
 import { BOSS_GO, bossPlace, roomOf } from "../src/bosses.ts";
-import { away, dungeonOf, keyFlag } from "../src/keys.ts";
+import { adds, away, dungeonOf, itemOf, keyFlag } from "../src/keys.ts";
 import { hasMagic, jarsFor, meterFor } from "../src/magic.ts";
 import { areaHint, hintArea, HEARD_FLAG, nearestStone, type Hint } from "../src/hints.ts";
 
@@ -56,6 +56,14 @@ export default {
     assert.ok(away(pot) && !away(own) && away(other) && !away({ id: "d", folder: "KakarikoVillage" }));
     assert.equal(dungeonOf(pot), null, "Kakariko has no keys: nothing to take back");
     assert.equal(dungeonOf(other), "FireTemple", "got in the Fire Temple: its count taken back");
+    const rings = { WaterTemple: 4 };
+    assert.equal(adds(other, rings), 4, "a ring away: all its keys");
+    assert.equal(adds(own, rings), 3, "a ring in its own dungeon: the game gave one, the rest");
+    assert.equal(adds(own, {}), 0, "no ring, in its own dungeon: the game's own count is right");
+    assert.equal(adds(pot, rings), 1, "a Boss Key away: its flag");
+    const map = { id: "e", folder: "HyruleField", dungeonItem: { dungeon: "FireTemple", flag: "IsGetMap" } };
+    assert.deepEqual(itemOf(map), { dungeon: "FireTemple", flag: "IsGetMap", count: false });
+    assert.ok(away(map) && adds(map, rings) === 1, "a map away: its flag");
   },
 
   "a shelf shows its family's next: its own actor, or the tier's": (game, assert) => {

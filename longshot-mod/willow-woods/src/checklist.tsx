@@ -379,7 +379,8 @@ function Checks() {
 
 /** Shows the page for these checks (once, when the seed's file is read). */
 export function startChecklist(checks: readonly Check[], hunt: Triforce | null = null, hints: readonly Hint[] = [],
-                               doors: readonly Door[] = [], bosses: readonly Door[] = [], bossFlag: string | null = null): void {
+                               doors: readonly Door[] = [], bosses: readonly Door[] = [], bossFlag: string | null = null,
+                               keyrings: Readonly<Record<string, number>> = {}): void {
   triforce = hunt;
   areas = byArea(checks);
   all = areas.flatMap((a) => a.checks);
@@ -390,7 +391,7 @@ export function startChecklist(checks: readonly Check[], hunt: Triforce | null =
   startDoors(doors, bosses);
   startWarp(doors, bosses);
   setBossRooms(bosses, bossFlag);
-  startKeys(all, (c) => isDone(c as Check));
+  startKeys(all, (c) => isDone(c as Check), keyrings);
   loadPictures().then((n) => { if (n) version++; });   // (the page drawn again with them)
   checked.on((e) => { for (const c of all) if (c.id === e.id) look(c); });
   mount(<Checks />, { surface: "settings" });

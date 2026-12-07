@@ -5,33 +5,61 @@
 // pot in Kakariko, and his door would not open) the mod does it: each key check that lies outside its dungeon, once
 // done, is counted for its dungeon, once a save (storage.save "keysGiven"). Got in another dungeon, the count the game
 // gave that dungeon is taken back too, when the mod saw it got (not for one already done when the save was loaded:
-// that key may have been used since).
+// that key may have been used since). The same for a map and a compass (Maps and compasses: Anywhere: IsGetMap,
+// IsGetCompass). Key rings (oot_keyring): a dungeon's small key of the shuffle is all its keys (keyrings.txt): counted
+// so many for its dungeon, and got in its own dungeon (the game gave one), the rest added.
 import { flags, state, update } from "longshot/game";
 import { save } from "longshot/storage";
 import log from "longshot/log";
 import { KEY_DUNGEONS } from "./logic.ts";
 
-export interface KeyCheck { id: string; folder?: string; key?: { dungeon: string; boss: boolean } }
+export interface KeyCheck {
+  id: string; folder?: string;
+  key?: { dungeon: string; boss: boolean };
+  dungeonItem?: { dungeon: string; flag: string };
+}
+
+/** What a check's dungeon item sets: its dungeon, the flag's last part, and whether it is a count. */
+export interface DungeonGot { dungeon: string; flag: string; count: boolean }
 
 const KEY = "keysGiven";
 const EVERY = 30;   // (frames between two looks)
+
+/** The dungeon item a check gives, or null. */
+export function itemOf(c: KeyCheck): DungeonGot | null {
+  if (c.key) return { dungeon: c.key.dungeon, flag: c.key.boss ? "IsGetBossKey" : "SmallKeyNum", count: !c.key.boss };
+  if (c.dungeonItem) return { dungeon: c.dungeonItem.dungeon, flag: c.dungeonItem.flag, count: false };
+  return null;
+}
 
 /** The flag a key counts in: a dungeon's Boss Key, or its small keys' count. */
 export function keyFlag(dungeon: string, boss: boolean): string {
   return `DungeonInfo.${dungeon}.${boss ? "IsGetBossKey" : "SmallKeyNum"}`;
 }
 
-/** Whether a check's key lies outside its dungeon (the game then counts it for another place). */
+/** Whether a check's dungeon item lies outside its dungeon (the game then counts it for another place). */
 export function away(c: KeyCheck): boolean {
-  return !!c.key && !!c.folder && c.folder !== c.key.dungeon;
+  const it = itemOf(c);
+  return !!it && !!c.folder && c.folder !== it.dungeon;
 }
 
-/** The dungeon a check lies in, when it is one with keys (the game counted its key there). */
+/** The dungeon a check lies in, when it is one with keys (the game counted its item there). */
 export function dungeonOf(c: KeyCheck): string | null {
   return c.folder && KEY_DUNGEONS.includes(c.folder) ? c.folder : null;
 }
 
+/** What the mod adds for a check: a count (a key: the ring's keys away, the rest of them in its own dungeon) or a flag
+ *  set (1); 0: nothing to add (the game's own is right). */
+export function adds(c: KeyCheck, rings: Readonly<Record<string, number>>): number {
+  const it = itemOf(c);
+  if (!it) return 0;
+  const ring = it.count ? (rings[it.dungeon] ?? 1) : 1;
+  if (away(c)) return ring;
+  return it.count ? ring - 1 : 0;
+}
+
 let checks: readonly KeyCheck[] = [];
+let rings: Readonly<Record<string, number>> = {};
 let isDone: (c: KeyCheck) => boolean = () => false;
 const given = new Set<string>();
 const wasDone = new Map<string, boolean>();   // (this session's reads since the save was loaded)
@@ -51,20 +79,22 @@ function read(name: string): number | null {
 }
 
 function give(c: KeyCheck, seenGot: boolean): boolean {
-  const { dungeon, boss } = c.key!;
-  const flag = keyFlag(dungeon, boss);
+  const it = itemOf(c)!;
+  const flag = `DungeonInfo.${it.dungeon}.${it.flag}`;
   const now = read(flag);
   if (now === null) { log.warn(`keys: ${flag} is not in this game's flags`); return false; }
-  if (!flags.set(flag, boss ? 1 : now + 1)) return false;   // (not in play: tried again)
+  const n = adds(c, rings);
+  const want = it.count ? now + n : 1;
+  if (!flags.set(flag, want)) return false;   // (not in play: tried again)
   let undone = "";
   const other = dungeonOf(c);
-  if (seenGot && other && other !== dungeon) {
+  if (seenGot && away(c) && other && other !== it.dungeon) {
     // (the game counted it for the dungeon it was got in: taken back there)
-    const there = keyFlag(other, boss), n = read(there);
-    const ownHeld = boss && checks.some((k) => k.key?.boss && k.key.dungeon === other && !away(k) && isDone(k));
-    if (n !== null && n > 0 && !ownHeld) { flags.set(there, boss ? 0 : n - 1); undone = `, ${there} ${n} -> ${boss ? 0 : n - 1}`; }
+    const there = `DungeonInfo.${other}.${it.flag}`, was = read(there);
+    const ownHeld = !it.count && checks.some((k) => { const o = itemOf(k); return o && !o.count && o.flag === it.flag && o.dungeon === other && !away(k) && isDone(k); });
+    if (was !== null && was > 0 && !ownHeld) { flags.set(there, it.count ? was - 1 : 0); undone = `, ${there} ${was} -> ${it.count ? was - 1 : 0}`; }
   }
-  log.info(`keys: ${boss ? "the Boss Key" : "a small key"} of ${dungeon} from ${c.folder} (${c.id}): ${flag} ${now} -> ${boss ? 1 : now + 1}${undone}`);
+  log.info(`keys: ${it.flag} of ${it.dungeon} from ${c.folder} (${c.id}): ${flag} ${now} -> ${want}${undone}`);
   return true;
 }
 
@@ -86,13 +116,16 @@ function step(): void {
   }
 }
 
-/** Starts it for the seed's checks (those of a key outside its dungeon), with the page's own reading of done. */
-export function startKeys(all: readonly KeyCheck[], done: (c: KeyCheck) => boolean): void {
-  checks = all.filter(away);
+/** Starts it for the seed's checks (those whose dungeon item the game counts wrongly) and its key rings, with the
+ *  page's own reading of done. */
+export function startKeys(all: readonly KeyCheck[], done: (c: KeyCheck) => boolean,
+                          keyrings: Readonly<Record<string, number>> = {}): void {
+  rings = keyrings;
+  checks = all.filter((c) => adds(c, rings) > 0);
   if (!checks.length) return;
   isDone = done;
   load();
   save.loaded.on(() => load());
   update.on(step);
-  log.info(`keys: ${checks.length} dungeon keys lie outside their dungeon: each counted for its own`);
+  log.info(`keys: ${checks.length} dungeon items counted by the mod (away from their dungeon, or a key ring)`);
 }

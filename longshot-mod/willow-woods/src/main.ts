@@ -37,6 +37,7 @@ export interface Seed {
   // (a seed of many checks keeps them beside seed.json, data/checks-<n>.json, this many files: Longshot reads a JSON
   // file of at most 262144 bytes, and the owner's seed of 864 checks was past it, tools/seed_to_mod.py PART)
   checkParts?: number;
+  keyrings?: Record<string, number>;     // (Key rings: the keys each dungeon's ring is, keyrings.txt)
   bossFlag?: string;                     // (Boss shuffle: the flag its rooms' doors share, tools/longshot_seed.py)
 }
 
@@ -127,7 +128,7 @@ readSeed().then((v) => {
     startProgressive((seed.checks ?? []).filter((c) => c.upgrade).map((c) => ({ id: c.id, item: c.upgrade!, name: c.name, folder: c.folder })));
   if (seed.progressive) startShelves(seed.seed, seed.shelves ?? []);
   if (seed.magic) startMagic();
-  startChecklist(seed.checks ?? [], seed.triforce ?? null, seed.hints ?? [], seed.doors ?? [], seed.bosses ?? [], seed.bossFlag ?? null);
+  startChecklist(seed.checks ?? [], seed.triforce ?? null, seed.hints ?? [], seed.doors ?? [], seed.bosses ?? [], seed.bossFlag ?? null, seed.keyrings ?? {});
 }, (e) => log.warn(`the seed's data could not be read (${e}): its starting items, flags and checks are left out`));
 
 update.on(() => {
