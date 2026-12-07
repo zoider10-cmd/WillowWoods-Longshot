@@ -34,6 +34,9 @@ MODS = ("willow-woods", "willow-woods-wheel", "willow-woods-boots", "willow-wood
 MOD_NOT = ("data", "maps", "types", "test", "node_modules", "exefs", "patches")
 # (the standard library's parts the seed maker never loads: tests, the IDE, Tk, the installers)
 LIB_NOT = ("site-packages", "test", "idlelib", "tkinter", "turtledemo", "ensurepip", "venv", "pydoc_data", "lib2to3", "__phello__")
+# (tools/rando's folders the seed maker does not load: the Archipelago world's source, whose README names a folder of
+# the PC it was written on)
+RANDO_NOT = ("archipelago",)
 SITE = ("zstandard",)   # (the one package the seed maker needs beside the standard library)
 
 PLAY = """@echo off
@@ -117,7 +120,7 @@ def copy_rando(repo, ref, dst):
     with tarfile.open(fileobj=io.BytesIO(tar)) as t:
         for member in t.getmembers():
             rel = member.name[len("tools/rando/"):] if member.name.startswith("tools/rando/") else ""
-            if not rel or not member.isfile() or ".." in rel.split("/"):
+            if not rel or not member.isfile() or ".." in rel.split("/") or rel.split("/")[0] in RANDO_NOT:
                 continue
             out = os.path.join(dst, *rel.split("/"))
             os.makedirs(os.path.dirname(out), exist_ok=True)
