@@ -8,7 +8,7 @@ project and its release author can be named.
 ## The engine
 
 - **sharkiix**: [Mako](https://github.com/Shakoquo/Mako), the engine Willow Woods is built on: its AMD fixes, launcher and
-  builder. Mako's own credits are in [README.md](README.md#credits) (further down, under "The engine: Mako").
+  builder. Mako's own credits are in [the first Willow Woods' README](docs/willow-woods-standalone-readme.md#credits-1) (under "The engine: Mako").
 - **NotRexed**: Hookshot, the static recompilation that Mako and the projects below grew from. The people Hookshot credits
   (Eden, Eglantine, suyu, EvilBoyce / EvilOOT, Lichii, Mesa and others) are in [docs/hookshot-readme.md](docs/hookshot-readme.md#credits).
 
