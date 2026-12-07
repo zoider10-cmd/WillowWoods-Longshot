@@ -1,0 +1,60 @@
+// Go there to each boss (Willow Woods's Debug tab, Teleport, Bosses: host/hos_main.c oot_boss_rooms; asked for by the
+// owner, to reach a boss without its dungeon). Willow Woods put Link in the room and asked the game for the fight's
+// event itself; a Longshot mod cannot ask for an event. So Link is taken where the game starts the fight on its own:
+// most bosses' fights are started by a trigger in the air of the room (an EventRequestActor naming the fight's event,
+// found in the dungeon's map files 2026-12-06), which Link passes through as he drops into the room: he is put a few
+// metres above it and falls through. Barinade's fight is started by his door's shutter, Ganondorf's by his door's chain
+// lock (the Boss Key): Link is put outside the door. (Willow Woods also marked three dungeons' entry scenes played,
+// as it put Link straight in the room and the scene then walked him back. Here he arrives at the dungeon's entrance and
+// its scenes end before he is put (goto.ts SETTLE_TRAVEL): no mark. Set during the travel's load, the Fire Temple's froze
+// the game as it arrived, the test copy, 2026-12-06.)
+import { goThere, type Place } from "./goto.ts";
+import type { Door } from "./doors.ts";
+
+export interface BossGo { boss: string; folder: string; at: [number, number, number] }
+
+const ABOVE = 3;   // (metres above the trigger Link is put at)
+
+/** The trigger's place in each room (RequestEventName = the fight's event; the shutter's or the lock's for the two by a
+ *  door), and where Link is put. */
+export const BOSS_GO: readonly BossGo[] = [
+  { boss: "Gohma", folder: "InsideTheDekuTree", at: [8.1, 51.5 + ABOVE, 68.1] },
+  { boss: "King Dodongo", folder: "DodongoCavern", at: [24.0, 80.2 + ABOVE, -77.1] },
+  { boss: "Barinade", folder: "InsideJabuJabuBelly", at: [41.9, 102.2, -88.0] },   // (outside the shutter at z -92.7)
+  { boss: "Phantom Ganon", folder: "ForestTemple", at: [-9.0, 80.9 + ABOVE, -67.9] },
+  { boss: "Volvagia", folder: "FireTemple", at: [-64.8, 108.5 + ABOVE, 0.1] },
+  { boss: "Morpha", folder: "WaterTemple", at: [-0.5, 139.5 + ABOVE, -90.0] },
+  // (Bongo Bongo: on the ledge past his door, the game's own start point there (StartPos_SageOfShadow_BeforeBossRoom),
+  //  to drop onto the drum: put above his trigger, Link went through it and fell on past the drum while its scene
+  //  played, and was voided out (the owner, 2026-12-06))
+  { boss: "Bongo Bongo", folder: "ShadowTemple", at: [-138.5, 42.0, 21.2] },
+  { boss: "Twinrova", folder: "SpiritTemple", at: [0.0, 155.5 + ABOVE, -157.9] },
+  { boss: "Ganondorf", folder: "InsideGanonCastle", at: [0.1, 171.1, -3.0] },   // (outside his door at z -7.0: its lock asks for the Boss Key)
+];
+
+// (Boss shuffle: the seed's boss rooms, each {from: the room's dungeon, to: the dungeon whose boss is fought from it}.
+// A room's trigger takes Link on to the boss the seed put behind it (the seed's own event), so a boss is gone to by the
+// room that holds it: the test copy, 2026-12-06, the Fire Temple's room gave Gohma in a seed with the shuffle on)
+let rooms: readonly Door[] = [];
+
+/** The seed's boss rooms (none: every boss in its own room). */
+export function setBossRooms(bosses: readonly Door[]): void {
+  rooms = bosses;
+}
+
+/** The dungeon whose boss room holds the boss of `folder` in this seed. */
+export function roomOf(folder: string, shuffled: readonly Door[] = rooms): string {
+  return shuffled.find((d) => d.to === folder)?.from ?? folder;
+}
+
+/** A boss's Go there place: its room's trigger, in this seed. */
+export function bossPlace(b: BossGo, shuffled: readonly Door[] = rooms): Place {
+  const room = roomOf(b.folder, shuffled);
+  const entry = BOSS_GO.find((x) => x.folder === room) ?? b;
+  return { name: b.boss, folder: entry.folder, ages: "CA", at: entry.at };
+}
+
+/** Takes Link to a boss. */
+export function goToBoss(b: BossGo): void {
+  goThere(bossPlace(b), { words: `Going to ${b.boss}: close the menu.` });
+}

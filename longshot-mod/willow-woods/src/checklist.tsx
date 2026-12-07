@@ -17,6 +17,7 @@ import { FILTERS, isJunk, junkVersion, shown, startJunk, toggleJunk } from "./ju
 import { areaHint, heardLines, hintsVersion, hintTotal, startHints, type Hint } from "./hints.ts";
 import { doorLines, doorsSays, doorsVersion, startDoors, type Door } from "./doors.ts";
 import { startWarp } from "./warp.ts";
+import { BOSS_GO, goToBoss, setBossRooms } from "./bosses.ts";
 import { AreaMap, loadPictures, type LinkPlace } from "./areamap.tsx";
 import player from "longshot/player";
 import { inLogic, LOGIC_ITEMS, STORY_TEMPLES, TEMPLE_SCENES, type Have, type Logic } from "./logic.ts";
@@ -348,6 +349,14 @@ function Checks() {
           {lines.map((l, i) => <Note key={`hint:${i}`}>{l}</Note>)}
         </Section>
       ) : null}
+      <Section title="Bosses" id="bosses" shut value={`${BOSS_GO.length}`}>
+        <Note tone="muted" small>Takes Link to the boss's room: he drops in and the fight starts (Barinade and Ganondorf: outside their door).</Note>
+        {BOSS_GO.map((b) => (
+          <Link key={b.boss} label={b.boss} focusKey={`boss:${b.folder}`}
+            help="Takes Link to this boss: to its dungeon first when he is elsewhere (close the menu to go)."
+            onPress={() => goToBoss(b)} />
+        ))}
+      </Section>
       {doorsSays() !== null ? (
         <Section title="Doors and bosses" id="doors" shut value={doorsSays()!}>
           <Note tone="muted" small>Each shows once Link has been through it.</Note>
@@ -379,6 +388,7 @@ export function startChecklist(checks: readonly Check[], hunt: Triforce | null =
   startHints(hints);
   startDoors(doors, bosses);
   startWarp(doors, bosses);
+  setBossRooms(bosses);
   loadPictures().then((n) => { if (n) version++; });   // (the page drawn again with them)
   checked.on((e) => { for (const c of all) if (c.id === e.id) look(c); });
   mount(<Checks />, { surface: "settings" });

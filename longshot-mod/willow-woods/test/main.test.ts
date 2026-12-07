@@ -12,6 +12,7 @@ import { bossDungeon, look, rodeOut, warpOutDoor, warpOutPlace } from "../src/wa
 import { chestOpened, FAMILIES, familyOf, level, netGives, nextOf } from "../src/progressive.ts";
 import { mapOfFile, parsePlan, planText, shelfActor } from "../src/shelfplan.ts";
 import { planFor } from "../src/shelves.ts";
+import { BOSS_GO, bossPlace, roomOf } from "../src/bosses.ts";
 import { hasMagic, jarsFor, meterFor } from "../src/magic.ts";
 import { areaHint, hintArea, HEARD_FLAG, nearestStone, type Hint } from "../src/hints.ts";
 
@@ -28,6 +29,19 @@ export default {
     assert.ok(!hasMagic(null)); assert.ok(!hasMagic(0)); assert.ok(hasMagic(240));
   },
 
+
+  "Go there to a boss: its own room's trigger, or the room that holds it with Boss shuffle": (game, assert) => {
+    const volvagia = BOSS_GO.find((b) => b.folder === "FireTemple")!;
+    assert.equal(bossPlace(volvagia, []).folder, "FireTemple", "no shuffle: its own room");
+    const shuffled = [{ from: "FireTemple", to: "InsideTheDekuTree", fromName: "", toName: "" },
+                      { from: "WaterTemple", to: "FireTemple", fromName: "", toName: "" }];
+    assert.equal(roomOf("FireTemple", shuffled), "WaterTemple", "Volvagia is fought from the Water Temple's room");
+    const p = bossPlace(volvagia, shuffled);
+    assert.equal(p.name, "Volvagia");
+    assert.equal(p.folder, "WaterTemple");
+    assert.deepEqual(p.at, BOSS_GO.find((b) => b.folder === "WaterTemple")!.at, "that room's trigger");
+    assert.equal(roomOf("InsideJabuJabuBelly", shuffled), "InsideJabuJabuBelly");
+  },
 
   "a shelf shows its family's next: its own actor, or the tier's": (game, assert) => {
     const wallet = FAMILIES[familyOf("Item_Wallet_Large")], gaunt = FAMILIES[familyOf("Item_Gauntlet_Silver")];
@@ -241,6 +255,7 @@ export default {
     game.enterMap("test-forest_Child", { age: "child" }).setPlayer({ life: 12, maxLife: 12 });
     game.ui.host("willowwoods/willow-woods");
     await game.waitFor(() => game.ui.query({ focusKey: "junk-mode" }) !== null, 600);
+    await game.waitFor(() => game.ui.query({ label: "Test Forest" }) !== null, 600);   // (the areas drawn a frame later)
     if (game.ui.query({ focusKey: "check:00000000000000a1" }) === null) game.ui.activate(game.ui.find({ label: "Test Forest" }));
     await game.frames(40);
     game.ui.activate(game.ui.find({ focusKey: "junk-mode" }));
