@@ -59,19 +59,19 @@ pause
 README = """Willow Woods for Longshot
 =========================
 
-The Willow Woods randomizer as mods for Longshot 4.0. Nothing needs installing: this folder has its own Python.
+The Willow Woods randomizer as mods for Longshot 4.0, for the copy of Longshot you already have. Nothing needs
+installing: this folder has its own Python. Unpack it anywhere (not inside Longshot's own folders).
 
 First time
-1. Install Longshot and play the game in it once, so it is set up. In Longshot's launcher make a profile for
-   Willow Woods (a new one, or a copy of yours): a randomizer's saves do not fit your other saves.
-2. Double-click "Play Willow Woods.bat". It asks which Longshot profile to use (once), adds the Willow Woods mods to
-   it, and starts the game.
-3. Longshot asks about the mods' permissions, and warns about two small code patches (the R item wheel, and young
-   Link's boots): accept them to use them. Longshot then rebuilds the game, a few minutes, once.
-4. Close the game. Double-click "Seed builder.bat": a window with every randomizer setting and the starting items
-   (set Chests first: with Chests Off no seed is made). Press Play: it makes the seed and starts the game. The first
-   seed takes longer: the game's files are made ready for the
-   seed maker once (about a minute, and 14 GB kept in the profile's folder). Then start a new game.
+1. Longshot must be installed and its game played once, so it is set up. In Longshot's launcher make a profile for
+   Willow Woods (a new one, or a copy of yours): a randomizer's saves do not fit your other saves. Close the game.
+2. Double-click "Seed builder.bat". It asks which Longshot profile to use (once). Pick the settings (Chests first:
+   with Chests Off nothing is shuffled) and the starting items, then press Play. The first seed takes longer: the
+   game's files are made ready for the seed maker once (a few minutes, and 14 GB kept in the profile's folder).
+3. The game starts. Longshot asks to allow each Willow Woods mod's permissions, and warns about three small code
+   patches (the R item wheel, young Link's boots, the day's clock) and two mods that write the game's memory (pots
+   that come back, the story steps of Ganon's bridge and Kakariko's gate): accept them to use them. Longshot may
+   rebuild the game once (a few minutes). Then start a new game.
 
 After that
 - "Seed builder.bat" is where the settings are changed, with the game closed: Make a new seed, or Play (a new seed

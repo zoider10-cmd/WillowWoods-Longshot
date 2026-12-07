@@ -245,15 +245,21 @@ def play(a):
         subprocess.Popen([a.longshot, "play", "--profile", a.profile])
 
 
+GAME_PROCESS = "longshot-game"   # (the game itself; Longshot.exe is its launcher, open beside it or alone: not the game)
+
+
 def game_running():
-    """whether Longshot's game runs now (Windows: tasklist; elsewhere not asked)"""
-    if os.name != "nt":
-        return False
+    """whether Longshot's game runs now: its own process, longshot-game (Windows: tasklist; Linux: pgrep). Longshot's
+    launcher left open is not the game (2026-12-07: asking for Longshot.exe refused a seed while the launcher alone was
+    open)"""
     try:
-        said = subprocess.run(["tasklist", "/FI", "IMAGENAME eq longshot.exe", "/NH"], capture_output=True, text=True).stdout
+        if os.name == "nt":
+            said = subprocess.run(["tasklist", "/FI", "IMAGENAME eq %s.exe" % GAME_PROCESS, "/NH"], capture_output=True,
+                                  text=True, creationflags=0x08000000).stdout
+            return (GAME_PROCESS + ".exe") in said.lower()
+        return subprocess.run(["pgrep", "-x", GAME_PROCESS], capture_output=True).returncode == 0
     except OSError:
         return False
-    return "longshot.exe" in said.lower()
 
 
 def open_flags(ini):
