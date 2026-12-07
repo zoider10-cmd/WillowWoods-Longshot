@@ -422,10 +422,11 @@ export default {
     await game.frames(5);
     if (game.ui.query({ focusKey: "check:00000000000000a1" }) === null) game.ui.click(game.ui.find({ label: "Test Forest" }));
     await game.frames(40);
-    game.ui.click(game.ui.find({ focusKey: "check:00000000000000a1" }));
+    // (the row pressed wherever it is scrolled to: under the area's map now, below the fake screen's bottom, 2026-12-07)
+    game.ui.activate(game.ui.find({ focusKey: "check:00000000000000a1" }));
     await game.frames(10);
-    assert.ok(game.ui.text().includes("Junk"), "a row clicked in Mark junk: " + game.ui.text());
-    game.ui.click(game.ui.find({ focusKey: "check:00000000000000a1" }));
+    assert.ok(game.ui.text().includes("Junk"), "a row pressed in Mark junk: " + game.ui.text());
+    game.ui.activate(game.ui.find({ focusKey: "check:00000000000000a1" }));
     game.ui.click(game.ui.find({ focusKey: "junk-mode" }));
     await game.frames(10);
     assert.ok(!game.ui.text().includes("Junk"), game.ui.text());
@@ -598,6 +599,23 @@ export default {
     assert.ok(Math.abs((r.z1 - r.z0) - 220 * 1440 / 2000) < 1e-9 && Math.abs((r.z0 + r.z1) / 2 + 3) < 1e-9, "its height by its shape");
   },
 
+  "opening an area keeps the focus on its row, and the menu where it was": { fake: true, run: async (game, assert) => {
+    game.enterMap("test-forest").setPlayer({ life: 12, maxLife: 12, position: { x: 10, y: 0, z: 10 } });
+    await game.frames(30);
+    game.ui.host("willowwoods/willow-woods");
+    await game.waitFor(() => game.ui.query({ label: "Test Forest" }) !== null, 600);
+    for (let i = 0; i < 30 && game.ui.help().label !== "Test Pots"; i++) { game.ui.nav("down"); await game.frames(2); }
+    const y0 = game.ui.layout(game.ui.find({ focusKey: "area:Test Pots" })).y;
+    const f0 = game.ui.layout(game.ui.find({ focusKey: "show:0" })).y;
+    game.ui.nav("confirm");
+    await game.frames(30);
+    const y1 = game.ui.layout(game.ui.find({ focusKey: "area:Test Pots" })).y;
+    const f1 = game.ui.layout(game.ui.find({ focusKey: "show:0" })).y;
+    // (a row of its own in a Section in its place moved the focus to the page's first control, and the menu to its top,
+    // the owner, 2026-12-07)
+    assert.equal(game.ui.help().label, "Test Pots", "the focus stays on the area's row");
+    assert.equal(y1, y0, `the row stays where it was (the top button ${f0} -> ${f1})`);
+  } },
   "an area opened shows its map, a mark for each check of Link's age, and Link": { fake: true, run: async (game, assert) => {
     game.enterMap("test-forest").setPlayer({ life: 12, maxLife: 12, position: { x: 10, y: 0, z: 10 } });
     await game.frames(30);
@@ -612,7 +630,9 @@ export default {
     assert.ok(ops.some((o) => o.op === "text" && o.text === "Link"), "Link is in this map: " + JSON.stringify(ops).slice(0, 600));
     assert.ok(game.ui.text().includes("1. Chest by the tree"), game.ui.text());
     // (the row the player is on: its check large with its number; the others dots, no number)
-    game.ui.hover(game.ui.find({ focusKey: "check:00000000000000a1" }));
+    // (Down to the first row, as the keys and the pad go: the rows are under the map now, below
+    // the fake screen's bottom, where the pointer reaches nothing, 2026-12-07)
+    for (let i = 0; i < 30 && game.ui.help().label !== "1. Chest by the tree"; i++) { game.ui.nav("down"); await game.frames(2); }
     await game.waitFor(() => (game.ui.canvas(game.ui.find({ kind: "Canvas" })) as { op: string; text?: string }[])
       .some((o) => o.op === "text" && String(o.text) === "1"), 120)
       .catch(() => assert.fail("the chosen row's number: " + JSON.stringify(game.ui.canvas(game.ui.find({ kind: "Canvas" }))).slice(0, 800)));

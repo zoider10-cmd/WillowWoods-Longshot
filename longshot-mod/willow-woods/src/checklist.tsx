@@ -8,7 +8,7 @@
 import { hasMagic, MAGIC_ITEM, MPMAX } from "./magic.ts";
 import { flags, state, update } from "longshot/game";
 import { checked, held } from "longshot/items";
-import { Box, Icon, mount, notify, Text, useGame, useState } from "longshot/ui";
+import { Box, Icon, mount, notify, Scroll, Text, useGame, useState } from "longshot/ui";
 import log from "longshot/log";
 import { now } from "longshot/time";
 import { Button, Checkbox, Column, Fact, Field, Link, Note, Progress, Row, Section } from "longshot/ui/kit";
@@ -21,7 +21,7 @@ import { doorLines, doorsSays, doorsVersion, startDoors, type Door } from "./doo
 import { startWarp } from "./warp.ts";
 import { BOSS_GO, goToBoss, setBossRooms } from "./bosses.ts";
 import { startKeys } from "./keys.ts";
-import { AreaMap, loadPictures, type LinkPlace } from "./areamap.tsx";
+import { AreaMap, checkOfLabel, loadPictures, mapChecks, mapKey, type LinkPlace } from "./areamap.tsx";
 import player from "longshot/player";
 import { inLogic, LOGIC_ITEMS, STORY_TEMPLES, TEMPLE_SCENES, type Have, type Logic } from "./logic.ts";
 
@@ -230,6 +230,8 @@ function step(): void {
 // went to 4 while Kokiri Forest's rows stayed at 0)
 /** The areas the player has open on the page (this session). */
 const openAreas = new Set<string>();
+const ROWS_HEIGHT = 330;   // (an open area's rows, under its map: about five, scrolling)
+const ROW_HEIGHT = 67;   // (a row and the room between rows, as the Mods tab draws them at 1440 lines: a Scroll's height is its style's, not its rows')
 
 function AreaSection({ area, marks, words, hint, filter, junkMode, redraw, here, age }:
     { area: Area; marks: string; words: string; hint: string; filter: number; junkMode: boolean; redraw: () => void;
@@ -238,35 +240,55 @@ function AreaSection({ area, marks, words, hint, filter, junkMode, redraw, here,
   const now = [...marks].filter((m) => m === "L").length;
   const why = words.split("|");
   const says = `${hint ? hint + ", " : ""}${n} / ${area.checks.length}${now ? `, ${now} in logic` : ""}`;
+  // (the row the player is on, by its place among the rows shown: the rows' own Scroll keeps it in view, under the map)
+  const [at, setAt] = useState(0);
+  const [focus, setFocus] = useState<string | null>(null);   // (its check, for the map's large mark)
   // (an area's rows are built only while the player has it open: a Section shut still had its rows made at every
   // redraw, and a seed of 864 checks took the page past the 5 ms of CPU a mod's draw may take: three such faults in a
   // minute and Longshot stopped the mod, 2026-12-06. So the open ones are the page's own to know: a shut area is one
   // row that opens it, an open one its section with a row that shuts it.)
-  if (!openAreas.has(area.name))
-    return <Link label={area.name} value={says} focusKey={`area:${area.name}`}
-      help="Opens this area's checks." onPress={() => { openAreas.add(area.name); redraw(); }} />;
+  // (its row is the same Link in the same place shut and open: a Section with a row of its own in its place moved the
+  // focus off it, and the menu went to its top with it, the owner, 2026-12-07)
+  const open = openAreas.has(area.name);
+  const row = <Link key="area" label={area.name} value={says} focusKey={`area:${area.name}`}
+    help={open ? "Shuts this area's checks." : "Opens this area's checks."}
+    onPress={() => { if (open) openAreas.delete(area.name); else openAreas.add(area.name); redraw(); }} />;
+  if (!open) return <Column>{row}</Column>;
+  const labels: string[] = [];
+  const rows = area.checks.map((c, i) => {
+    if (!shown(marks[i], filter)) return null;
+    const value = MARK_WORDS[marks[i]] ?? "-";
+    const help = why[i] || undefined;
+    const label = `${i + 1}. ${c.name}`;
+    labels.push(label);
+    if (junkMode)
+      return <Link key={c.id} label={label} value={value} focusKey={`check:${c.id}`}
+        help={marks[i] === "J" ? "Junk: press to count it again." : "Press to mark it junk: left out of the checks in logic."}
+        onPress={() => { toggleJunk(c.id); redraw(); }} />;
+    // (a check the seed gives a place for is a row that takes Link there; one with none only says it)
+    return c.folder && c.ages && c.at
+      ? <Link key={c.id} label={label} value={value} focusKey={`check:${c.id}`}
+          help={`${help ? help + ". " : ""}Takes Link to this check: to its map first when he is elsewhere (close the menu to go).`}
+          onPress={() => goThere({ name: c.name, folder: c.folder!, ages: c.ages!, at: c.at! })} />
+      : <Fact key={c.id} label={label} value={value} />;
+  }).filter((r) => r !== null);
+  const { folder, elsewhere } = mapChecks(area.checks, here, age);
   return (
-    <Section title={area.name} id={`area:${area.name}`} collapsible={false} value={says}>
-      <Link label="Close this area" value={says} focusKey={`area:${area.name}`}
-        help="Shuts this area's checks." onPress={() => { openAreas.delete(area.name); redraw(); }} />
-      {area.checks.map((c, i) => {
-        if (!shown(marks[i], filter)) return null;
-        const value = MARK_WORDS[marks[i]] ?? "-";
-        const help = why[i] || undefined;
-        if (junkMode)
-          return <Link key={c.id} label={`${i + 1}. ${c.name}`} value={value} focusKey={`check:${c.id}`}
-            help={marks[i] === "J" ? "Junk: press to count it again." : "Press to mark it junk: left out of the checks in logic."}
-            onPress={() => { toggleJunk(c.id); redraw(); }} />;
-        // (a check the seed gives a place for is a row that takes Link there; one with none only says it)
-        return c.folder && c.ages && c.at
-          ? <Link key={c.id} label={`${i + 1}. ${c.name}`} value={value} focusKey={`check:${c.id}`}
-              help={`${help ? help + ". " : ""}Takes Link to this check: to its map first when he is elsewhere (close the menu to go).`}
-              onPress={() => goThere({ name: c.name, folder: c.folder!, ages: c.ages!, at: c.at! })} />
-          : <Fact key={c.id} label={`${i + 1}. ${c.name}`} value={value} />;
-      })}
-      {/* (under the rows, as Willow Woods's map is under its row's words) */}
-      <AreaMap checks={area.checks} marks={marks} link={here} age={age} />
-    </Section>
+    <Column>
+      {row}
+      {/* (the map first and the rows under it in a Scroll of their own, so the map stays in view whichever row the player
+          is on: under the rows, it was out of sight but for the last ones, the owner, 2026-12-07) */}
+      <AreaMap checks={area.checks} marks={marks} link={here} age={age} focus={focus} />
+      <Box onHelp={(h: { label: string }) => {
+        const i = labels.indexOf(h.label), id = checkOfLabel(area.checks, h.label);
+        if (i >= 0) setAt((was) => (was === i ? was : i));
+        setFocus((was) => (was === id ? was : id));
+      }} />
+      <Scroll style={{ size: { width: "100%", height: Math.min(ROWS_HEIGHT, rows.length * ROW_HEIGHT) }, margin: { top: 8 } }} selected={Math.min(at, Math.max(rows.length - 1, 0))}>
+        <Column>{rows}</Column>
+      </Scroll>
+      {folder ? <Note tone="muted" small>{mapKey(!!here && inFolder(here.map, folder), elsewhere)}</Note> : null}
+    </Column>
   );
 }
 

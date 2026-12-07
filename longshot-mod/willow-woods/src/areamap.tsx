@@ -2,9 +2,9 @@
 // area's checks where they lie, seen from above, a mark each (a chest a square, a Gold Skulltula a diamond, anything else
 // a circle), filled when in logic, and Link where he stands when he is in that map. In a dungeon, with Link there, the
 // checks of another floor are drawn faint.
-// Behind the marks, as in Willow Woods, the game's own map picture of the area, when the player has copied them into
-// their own copy of the mod (tools/maps_to_mod.py: maps/index.json and maps/<name>.png, made from their own game on their
-// PC, never in this repository or a release); without them, the marks alone. A dungeon's picture is its every room at once.
+// Behind the marks, as in Willow Woods, the game's own map picture of the area: maps/index.json and maps/<name>.png in the
+// profile's copy of the mod, made from the player's own game on their PC by the seed tool (tools/map_pictures.py, once a
+// profile), never in this repository or a release; without them, the marks alone. A dungeon's picture is its every room at once.
 
 import { Box, Canvas, useState } from "longshot/ui";
 import { json } from "longshot/files";
@@ -23,7 +23,7 @@ export function mapSpot(c: MapCheck): [number, number, number] {
 export interface LinkPlace { map: string; x: number; y: number; z: number; age: "child" | "adult" | null }
 
 const HEIGHT = 300;
-const PICTURE_MAX = 520;   // (the tallest a map with its picture is drawn)
+const PICTURE_MAX = 380;   // (the tallest a map with its picture is drawn: the area's rows scroll under it, 2026-12-07)
 const PAD = 18;
 const FLOOR = 6;   // (Link's height and a check's this far apart: another floor, drawn faint)
 
@@ -52,7 +52,7 @@ export function mapChecks(checks: readonly MapCheck[], link: LinkPlace | null, l
   return { folder, shown, elsewhere: placed.length - shown.length };
 }
 
-/** A map picture (maps/index.json, tools/maps_to_mod.py): its map folder, ages ("C", "A", "CA"), the PNG, its middle
+/** A map picture (maps/index.json, tools/map_pictures.py): its map folder, ages ("C", "A", "CA"), the PNG, its middle
  *  in the world (x, z), its width in metres and its size in pixels. */
 export interface Picture { folder: string; ages: string; dungeon?: boolean; src: string; x: number; z: number; size: number; w: number; h: number }
 let pictures: Picture[] = [];
@@ -63,7 +63,7 @@ export function loadPictures(): Promise<number> {
     pictures = Array.isArray(v) ? (v as unknown as Picture[]).filter((p) => p && typeof p.src === "string" && p.size > 0 && p.w > 0) : [];
     log.info(`maps: ${pictures.length} map pictures`);
     return pictures.length;
-  }, () => { log.info("maps: no map pictures (tools/maps_to_mod.py makes them): the marks alone"); return 0; });
+  }, () => { log.info("maps: no map pictures (the seed tool makes them, tools/map_pictures.py): the marks alone"); return 0; });
 }
 
 /** The pictures of a map folder for an age ("child", "adult", null not known: the child's), in the list's order (Lake
@@ -121,9 +121,16 @@ export function checkOfLabel(checks: readonly MapCheck[], label: string): string
  *  Every check is a small dot in its colour; the one whose row the player is on (the page's help says which: a Box's
  *  onHelp) is its mark, large, with its row's number (the owner, 2026-12-06: every check's number at once crowded the
  *  map). */
-export function AreaMap({ checks, marks, link, age }: { checks: readonly MapCheck[]; marks: string; link: LinkPlace | null; age: string | null }) {
+/** The colour key under an area's map (its own, under the area's rows). */
+export function mapKey(here: boolean, elsewhere: number): string {
+  return `Each dot is a check. The row you are on shows large, with its number. Green: in logic. Grey: done. Yellow: after temples. Red: not yet. Large square: a chest; diamond: a Gold Skulltula.${here ? "" : " Link is not in this map."}${elsewhere ? ` ${elsewhere} more in another map of this area.` : ""}`;
+}
+
+/** `focus`: the check of the row the player is on (its area's one listener for the focus, AreaSection: a second Box's
+ *  onHelp in the same page took it from the first in play, 2026-12-07), null none. */
+export function AreaMap({ checks, marks, link, age, focus }: { checks: readonly MapCheck[]; marks: string; link: LinkPlace | null; age: string | null;
+  focus: string | null }) {
   const [width, setWidth] = useState(600);
-  const [focus, setFocus] = useState<string | null>(null);
   const { folder, shown, elsewhere } = mapChecks(checks, link, age);
   if (!folder || shown.length === 0) return null;
   const here = link && inFolder(link.map, folder) ? link : null;
@@ -203,10 +210,8 @@ export function AreaMap({ checks, marks, link, age }: { checks: readonly MapChec
   };
   return (
     <Column>
-      <Box onHelp={(h: { label: string }) => { const id = checkOfLabel(checks, h.label); setFocus((was) => (was === id ? was : id)); }} />
       <Canvas style={{ size: { width: "100%", height }, margin: { top: 8 } }}
         onLayout={(e: { width: number }) => { if (Math.abs(e.width - width) > 1) setWidth(e.width); }} onDraw={draw} />
-      <Note tone="muted" small>{`Each dot is a check. The row you are on shows large, with its number. Green: in logic. Grey: done. Yellow: after temples. Red: not yet. Large square: a chest; diamond: a Gold Skulltula.${here ? "" : " Link is not in this map."}${elsewhere ? ` ${elsewhere} more in another map of this area.` : ""}`}</Note>
     </Column>
   );
 }
