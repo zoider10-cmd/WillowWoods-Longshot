@@ -12,7 +12,9 @@
 // taken meanwhile stands, and a fairy or a potion in those seconds is taken back too).
 
 import { flags, state, update } from "longshot/game";
+import { read } from "longshot/content";
 import { checked, grant, held, remove } from "longshot/items";
+import { notify } from "longshot/ui";
 import player from "longshot/player";
 import log from "longshot/log";
 import { familyOf } from "./progressive.ts";
@@ -42,6 +44,27 @@ export function undoOf(own: Own, before: Life, after: Life): { remove?: string; 
   if (before.pieces !== null && before.pieces > 0 && after.pieces === 0 && before.maxLife !== null && after.maxLife === before.maxLife + HEART)
     return { maxLife: before.maxLife, pieces: before.pieces };   // (the fourth: a heart made of them)
   return null;
+}
+
+/** The banner's words for the seed's item (bug 229, the owner 2026-12-07: "Add a banner"): the get window still says the
+ *  game's own item ("You got a Heart Container!"), as Longshot 4.0 lets no mod change its words (game.textShown is
+ *  Preview, off; the window's name flag is not in Longshot's list). So once the seed's item is given, a banner says
+ *  what it was: the item's own "You got" words (its _GetMessage, tags and line breaks taken out), else its name. */
+export function bannerWords(getMessage: string | null, name: string | null, item: string): string {
+  const said = (getMessage ?? "").replace(/\{\{|\}\}|\{[^}]*\}/g, (m) => (m === "{{" ? "{" : m === "}}" ? "}" : m === "{page}" ? " " : ""))
+    .replace(/\s+/g, " ").trim();
+  if (said) return said;
+  return `You got ${name?.trim() || item}!`;
+}
+
+const WORDS_FILE = "ActorMsg/PouchContent.msbt";
+const BANNER_SECONDS = 6;
+
+async function banner(item: string): Promise<void> {
+  const safely = async <T>(p: () => Promise<T>): Promise<T | null> => { try { return await p(); } catch { return null; } };
+  const words = bannerWords(await safely(() => read.text(WORDS_FILE, `${item}_GetMessage`)), await safely(() => read.actorName(item)), item);
+  try { notify(words, { key: "willow-woods:swap-item", seconds: BANNER_SECONDS }); } catch { /* (no HUD now) */ }
+  log.info(`pieces: banner "${words}"`);
 }
 
 /** What Link has now. The pieces: the pouch's count (player.state()'s heartPieces was null in Longshot 4.0, 2026-12-07). */
@@ -110,7 +133,8 @@ function putRight(w: { s: Swap; before: Life }, last: boolean): boolean {
   if (progressive && f >= 0) done.push("its family's next is progressive.ts's");
   else {
     void grant(w.s.swap.gives, { key: `swap:${seed}:${w.s.id}` })
-      .then((r) => log.info(`pieces: ${w.s.swap.gives} for ${w.s.name}: ${r}`), (e) => log.warn(`pieces: ${w.s.swap.gives} not granted: ${e}`));
+      .then((r) => { log.info(`pieces: ${w.s.swap.gives} for ${w.s.name}: ${r}`); return banner(w.s.swap.gives); },
+        (e) => log.warn(`pieces: ${w.s.swap.gives} not granted: ${e}`));
     done.push(`${w.s.swap.gives} granted`);
   }
   log.info(`pieces: ${w.s.name}: ${undo ? "" : "the game's own never seen; "}${done.join(", ")}`);

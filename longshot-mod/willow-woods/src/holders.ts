@@ -9,7 +9,7 @@
 //   Skulltulas wait for (Soil Skulltulas need a bottle) and the Business Scrubs' potion sale asks. Set once a bottle is held.
 
 import { flags, state, update } from "longshot/game";
-import { grant, held, remove } from "longshot/items";
+import { grant, granted, held, remove } from "longshot/items";
 import log from "longshot/log";
 
 export const BOWS = ["Item_Range_Bow", "Weapon_Range_Bow"];
@@ -54,9 +54,41 @@ function step(): void {
   } catch { /* (next look) */ }
 }
 
+
+// (the owner, 2026-12-07, the test copy: Lon Lon Ranch's piece gave its seed's Deku Nuts, and the Items page said Deku
+// Nut 0/0.) The game gives no first nut or stick bag: its own first nuts and sticks make room for themselves (as
+// tools/rando/rando_seed.py FIRST_BAG_WORDS says). A mod's grant does not: the nuts went into a slot of none. So a mod's
+// nuts or sticks got with no bag of theirs bring the first bag, and are given again once it is there (seen in the test
+// copy: the small bag given, the same bundle then gave 3).
+export const NUT_BAGS = ["Item_NutBag_Small", "Item_NutBag_Medium", "Item_NutBag_Large"];
+export const STICK_BAGS = ["Item_StickBag_Small", "Item_StickBag_Medium", "Item_StickBag_Large"];
+
+/** The first bag a mod's grant of this item needs, or null (not nuts or sticks, or a bag of theirs is held). */
+export function bagNeeded(item: string, have: (item: string) => number | null): string | null {
+  const bags = /DekuNut/.test(item) ? NUT_BAGS : /DekuStick/.test(item) ? STICK_BAGS : null;
+  if (!bags || bags.some((b) => (have(b) ?? 0) > 0)) return null;
+  return bags[0];
+}
+
+const bagging = new Set<string>();
+
+function onGranted(e: { item: string; count: number; mod: string | null; key: string | null }): void {
+  if (!e.mod) return;   // (the game's own make room)
+  let bag: string | null;
+  try { bag = bagNeeded(e.item, held); } catch { return; }
+  if (!bag || bagging.has(bag)) return;
+  bagging.add(bag);
+  void grant(bag, { key: `holder:${seed}:${bag}` }).then((r) => {
+    log.info(`holders: ${bag} given (${e.item} came with no bag of its own): ${r}`);
+    return grant(e.item, { count: e.count, ...(e.key ? { key: `${e.key}:bagged` } : {}) })
+      .then((r2) => log.info(`holders: ${e.item} x${e.count} given again: ${r2}`));
+  }).catch((err) => log.warn(`holders: ${bag} for ${e.item}: ${err}`)).finally(() => bagging.delete(bag!));
+}
+
 /** Starts it for a seed. */
 export function startHolders(seedId: string): void {
   seed = seedId;
   update.on(step);
-  log.info("holders: a bow or Slingshot comes with its holder, bombs wait for the Bomb Bag, a filled bottle counts as a bottle");
+  granted.on(onGranted);
+  log.info("holders: a bow or Slingshot comes with its holder, a mod's nuts or sticks with their first bag, bombs wait for the Bomb Bag, a filled bottle counts as a bottle");
 }

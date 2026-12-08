@@ -5,12 +5,12 @@ import { startTier, UNREAD } from "../src/starttiers.ts";
 import { atBreak, isOwnPot, NO_POUCH, placesOf, potDone, potOf, takenOf } from "../src/pots.ts";
 import { LIMIT, skipsFor } from "../src/skips.ts";
 import { areaMarks, byArea, chestFlag, pieceWords, piecesHeld, shelfDone } from "../src/checklist.tsx";
-import { guardLife, undoOf, type Life } from "../src/pieces.ts";
+import { bannerWords, guardLife, undoOf, type Life } from "../src/pieces.ts";
 import { counts, played, readStats } from "../src/stats.ts";
 import { barOf } from "../src/health.ts";
 import { bossName, heartsOf, shareOf } from "../src/bossbar.tsx";
 import { doorOpens } from "../src/timedoor.ts";
-import { holderFix } from "../src/holders.ts";
+import { bagNeeded, holderFix } from "../src/holders.ts";
 import { isTrip } from "../src/pedestal.ts";
 import { afterPress, ageMap, ANSWER, atSword, PULL_SPOT, SWORD } from "../src/swordpull.ts";
 import { gives, saleOf, shopAt, type Have as SaleHave, type ShelfCheck } from "../src/sales.ts";
@@ -64,6 +64,16 @@ export default {
     assert.deepEqual(holderFix(() => null), { give: [], bombs: 0, bottle: false }, "not known");
   },
 
+  "a mod's nuts or sticks with no bag bring the first bag (the ranch piece's nuts were 0/0, 2026-12-07)": (game, assert) => {
+    const have = (h: Record<string, number>) => (n: string) => h[n] ?? 0;
+    assert.equal(bagNeeded("TBox_DekuNutBundle", have({})), "Item_NutBag_Small");
+    assert.equal(bagNeeded("Item_DekuNut", have({})), "Item_NutBag_Small");
+    assert.equal(bagNeeded("Item_DekuStickBundle_Small", have({})), "Item_StickBag_Small");
+    assert.equal(bagNeeded("TBox_DekuNutBundle", have({ Item_NutBag_Medium: 1 })), null, "a bag held");
+    assert.equal(bagNeeded("Item_NutBag_Small", have({})), null, "the bag itself");
+    assert.equal(bagNeeded("Item_Bomb", have({})), null, "not nuts or sticks");
+  },
+
   "the Door of Time by the Song of Time: the song and either ocarina": (game, assert) => {
     const have = (h: Record<string, number>) => (n: string) => h[n] ?? 0;
     assert.ok(doorOpens(have({ Item_Melody_TimeSong: 1, Item_Ocarina_Fairy: 1 })));
@@ -73,6 +83,14 @@ export default {
     assert.ok(!doorOpens(() => null), "not known");
   },
 
+
+  "bug 229: the banner says the seed's item's own words, its tags out, else its name": (game, assert) => {
+    assert.equal(bannerWords("You got a {color:highlight}red rupee{/color}!{page}That's twenty\nrupees!", "Red Rupee", "TBox_Rupee_Red"),
+      "You got a red rupee! That's twenty rupees!");
+    assert.equal(bannerWords("Braces {{like this}}", null, "X"), "Braces {like this}");
+    assert.equal(bannerWords(null, "Deku Nuts", "Item_Nut"), "You got Deku Nuts!", "no words: its name");
+    assert.equal(bannerWords("  ", null, "Item_Nut"), "You got Item_Nut!", "nothing known: its game name");
+  },
   "a lying piece, a boss's heart, the sun's arrows, Ruto's Letter: what the game gave is taken back": (game, assert) => {
     const was: Life = { pieces: 1, maxLife: 12, fire: 0, letter: 0 };
     assert.equal(undoOf("piece", was, was), null, "nothing yet: wait");
