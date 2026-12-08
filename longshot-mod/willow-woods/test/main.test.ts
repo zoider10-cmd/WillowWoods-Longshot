@@ -11,7 +11,7 @@ import { counts, played, readStats } from "../src/stats.ts";
 import { barHeight, barOf, isFoe } from "../src/health.ts";
 import { bossName, heartsOf, shareOf } from "../src/bossbar.tsx";
 import { doorOpens } from "../src/timedoor.ts";
-import { bagForLying, bagNeeded, bombsTakenBagless, bombsHeldBack, bottleCount, holderFix } from "../src/holders.ts";
+import { bottleBySave, bagForLying, bagNeeded, bombsTakenBagless, bombsHeldBack, bottleCount, holderFix } from "../src/holders.ts";
 import { dungeonRows } from "../src/dungeonitems.ts";
 import { dueAgain, goneHow, WAIT } from "../src/keep.ts";
 import { locationOf } from "../src/visited.ts";
@@ -273,6 +273,13 @@ export default {
     assert.equal(bannerWords("Braces {{like this}}", null, "X"), "Braces {like this}");
     assert.equal(bannerWords(null, "Deku Nuts", "Item_Nut"), "You got Deku Nuts!", "no words: its name");
     assert.equal(bannerWords("  ", null, "Item_Nut"), "You got Item_Nut!", "nothing known: its game name");
+  },
+  "a bottle known by the save: Talon's milk, or Ruto's Letter shown to King Zora (bug 261)": (game, assert) => {
+    const f = (set: Record<string, number>) => (n: string) => set[n] ?? 0;
+    assert.ok(bottleBySave(f({ "IsGet.Item_Bottle_Letter": 1, "HavePlayedEvent.Dm_Zora_0020": 1 })), "the owner's save");
+    assert.ok(!bottleBySave(f({ "IsGet.Item_Bottle_Letter": 1 })), "the letter alone (the lake's, maybe taken back): no");
+    assert.ok(bottleBySave(f({ "IsGet.Item_Bottle_Milk": 1 })));
+    assert.ok(!bottleBySave(f({})));
   },
   "a heard hint is drawn in rows of its own, none longer than HINT_ROW (bug 259: a wrapped line was drawn over)": (game, assert) => {
     const rows = hintRows("They say that a Bomb Bag can be found in Zora's Domain.");

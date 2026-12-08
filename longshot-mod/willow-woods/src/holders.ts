@@ -27,6 +27,20 @@ export const BOTTLES = ["Item_Bottle", "Item_Bottle_BigPoe", "Item_Bottle_BlueFi
   "Item_Bottle_Milk", "Item_Bottle_Poe", "Item_Bottle_RedPotion"];
 export const BOTTLE_GOT = "IsGet.Item_Bottle";
 
+// (bug 261, the owner 2026-12-08, seed 1305684517: "soil gold skullutulas dont appear with a bottle (I have the empty Rutos
+//  bottle)"; their save: IsGet.Item_Bottle 0, IsGet.Item_Bottle_Letter 1, HavePlayedEvent.Dm_Zora_0020 1.) Longshot's
+//  held() read no bottle there: an empty bottle reads 0 (bottleCount's note), and the letter, once King Zora has it, is gone
+//  from its bottle. So a bottle is also known by the save: Talon's milk got, or Ruto's Letter got and shown to King Zora
+//  (his scene Dm_Zora_0020 played: the letter's bottle is then an empty one). The letter got alone is not enough: the lake's
+//  letter is taken back where the seed put another item there (pieces.ts), and its got flag stays.
+export const BOTTLE_BY_SAVE: readonly (readonly string[])[] = [
+  ["IsGet.Item_Bottle_Milk"], ["IsGet.Item_Bottle_Letter", "HavePlayedEvent.Dm_Zora_0020"]];
+
+/** Whether the save says a bottle was got: every flag of one of BOTTLE_BY_SAVE's lists set. */
+export function bottleBySave(flag: (name: string) => number | null): boolean {
+  return BOTTLE_BY_SAVE.some((all) => all.every((n) => flag(n) === 1));
+}
+
 /** Bottles for the Tracker's rules (bug 156: "Still asked for: a bottle" with one held). Longshot's pouch reads
  *  Item_Bottle as 0 even with an empty bottle in the menu (the test copy, 2026-12-07: given one, held 0, IsGet 1); Willow
  *  Woods counted the pouch's bottle slots (host/oot_wheel.c hos_oot_bottles). So 1 when the bottle's got flag is set or a
@@ -64,7 +78,8 @@ function step(): void {
   try { lookLying(); } catch { /* (next look) */ }
   if (fix.bombs > 0 && remove("Item_Bomb", { count: fix.bombs })) log.info(`holders: ${fix.bombs} bombs taken (no Bomb Bag)`);
   try {
-    if (fix.bottle && flags.has(BOTTLE_GOT) && flags.get(BOTTLE_GOT) === 0 && flags.set(BOTTLE_GOT, 1))
+    const bySave = () => bottleBySave((n) => (flags.has(n) ? flags.get(n) : null));
+    if (flags.has(BOTTLE_GOT) && flags.get(BOTTLE_GOT) === 0 && (fix.bottle || bySave()) && flags.set(BOTTLE_GOT, 1))
       log.info("holders: a bottle is held and IsGet.Item_Bottle was not set: set, for the bean-soil Gold Skulltulas");
   } catch { /* (next look) */ }
 }
