@@ -24,7 +24,7 @@ import { bossDungeon, look, rodeOut, warpOutDoor, warpOutPlace } from "../src/wa
 import { chestOpened, dropFix, FAMILIES, familyOf, level, netGives, nextOf, ruleGives } from "../src/progressive.ts";
 import { mapOfFile, parsePlan, planText, shelfActor } from "../src/shelfplan.ts";
 import { planFor, swapsFor } from "../src/shelves.ts";
-import { BOSS_GO, bossPlace, roomOf } from "../src/bosses.ts";
+import { BOSS_GO, bossPlace, roomOf, sentHere } from "../src/bosses.ts";
 import { adds, away, dungeonOf, itemOf, keyFlag } from "../src/keys.ts";
 import { hasMagic, jarsFor, meterFor } from "../src/magic.ts";
 import { areaHint, hintArea, HEARD_FLAG, nearestStone, type Hint } from "../src/hints.ts";
@@ -102,6 +102,18 @@ export default {
     assert.deepEqual(barOf(8, 20), { text: "||||......", color: "#ffcc00" });
     assert.deepEqual(barOf(1, 20), { text: "|.........", color: "#ff3b30" }, "a little life left: one mark still");
     assert.equal(barOf(0, 20).text, "..........");
+  },
+
+  "a boss room's flag kept set where Link was sent (bug 228)": (game, assert) => {
+    const doors = [{ from: "DodongoCavern", to: "InsideTheDekuTree", fromName: "", toName: "" },
+                   { from: "InsideTheDekuTree", to: "DodongoCavern", fromName: "", toName: "" },
+                   { from: "FireTemple", to: "FireTemple", fromName: "", toName: "" }];
+    assert.equal(sentHere("DodongoCavern", "InsideTheDekuTree", 1, doors), "InsideTheDekuTree", "Dodongo's room sent him to Gohma");
+    assert.equal(sentHere("DodongoCavern", "InsideTheDekuTree", 0, doors), null, "the flag out: not sent");
+    assert.equal(sentHere("KokiriForest_Child", "InsideTheDekuTree", 1, doors), null, "walked in, the flag left set: put out");
+    assert.equal(sentHere(null, "InsideTheDekuTree", 1, doors), null, "a save loaded: put out");
+    assert.equal(sentHere("FireTemple", "FireTemple", 1, doors), "FireTemple", "a boss behind its own door");
+    assert.equal(sentHere("InsideTheDekuTree", "KokiriForest_Child", 1, doors), null, "the room left: put out");
   },
 
   "a boss's health at the foot of the screen: its name, its bar or its hearts": (game, assert) => {

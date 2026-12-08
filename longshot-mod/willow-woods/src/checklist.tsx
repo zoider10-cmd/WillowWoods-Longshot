@@ -21,7 +21,7 @@ import { pedestalDone } from "./pedestal.ts";
 import { areaHint, heardLines, hintsVersion, hintTotal, startHints, type Hint } from "./hints.ts";
 import { doorLines, doorsSays, doorsVersion, startDoors, type Door } from "./doors.ts";
 import { startWarp } from "./warp.ts";
-import { BOSS_GO, goToBoss, setBossRooms } from "./bosses.ts";
+import { BOSS_GO, goToBoss, setBossRooms, startBossDoors } from "./bosses.ts";
 import { startKeys } from "./keys.ts";
 import { played, runStats } from "./stats.ts";
 import { AreaMap, checkOfLabel, loadPictures, mapChecks, mapKey, type LinkPlace } from "./areamap.tsx";
@@ -464,6 +464,7 @@ export function startChecklist(checks: readonly Check[], hunt: Triforce | null =
   startDoors(doors, bosses);
   startWarp(doors, bosses);
   setBossRooms(bosses, bossFlag);
+  startBossDoors();
   startKeys(all, (c) => isDone(c as Check), keyrings);
   loadPictures().then((n) => { if (n) version++; });   // (the page drawn again with them)
   checked.on((e) => { for (const c of all) if (c.id === e.id) look(c); });

@@ -9,9 +9,9 @@
 // as it put Link straight in the room and the scene then walked him back. Here he arrives at the dungeon's entrance and
 // its scenes end before he is put (goto.ts SETTLE_TRAVEL): no mark. Set during the travel's load, the Fire Temple's froze
 // the game as it arrived, the test copy, 2026-12-06.)
-import { flags } from "longshot/game";
+import { flags, state, update } from "longshot/game";
 import log from "longshot/log";
-import { goThere, type Place } from "./goto.ts";
+import { goThere, inFolder, type Place } from "./goto.ts";
 import type { Door } from "./doors.ts";
 
 export interface BossGo { boss: string; folder: string; at: [number, number, number] }
@@ -56,6 +56,55 @@ let doorFlag: string | null = null;
 export function setBossRooms(bosses: readonly Door[], flag: string | null = null): void {
   rooms = bosses;
   doorFlag = bosses.length ? flag : null;
+}
+
+/** Sent here by a boss room's door (its map changed with the flag set): the load came from a door's room's dungeon
+ *  (`from`) into the dungeon whose boss is fought behind it (`to`). */
+export function sentHere(fromMap: string | null, map: string | null, flag: number | null, doors: readonly Door[]): string | null {
+  if (flag !== 1) return null;
+  const d = doors.find((x) => inFolder(fromMap, x.from) && inFolder(map, x.to));
+  return d ? d.to : null;
+}
+
+// (bug 228, the owner 2026-12-07: Gohma by Dodongo's Cavern's room. Sent to her room, the room's request asked our event
+// as Link landed: the flag set, it was put out and her shut-in asked, which did not play (her eye shut, the way out
+// open). Looking up at her asked again: the flag out, the event sent him on to King Dodongo, and walking to the way out
+// did the same and hung the load. So while he stays in the room he was sent to, the flag is kept set: every ask there
+// is "here", her fight's event asked again. Any other load puts a set flag out: a save loaded or the room left.)
+// (and the room's own shut-in flag, which the scene that did not play sets at its end (Dm_Deku_0003's last step): set,
+// the room's logic puts its trap in for its request (the way out shut) and her look-up scene (Dm_Deku_BossIn) is the
+// next; plain Longshot, the owner 2026-12-07: dropped in, the scene played, looking up began her fight)
+export const SHUT_IN: Readonly<Record<string, string>> = { InsideTheDekuTree: "InsideTheDekuTree_BossArea_ShutIn" };
+let kept: string | null = null;      // (the dungeon he was sent to, while he stays: its flag kept set)
+let lastMap: string | null = null;   // (the map before the load)
+let loading = false;
+
+function watchDoor(): void {
+  if (!doorFlag) return;
+  const st = state();
+  if (st.loading || st.mode !== "play") { if (st.loading) loading = true; return; }
+  let flag: number | null = null;
+  try { flag = flags.has(doorFlag) ? (flags.get(doorFlag) as number) : null; } catch { return; }
+  if (loading || lastMap === null) {
+    loading = false;
+    kept = sentHere(lastMap, st.map, flag, rooms);
+    if (kept) log.info(`bosses: sent to ${kept}'s boss from ${lastMap}: ${doorFlag} kept set while Link is there`);
+    else if (flag === 1 && flags.set(doorFlag, 0)) log.info(`bosses: ${doorFlag} put out (left set, in ${st.map})`);
+  } else if (kept && flag === 0 && inFolder(st.map, kept) && flags.set(doorFlag, 1)) {
+    log.info(`bosses: ${doorFlag} set again in ${kept}'s boss room (its request put it out)`);
+  }
+  const shut = kept ? SHUT_IN[kept] : undefined;
+  if (shut && inFolder(st.map, kept!)) {
+    try {
+      if (flags.has(shut) && flags.get(shut) === 0 && flags.set(shut, 1)) log.info(`bosses: ${shut} set (its scene did not play)`);
+    } catch (e) { log.warn(`bosses: ${shut}: ${e}`); kept = null; }
+  }
+  lastMap = st.map;
+}
+
+/** Starts keeping the boss doors' flag (a seed with Boss shuffle). */
+export function startBossDoors(): void {
+  update.on(watchDoor);
 }
 
 function readyDoor(): void {
