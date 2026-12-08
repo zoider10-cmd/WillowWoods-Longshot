@@ -83,6 +83,15 @@ def test_scenario_verdict():
     w.line("PASS", 102)
     w.line("FAIL step 2 (x): late", 103)
     assert (w.result, w.why) == ("PASS", ""), "the first verdict stands"
+    s = sr.Verdict("r")
+    s.line("SEE movie - KokiriForest child 1.0,2.0,3.0 12", 0)
+    for t in range(4, 4 * 20, 4):   # (a shop's screens: still, while the scenario presses every few seconds)
+        assert s.line("PRESS A 6", t) == ("A", 6)
+        assert s.line("SEE movie - KokiriForest child 1.0,2.0,3.0 12", t + 1) is None
+    assert s.result is None, "a scenario still pressing is no hang, and no A is pressed for it"
+    from log_scan import kind_of
+    assert kind_of("] mod runtime: willowwoods/willow-woods: sales: The Kokiri shop: shelf 2, 10 rupees bought "
+                   "(its item came): no longer for sale") is None, "a shelf bought is no warning"
 
 
 def test_grants_kept_and_turning_allowed():

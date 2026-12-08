@@ -104,6 +104,9 @@ class Verdict:
     def line(self, words, at):
         """one "SCN <run> ..." line's words; what to press, if anything"""
         kind, _, rest = words.partition(" ")
+        if kind in ("STEP", "PRESS") and self.still_since is not None:
+            # (the scenario is working: a shop's screens stand still while it presses its way through them)
+            self.still_since, self.answered = at, False
         if kind == "STEP":
             self.steps.append(rest)
         elif kind == "NOTE":

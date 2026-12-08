@@ -6,7 +6,7 @@
 // Copied into the dev mod's folder as scn_lib.ts, beside the mod's src/.
 
 import { flags, state, update } from "longshot/game";
-import player, { setAge } from "longshot/player";
+import player, { setAge, setPosition } from "longshot/player";
 import { grant, held } from "longshot/items";
 import { list, setRotation } from "longshot/actors";
 import log from "longshot/log";
@@ -140,6 +140,23 @@ export function turn(point: [number, number, number] | (() => [number, number, n
   };
 }
 
+/** Link put at a point of the map he is in (player.setPosition; asked again until he stands there) */
+export function put(at: [number, number, number] | (() => [number, number, number] | null), words?: string): Step {
+  let to: [number, number, number] | null = null;
+  return {
+    say: `put at ${words ?? (typeof at === "function" ? "?" : at.join(","))}`,
+    done: () => {
+      to ??= typeof at === "function" ? at() : at;
+      if (!to) return "nowhere to put him";
+      const p = player.state()?.position;
+      if (p && Math.hypot(p.x - to[0], p.z - to[2]) < 0.5) return true;
+      setPosition({ x: to[0], y: to[1], z: to[2] });
+      return false;
+    },
+    within: 5,
+  };
+}
+
 /** the actors within `within` metres of Link, nearest first: [type, file, x, y, z] (for a note, or a turn) */
 export function near(within = 6, type?: string): [string, string, number, number, number][] {
   const p = player.state()?.position;
@@ -147,6 +164,20 @@ export function near(within = 6, type?: string): [string, string, number, number
   return list({ ...(type ? { type } : {}), near: { position: p, within }, nearest: true, limit: 12 })
     .filter((a) => a.type !== "Player" && a.position)
     .map((a) => [a.type, a.file, +a.position!.x.toFixed(1), +a.position!.y.toFixed(1), +a.position!.z.toFixed(1)]);
+}
+
+/** buttons pressed in turn, one every `every` seconds, until `test` is true (screens whose count of presses varies) */
+export function pressUntil(words: string, buttons: readonly string[], test: () => boolean, every = 2.5, within = 40): Step {
+  let next = 0, n = 0;
+  return {
+    say: `press ${buttons.join("/")} until ${words}`,
+    done: () => {
+      if (safe(test, false)) return true;
+      if (now >= next) { say(`PRESS ${buttons[n++ % buttons.length]} 6`); next = now + every; }
+      return false;
+    },
+    within, anyMode: true,
+  };
 }
 
 /** buttons held by the runner (`mod press`), then a moment for the game to answer */

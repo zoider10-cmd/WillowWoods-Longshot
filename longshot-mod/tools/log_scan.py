@@ -32,6 +32,8 @@ KNOWN = (
     re.compile(r"write not now \(not in play\)"),
     # (the scenarios' own lines, tools/scenario_run.py: their verdicts are in its report)
     re.compile(r"mod runtime: [^:]+: SCN \S+ "),
+    # (a shelf bought: "no longer for sale" is the good news)
+    re.compile(r"sales: .* bought \(.*\): no longer for sale"),
     # (the boss test's own heal, asked outside play)
     re.compile(r"PlayerStatus\.Life"),
 )

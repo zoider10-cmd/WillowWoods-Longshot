@@ -1,34 +1,57 @@
-// A shop shelf bought is marked and stays bought (e30608aa, src/sales.ts): its flag IsGet.Shop_* is 0 once bought, and
-// still 0 after Link leaves the shop's map and comes back.
+// A shop shelf bought is marked and stays bought (e30608aa, src/sales.ts): its "still for sale" flag is 0 once bought
+// (written when Link is back in play), and still 0 after he leaves the shop's map and comes back.
 // needs: rando_shops=3
+// expect-log: sales: The Kokiri shop: shelf \d+, \d+ rupees bought
+// within: 240
+// The way in (seen 2026-12-07): Link put 2 m from the Kokiri shopkeeper, facing him: A talks; A "I'd like to browse";
+// A buys the shelf the cursor starts on (a Piece of Heart for 10 here), its words and "You got" closed by A; B and A
+// leave the shelves. Which shelf is not chosen: the one whose flag goes 0 is the one bought, at the rupees paid.
+// (Travel to Kokiri Forest from inside it played a Saria scene: out and back by Hyrule Field.)
 import player from "longshot/player";
 import { state } from "longshot/game";
-import { age, flag, go, near, note, press, skipIf, turn, until, wait, type Step } from "./scn_lib.ts";
+import { age, flag, go, near, note, press, pressUntil, put, skipIf, turn, until, wait, type Step } from "./scn_lib.ts";
 
 type Check = { id: string; name: string; folder: string; ages: string; at: [number, number, number]; shelf?: { flag: string; item: string; price: number } };
 const ALL = {{checks}} as Check[];
+const SHELVES = ALL.filter((c) => c.shelf && c.folder === "KokiriForest");
+const SHOP = SHELVES[0]?.at;
 let rupees: number | null = null;
-const C = ALL.filter((c) => c.shelf && c.folder === "KokiriForest").sort((a, b) => a.shelf!.price - b.shelf!.price)[0];
+let forSale: string[] = [];
+let keeper: [number, number, number] | null = null;
+const out = (): Check[] => SHELVES.filter((c) => forSale.includes(c.id) && flag(c.shelf!.flag) === 0);
+// (2 m from the shopkeeper, on the line from him to where Go there puts Link: A reaches him there, not from 2.7 m)
+const counter = (): [number, number, number] | null => {
+  const k = near(8, "NpcCommon").find((a) => /Shop/.test(a[1]));
+  if (!k || !SHOP) return null;
+  keeper = [k[2], k[3], k[4]];
+  const dx = SHOP[0] - keeper[0], dz = SHOP[2] - keeper[2], n = Math.hypot(dx, dz) || 1;
+  return [keeper[0] + (dx / n) * 2, SHOP[1] - 0.5, keeper[2] + (dz / n) * 2];
+};
 
-const steps: Step[] = C ? [
-  note("the shelf", () => `${C.name}: ${C.shelf!.item} for ${C.shelf!.price}`),
-  skipIf("this save bought it already", () => flag(C.shelf!.flag) === 0),
+const steps: Step[] = SHOP ? [
+  note("shelves for sale", () => (forSale = SHELVES.filter((c) => flag(c.shelf!.flag) !== 0).map((c) => c.id)).length),
+  skipIf("every Kokiri shelf is bought in this save", () => forSale.length === 0),
   note("rupees", () => (rupees = player.state()?.rupees ?? null)),
   age("child"),
-  go(C.name, C.folder, C.at, "C"),
+  go("the Kokiri shop", "KokiriForest", SHOP, "C"),
   wait(1),
-  note("who is near", () => near(6)),
-  turn(() => { const k = near(8, "NpcCommon").find((a) => /Shop/.test(a[1])); return k ? [k[2], k[3], k[4]] : null; }, "the shopkeeper"),
-  wait(1), press("A"), wait(2), press("A"), wait(2), press("A"), wait(3), press("A"),
-  until("in play", () => state().mode === "play", 30, true),
+  put(counter, "2 m from the shopkeeper"),
+  turn(() => keeper, "the shopkeeper"),
+  wait(1),
+  press("A"), wait(3),        // (the talk)
+  press("A"), wait(3),        // ("I'd like to browse")
+  // (the shelf under the cursor, its words, "You got": paid as the last closes)
+  pressUntil("the rupees paid", ["A"], () => (player.state()?.rupees ?? rupees) !== rupees, 3, 60),
+  // (what it says after, "sold out" over the shelves, the shelves left, goodbye)
+  pressUntil("back in play", ["B", "A"], () => state().mode === "play" && !state().loading, 2.5, 60),
   note("rupees after", () => player.state()?.rupees),
-  // (2026-12-07: turned to the shopkeeper, Link's presses of A bought nothing: the shop's buying is not yet driven by
-  // a script. Then a SKIP that says so, the shelf's sale the owner's to try.)
-  skipIf("no sale happened (rupees the same): the script does not drive the shop's buying yet", () => player.state()?.rupees === rupees),
-  until("the shelf bought (its flag 0)", () => flag(C.shelf!.flag) === 0, 10),
-  go("Kokiri Forest's exit", "KokiriForest", [-46.1, 118.4, 15.4], "C"),
-  go(C.name, C.folder, C.at, "C"),
+  skipIf("no sale happened (rupees the same): the shop's screens went another way", () => player.state()?.rupees === rupees),
+  until("one shelf's flag out", () => out().length === 1 || (out().length > 1 ? `${out().length} shelves out` : false), 15),
+  note("the shelf bought", () => out().map((c) => `${c.name}: ${c.shelf!.item}`)),
+  until("its price paid", () => (rupees ?? 0) - (player.state()?.rupees ?? 0) === out()[0]?.shelf!.price, 5),
+  go("Hyrule Field (out of the shop's map)", "HyruleField", [-152.2, 162.0, 266.6], "C"),
+  go("the Kokiri shop", "KokiriForest", SHOP, "C"),
   wait(3),
-  until("still bought", () => flag(C.shelf!.flag) === 0, 5),
+  until("still bought", () => out().length === 1, 5),
 ] : [skipIf("no Kokiri shop shelf in this seed", () => true)];
 export default steps;
