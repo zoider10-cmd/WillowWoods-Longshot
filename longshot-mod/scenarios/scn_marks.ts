@@ -22,6 +22,11 @@ const steps: Step[] = [
   until("Ice Arrows' got flag put out", () => flags.get(ICE) === 0, 5),
   set("the gift's scene played, the goodbye not", () => { flags.set(GOODBYE, 0); flags.set(GIFT, 1); }),
   until("the goodbye marked played", () => flags.get(GOODBYE) !== 0, 5),
+  note("the owl's quest", () => flags.enumValue("Step_Goto_HyruleCastle")),
+  note("the Fire quest", () => flags.enumValue("Step_Get_StoneOfFire")),
+  set("the owl's last scene marked not played", () => flags.set("HavePlayedEvent.Dm_HrlField_0010", 0)),
+  wait(2.5),
+  note("the owl's last scene played (1 once the quest is at Step02 or past)", () => flags.get("HavePlayedEvent.Dm_HrlField_0010")),
   note("area flag", () => {
     const p = player.state()?.position;
     visit = `IsVisitLocation.${locationOf(state().map, p?.x ?? null, p?.z ?? null)}`;

@@ -14,7 +14,7 @@ import { bagForLying, bagNeeded, bombsTakenBagless, bombsHeldBack, bottleCount, 
 import { dungeonRows } from "../src/dungeonitems.ts";
 import { dueAgain, goneHow, WAIT } from "../src/keep.ts";
 import { locationOf } from "../src/visited.ts";
-import { dueMarks } from "../src/played.ts";
+import { atOrPast, dueMarks } from "../src/played.ts";
 import { strayArrows } from "../src/arrows.ts";
 import { isTrip } from "../src/pedestal.ts";
 import { afterPress, ageMap, ANSWER, atSword, PULL_SPOT, SWORD } from "../src/swordpull.ts";
@@ -205,6 +205,16 @@ export default {
     assert.deepEqual(dueMarks(save({ Dm_Kokiri_0150: false, Dm_Kokiri_0155: false })), [], "not yet at the bridge");
     assert.deepEqual(dueMarks(save({ Dm_Kokiri_0150: true, Dm_Kokiri_0155: true })), [], "already marked");
     assert.deepEqual(dueMarks(save({})), [], "no such flags");
+  },
+
+  "other passed-over scenes a map waits on are marked played by the flag or quest step after them": (game, assert) => {
+    const none = () => false;
+    assert.deepEqual(dueMarks(none, (f) => f === "Dm_Kokiri_0050_After_Near_End"), ["Dm_Kokiri_0050"], "after the Deku Tree");
+    assert.deepEqual(dueMarks(none, () => false, (q) => (q === "Get_StoneOfFire" ? "KokiriForestFire" : null)), ["Dm_Goron_0020"], "past Darunia's room");
+    assert.deepEqual(dueMarks(none, () => false, (q) => (q === "Get_StoneOfFire" ? "GoronCityDarniaTalk" : null)), [], "not yet");
+    assert.deepEqual(dueMarks(none, () => false, (q) => (q === "Goto_HyruleCastle" ? "Complete" : null)), ["Dm_HrlField_0010"], "the quest done");
+    assert.equal(atOrPast(null, "Step02", ["Step01", "Step02"]), false);
+    assert.equal(atOrPast("Step07_00", "Step07", ["Step06", "Step07", "Step07_00"]), true);
   },
 
   "the area Link is in is the one marked visited, for its minimap (bug 251)": (game, assert) => {
