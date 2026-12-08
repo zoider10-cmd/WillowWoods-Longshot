@@ -56,8 +56,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import rando_seed as seed   # (the game's zstd dictionaries)
 
 MOD = "cosmetics"
-VERSION = 12   # (raised when the same settings would write other textures: the launcher's run at Play then writes them again.
-# 2: the Kokiri Tunic's cloth, and a pinker Pink; 3: its stitching and fringe; 4: the hearts and the magic meter; 5: young Link's vest and stitching; 6: the shields' looks; 7: the shields' and the swords' colours; 8: a shield's look in every pack that has its model's file; 9: Navi's colour; 10: her middle too, NAVI_MODEL; 11: her colours stronger, STRONGER and NAVI_BODY_LEAST; 12: a deeper Pink)
+VERSION = 13   # (raised when the same settings would write other textures: the launcher's run at Play then writes them again.
+# 2: the Kokiri Tunic's cloth, and a pinker Pink; 3: its stitching and fringe; 4: the hearts and the magic meter; 5: young Link's vest and stitching; 6: the shields' looks; 7: the shields' and the swords' colours; 8: a shield's look in every pack that has its model's file; 9: Navi's colour; 10: her middle too, NAVI_MODEL; 11: her colours stronger, STRONGER and NAVI_BODY_LEAST; 12: a deeper Pink; 13: Navi's colour full and darker, DARKER)
 TRIT_AT, TRIT_N = (0, 2, 4, 5, 7), (2, 2, 1, 2, 1)   # (where a trit block's T bits lie between its values' bits)
 QUINT_AT, QUINT_N = (0, 3, 5), (3, 2, 2)
 
@@ -806,7 +806,10 @@ def recolour(colour, hues, centre, soft=SOFT):
 # Navi's rows of the ramp are pastel (a third saturated) around a white middle: turned as they are, red was a faint pink
 # rim and green and yellow all but white (seen in play 2026-12-02); at 0.75 her colour shows; 0.9 (the owner, 2026-12-03:
 # "more noticeable", share/todo.md) nearly the colour itself.
-STRONGER = {"navi": 0.9}
+# 1.0 and a little darker (DARKER: her brightness times this) since 2026-12-08 (the owner again: "make the navi colors more
+# noticeable"; her glow is added over the scene, so a bright pale colour came out near white, and Blue near her own)
+STRONGER = {"navi": 1.0}
+DARKER = {"navi": 0.8}
 
 # Navi's middle (bug 193). Her ramp's rows colour only her rim, halo and trail: her middle is white by one colour setting of
 # her model's body materials (Mt_Body and Mt_Body_AlphaMask, the game's (0.731, 0.677, 0.595)), whose texture is all but
@@ -818,7 +821,7 @@ NAVI_BODY_PARAM = bytes.fromhex("d8c1e8467d2747e6")   # (a shader param's hash: 
 NAVI_BODY_MATERIALS = ("Mt_Body", "Mt_Body_AlphaMask")
 NAVI_BODY_WAS = (0.731, 0.677, 0.595)
 NAVI_GREYS = {"White": 1.0, "Black": 0.02}
-NAVI_BODY_LEAST = 0.8   # (her middle's least saturation; 0.6 before 2026-12-03, "more noticeable")
+NAVI_BODY_LEAST = 1.0   # (her middle's least saturation; 0.6 before 2026-12-03, 0.8 before 2026-12-08: "more noticeable")
 
 
 def navi_body_colour(colour):
@@ -864,17 +867,22 @@ def navi_body(data, rgb):
     return bytes(out)
 
 
-def stronger(change, least):
-    """change, with the colours it changes given a saturation of at least `least` (the ones it leaves, and a change to
-    grey, stay as they are)"""
+def stronger(change, least, darker=1.0, hues=None):
+    """change, with the colours it changes given a saturation of at least `least` and their brightness times `darker`
+    (the ones it leaves, and a change to grey, stay as they are). hues (from, to): the colours of these hues are its own
+    even when the change keeps them (a colour of their own hue: Navi in Blue was her game's pastel, 2026-12-08)"""
+    def own(rgb):
+        h, s, _ = colorsys.rgb_to_hsv(*(min(255.0, max(0.0, c)) / 255.0 for c in rgb))
+        return s > 0.0 and (h * 360.0 - hues[0]) % 360.0 <= (hues[1] - hues[0]) % 360.0
+
     def strong(rgb):
         new = change(rgb)
-        if all(abs(a - b) < 0.5 for a, b in zip(new, rgb)):
+        if all(abs(a - b) < 0.5 for a, b in zip(new, rgb)) and not (hues and own(rgb)):
             return new
         h, s, v = colorsys.rgb_to_hsv(*(min(255.0, max(0.0, c)) / 255.0 for c in new))
-        if s >= least:
+        if s >= least and darker == 1.0:
             return new
-        return tuple(c * 255.0 for c in colorsys.hsv_to_rgb(h, least, v))
+        return tuple(c * 255.0 for c in colorsys.hsv_to_rgb(h, max(s, least), v * darker))
     return strong
 
 
@@ -1170,7 +1178,7 @@ def main():
                 texture, its_hues, its_centre = texture
             change = recolour(COLOURS[chosen[name]], its_hues, its_centre)
             if name in STRONGER and COLOURS[chosen[name]][1] is not None:   # (not for White and Black: they are greys)
-                change = stronger(change, STRONGER[name])
+                change = stronger(change, STRONGER[name], DARKER.get(name, 1.0), its_hues)
             rel = texture if "/" in texture else "Tex/%s.bntx.zs" % texture
             if rel in made:   # (a file two settings change: the hearts and the magic meter)
                 data = made[rel]

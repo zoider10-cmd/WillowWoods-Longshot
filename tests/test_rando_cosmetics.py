@@ -202,8 +202,16 @@ def colours(block):
           "Navi's changed colour is not made stronger (%.2f)" % sat(strong(hers)))
     check(all(strong(c) == c for c in (turquoise, pink, peach)) and max(strong(hers)) == max(hers), "the rows left, or her brightness, changed")
     source = Path(t.__file__).read_text(encoding="utf-8")
-    check("if name in STRONGER and COLOURS[chosen[name]][1] is not None:" in source and "change = stronger(change, STRONGER[name])" in source,
+    check("if name in STRONGER and COLOURS[chosen[name]][1] is not None:" in source and "change = stronger(change, STRONGER[name], DARKER.get(name, 1.0), its_hues)" in source,
           "the mod is not written with Navi's stronger colour")
+    # (2026-12-08: her glow is added over the scene, so her colour is also made darker, DARKER, to keep it from white)
+    dark = t.stronger(navi_red, t.STRONGER["navi"], t.DARKER["navi"])
+    check(0.5 <= t.DARKER["navi"] < 1.0 and max(dark(hers)) < max(strong(hers)) and all(dark(c) == c for c in (turquoise, pink, peach)),
+          "Navi's colour is not made darker, or a row not hers changed")
+    # (Blue is her own hue: the turn keeps her rows, yet they are hers, made stronger too; the owner 2026-12-08)
+    navi_blue = t.recolour(t.COLOURS[t.colour_of("blue")], hues, centre)
+    blue = t.stronger(navi_blue, t.STRONGER["navi"], t.DARKER["navi"], hues)
+    check(sat(blue(hers)) > 0.95 and all(blue(c) == c for c in (turquoise, pink, peach)), "Navi in Blue is left her game's pastel (%.2f)" % sat(blue(hers)))
     _, _, _, hues, centre, textures = by_name["goron"]
     purple = t.recolour(t.COLOURS[t.colour_of("purple")], hues, centre)
     red, gold, grey = (190, 30, 28), (200, 160, 40), (90, 90, 90)
