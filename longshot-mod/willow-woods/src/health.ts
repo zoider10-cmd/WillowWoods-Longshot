@@ -55,6 +55,7 @@ function onDamaged(e: { actor: Parameters<typeof info>[0]; key: string; type: st
     } catch (err) { log.warn(`health bars: ${err}`); return; }
     b = { shape, most, last: now, boss: /^Boss|^Enemy_Boss|_Boss/.test(e.type) };
     bars.set(e.key, b);
+    log.info(`health bars: a bar over ${e.type} (${e.life} of ${most})`);
   }
   b.last = now;
   b.most = Math.max(b.most, e.life);
