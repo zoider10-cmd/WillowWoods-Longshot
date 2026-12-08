@@ -408,8 +408,25 @@ SCENE_VIDEOS_KEPT = ("Dm_Kakariko_0025",)
 # flag and moves the quests on: played, skip_table.py PLAYED). None of them sets a flag or gives (Dm_HrlField_0000 sets
 # the hour to 7:30 only).
 SCENE_VOICED = ("Dm_Kokiri_0070", "Dm_Kokiri_0150", "Dm_HrlField_0000", "Dm_HrlField_0005", "Dm_HrlField_0010")
+# The voiced timelines the story's flows play inside themselves, passed over too (the owner, 2026-12-08: "the cutscene
+# where you meet zelda wasnt skipped, i suspect every cutscene with voice acting will need to be skipped"). Zelda's
+# courtyard (Dm_HrlCastle_0030, her turning to Link, and _0060, her goodbye: Goto_HyruleCastle; her talk between them,
+# _0035 and _0050, is a flowchart, quieted), the Door of Time and the Chamber of Sages (DoorOfTime, AllSage), Epona's
+# escape (Get_Epona), the stones' (Get_StoneOfFire, Get_StoneOfWater) and the sages' (SageOfFire, SageOfWater,
+# SageOfSpirit's Colossus and Temple of Time parts) and the Deku Tree's (Dm_Kokiri_0045). Each was looked at: the steps
+# after it are the flow's own (flags, quest steps, pouch adds, warps, the age change, the next scene), none asks how
+# the timeline went. Left to play: the Spirit Temple's three (SageOfSpirit asks EventQueryIsEventSkipedMostRecent after
+# them), the bosses' entrances and ends, Ganon's castle and the ending (Defeat_Ganon), the opening, the credits.
+SCENE_NESTED = ("Dm_HrlCastle_0030", "Dm_HrlCastle_0060",
+                "Dm_TimeTemple_0010", "Dm_TimeTemple_0020", "Dm_TimeTemple_0040", "Dm_HrlField_0060", "Dm_SageRoom_0000",
+                "Dm_TimeTemple_0050", "Dm_TimeTemple_0090", "Dm_TimeTemple_0110", "Dm_TimeTemple_0125", "Dm_TimeTemple_0135",
+                "Dm_SageRoom_0010",
+                "Dm_HrlField_0070", "Dm_HrlField_0071", "Dm_HrlField_0072", "Dm_HrlField_0073",
+                "Dm_Goron_0020", "Dm_Goron_0025", "Dm_ZoraFountain_0010", "Dm_InsideJabu_Jabu_0010",
+                "Dm_FireTemple_0000", "Dm_WaterTemple_0010", "Dm_DesertColossus_0020", "Dm_DesertColossus_0030",
+                "Dm_TimeTemple_0086", "Dm_TimeTemple_0087", "Dm_Kokiri_0050")
 SCENE_VIDEOS = ("Dm_HrlCastle_0045", "Dm_Kokiri_0095", "Dm_Kokiri_0160", "Dm_LostWood_0021",
-                "Dm_TimeTemple_0095", "Dm_TimeTemple_0115") + tuple("Dm_MelodyGet_Sun_%02d" % n for n in (1, 4, 5, 6, 7, 8, 9, 10)) + SCENE_VOICED
+                "Dm_TimeTemple_0095", "Dm_TimeTemple_0115") + tuple("Dm_MelodyGet_Sun_%02d" % n for n in (1, 4, 5, 6, 7, 8, 9, 10)) + SCENE_VOICED + SCENE_NESTED
 SCENE_SHOWS = frozenset((
     "EventTalk", "EventTalkIgnoreSameTalkAS", "EventWait", "EventMoveCameraAnimationInstructionsForFlowchart", "EventMoveToTargetPosCamera",
     "EventPlayAS", "EventPlayASWithClothWarp", "EventPlayASWithRate", "EventPlayerPlayASForFlowchart",
