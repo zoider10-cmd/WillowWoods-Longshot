@@ -170,6 +170,21 @@ def test_skip_parents():
     assert skip_table.table(names)[0]["KokiriForest"] == ["Dm_Kokiri_0070", "Dm_Kokiri_0075"], "without the parents: the cutscenes alone"
 
 
+def test_skip_keeps_gifts():
+    """a scene that hands over an item is never skipped, nor the event that plays it: Longshot's skip ends the event
+    before its steps, so Saria's Fairy Ocarina was never given and her goodbye started again at each crossing of the
+    bridge, sending Link back out to Hyrule Field (a player's report on pre9, 2026-12-07)"""
+    import skip_table
+    names = {"Dm_Kokiri_0155", "Dm_Kokiri_0070", "KokiriForest_ArriveLostWood", "KokiriForest_Meet_DekuTree_MeetDekuTree_01"}
+    parents = {"KokiriForest_ArriveLostWood": ["Dm_Kokiri_0155"], "KokiriForest_Meet_DekuTree_MeetDekuTree_01": ["Dm_Kokiri_0070"]}
+    out = skip_table.table(names, parents, gives={"Dm_Kokiri_0155"})[0]["KokiriForest"]
+    assert "Dm_Kokiri_0155" not in out and "KokiriForest_ArriveLostWood" not in out, out
+    assert out == ["Dm_Kokiri_0070", "KokiriForest_Meet_DekuTree_MeetDekuTree_01"], "the others are skipped as before: %r" % out
+    # (what gives: a pouch add, or the game's two gift calls, reached from the event's entry, its sub-flows followed)
+    assert skip_table.gives_in(["EventTriggerAddOrRemovePouchContent"]) and skip_table.gives_in(["SUB GetPouchContent"])
+    assert skip_table.gives_in(["SUB Dm_SY_GetInEvent"]) and not skip_table.gives_in(["EventPlayAS", "SUB Common_Camera_Pln"])
+
+
 def test_first_run_lists_no_seed():
     profile = {"mods": [{"id": "willowwoods/child-boots", "path": "mods/willow-woods-boots", "on": True},
                         {"id": "local/willow-woods-seed-old", "path": "mods/x", "on": True}]}

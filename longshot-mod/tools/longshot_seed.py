@@ -792,7 +792,8 @@ def main(argv=None):
         data["doorSong"] = True
     # (Skip cutscenes: the events to skip by map, from the game's event table: skip_table.py, src/skips.ts)
     if ini.get("rando_skip_cutscenes") == "1":
-        data["skips"] = skip_table.table(skip_table.event_names(romfs, a.rando), skip_table.event_parents(romfs, a.rando))[0]
+        data["skips"] = skip_table.table(skip_table.event_names(romfs, a.rando), skip_table.event_parents(romfs, a.rando),
+                                         skip_table.gift_events(romfs, a.rando))[0]
     # (Boss shuffle: the flag its rooms' doors share, said by the seed maker alone; the Bosses' Go there puts it out)
     said = re.search(r"bosses' rooms led elsewhere \(the flag ([A-Za-z0-9_.]+)\)", ran.stdout)
     if said:

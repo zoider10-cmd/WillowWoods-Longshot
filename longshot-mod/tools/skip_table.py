@@ -92,15 +92,32 @@ def group(name):
 # door scripts (Common_: a locked door's opening with the boss's scene inside it).)
 PARENTS_NOT = ("Common_",)
 
+# (a scene that hands over an item: Longshot's skip ends an event before its steps run, so its item was never given and,
+# never done, it started again each time: Saria's goodbye on the bridge (Dm_Kokiri_0155, played by the bridge's
+# KokiriForest_ArriveLostWood) gave no Fairy Ocarina and sent Link back out to Hyrule Field at each crossing (a player's
+# report on pre9, 2026-12-07; Willow Woods's own skip, host/hos_main.c oot_skip_cutscene_locked, skipped only the
+# cutscene's timeline, its flowchart going on to the gift). Such an event is not skipped, nor one that plays it: it plays,
+# as short as the seed maker made it (rando_seed.py SCENE_GIFTS). What gives: a pouch add, or the game's two gift calls.)
+GIFT_ACTIONS = ("EventTriggerAddOrRemovePouchContent",)
+GIFT_CALLS = ("GetPouchContent", "Dm_SY_GetInEvent")
 
-def table(names, parents=None):
+
+def gives_in(steps):
+    """whether an event's steps (action names, and "SUB <flowchart>" for a call) hand over an item"""
+    return any(x in GIFT_ACTIONS or (x.startswith("SUB ") and x[4:] in GIFT_CALLS) for x in steps)
+
+
+def table(names, parents=None, gives=()):
     """The maps' lists from the game's event names: {map start: [event, ...]} (at most LIMIT each), what no map has, and
     what the limit cut. parents: {an event: the cutscenes it plays} (event_parents): each event that plays a skipped
-    cutscene is listed right after it."""
-    skip = sorted(n for n in names if n.startswith("Dm_") and not n.startswith(KEPT))
+    cutscene is listed right after it. gives: the events that hand over an item (gift_events): neither they nor an event
+    that plays one is skipped."""
+    gives = set(gives)
+    giving = gives | {p for p, kids in (parents or {}).items() if gives & set(kids)}
+    skip = sorted(n for n in names if n.startswith("Dm_") and not n.startswith(KEPT) and n not in giving)
     holders = collections.defaultdict(list)
     for parent, children in sorted((parents or {}).items()):
-        if parent.startswith(KEPT + PARENTS_NOT) or parent in skip:
+        if parent.startswith(KEPT + PARENTS_NOT) or parent in skip or parent in giving:
             continue
         for child in children:
             if child in skip and parent not in holders[child]:
@@ -160,6 +177,72 @@ def event_names(romfs, rando=None):
     return names
 
 
+def gift_events(romfs, rando=None):
+    """the events that hand over an item (gives_in), read from their flowcharts: from the event's entry (every entry when
+    its row names none), the calls of the same flowchart followed, and a call of another flowchart by its name"""
+    rows = _table_rows(romfs, rando, 0)
+    rs = sys.modules["rando_seed"]
+    import zstandard as zs
+    dicts = rs.dictionaries(romfs, zs)
+    evfl = rs.evfl_module()
+    flows = {}
+
+    def flow(name):
+        if name not in flows:
+            path = os.path.join(romfs, "Event", "EventFlow", name + ".bfevfl.zs")
+            fl = None
+            if os.path.exists(path):
+                try:
+                    fl = evfl.EventFlow()
+                    fl.read(rs.unpack(open(path, "rb").read(), zs, dicts))
+                except Exception:
+                    fl = None
+            flows[name] = fl
+        return flows[name]
+
+    def steps(name, entry):
+        fl = flow(name)
+        if fl is None:
+            return []
+        starts = [e.main_event.v for e in fl.flowchart.entry_points if entry is None or e.name == entry]
+        out, seen, todo = [], set(), list(starts)
+        while todo:
+            e = todo.pop()
+            if e is None or id(e) in seen:
+                continue
+            seen.add(id(e))
+            d = e.data
+            act = getattr(d, "actor_action", None)
+            if act is not None and act.v is not None:
+                out.append(str(act.v))
+            if hasattr(d, "res_flowchart_name"):
+                sub = str(d.res_flowchart_name or "")
+                out.append("SUB " + sub)
+                if not sub:   # (a call of the same flowchart: its entry's steps are this event's)
+                    todo += [x.main_event.v for x in fl.flowchart.entry_points if x.name == str(d.entry_point_name)]
+            nxt = getattr(d, "nxt", None)
+            if nxt is not None:
+                todo.append(nxt.v)
+            todo += [c.v for c in getattr(d, "cases", {}).values()] if hasattr(d, "cases") else []
+            todo += [c.v for c in getattr(d, "forks", [])] if hasattr(d, "forks") else []
+            join = getattr(d, "join", None)
+            if join is not None:
+                todo.append(join.v)
+        return out
+
+    found = set()
+    for row in rows[1]:
+        r = row[1] if isinstance(row, tuple) else {}
+        rid, chart = r.get("__RowId"), r.get("FlowchartFileName")
+        if not (isinstance(rid, tuple) and isinstance(chart, tuple)):
+            continue
+        name = os.path.basename(chart[1]).replace(".evfc", "")
+        entry = r.get("EntryPointName")
+        if gives_in(steps(name, entry[1] if isinstance(entry, tuple) else None)):
+            found.add(rid[1])
+    return found
+
+
 def event_parents(romfs, rando=None):
     """{an event: the events it plays} from the game's analyzed event table (its rows' ChildEventList)"""
     out = {}
@@ -185,7 +268,7 @@ def main():
     p.add_argument("romfs")
     p.add_argument("mod")
     a = p.parse_args()
-    out, unplaced, cut = table(event_names(a.romfs), event_parents(a.romfs))
+    out, unplaced, cut = table(event_names(a.romfs), event_parents(a.romfs), gift_events(a.romfs))
     path = os.path.join(a.mod, "data", "seed.json")
     with open(path, encoding="utf-8") as f:
         data = json.load(f)
