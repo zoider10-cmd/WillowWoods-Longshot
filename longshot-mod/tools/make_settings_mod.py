@@ -61,12 +61,12 @@ EXPERIMENTAL = {
                           "the Debug tab's Go there can send you out of the dungeon.",
 }
 # (changed since pre9 and not yet seen in play, the owner, 2026-12-07: experimental until they are)
-UNTRIED = {"rando_free_scarecrow", "rando_master_sword", "rando_soil_bottle"}   # (the pedestal's item, a filled bottle: 25a7177d)
+UNTRIED = {"rando_soil_bottle"}   # (a filled bottle: 25a7177d. Seen in the game by the scenario runner, 2026-12-07, and so
+# no longer here: the free Scarecrow's Song and the Master Sword's pedestal)
 UNTRIED_SAYS = "Experimental: not yet tried in play. "
 # (a sentence added at the end of a setting's help: a part of it that is experimental, the rest not)
 NOTES = {
     "rando_open_door": "Experimental: the Song of Time choice is not yet tried in play.",
-    "rando_shops": "Experimental: a shelf staying bought after a reload is not yet tried in play.",
 }
 EXPERIMENTAL_SAYS = "Experimental: not finished, a seed may break. "
 

@@ -52,9 +52,12 @@ def test_experimental_settings():
     text = make_settings_mod.manifest(rows)
     for key in ("rando_boss_shuffle", "rando_entrances", "rando_entrances_mix"):
         assert key in make_settings_mod.EXPERIMENTAL
-    assert {"rando_free_scarecrow", "rando_master_sword", "rando_soil_bottle"} <= make_settings_mod.UNTRIED
+    assert "rando_soil_bottle" in make_settings_mod.UNTRIED
+    assert not {"rando_free_scarecrow", "rando_master_sword"} & make_settings_mod.UNTRIED, "seen in the game (scenarios)"
+    bottle = make_settings_mod.manifest([("rando_soil_bottle", "Soil Skulltulas without bugs", "A bottle is enough.", ["Off", "On"])])
+    assert 'label = "Soil Skulltulas without bugs (experimental)"' in bottle and 'help = "Experimental: not yet tried in play. A' in bottle, bottle
     song = make_settings_mod.manifest([("rando_free_scarecrow", "Free Scarecrow's Song", "Known from the start.", ["Off", "On"])])
-    assert "label = \"Free Scarecrow's Song (experimental)\"" in song and 'help = "Experimental: not yet tried in play. Known' in song, song
+    assert "label = \"Free Scarecrow's Song\"" in song and "Experimental" not in song, song
     door = make_settings_mod.manifest([("rando_open_door", "Open Door of Time", "Open or by the song.", ["Off", "On", "With the Song of Time"])])
     assert 'label = "Open Door of Time"' in door and "the Song of Time choice is not yet tried in play." in door, door
     assert 'label = "Boss shuffle (experimental)"' in text and 'label = "Dungeon entrances (experimental)"' in text, text

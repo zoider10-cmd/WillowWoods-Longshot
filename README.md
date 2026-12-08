@@ -67,8 +67,8 @@ new folder beside the old one, keeps your settings, and opens it from there: use
   builder's Colours section and made from your own game at the next Play (no new seed needed).
 
 **Experimental** (in the seed builder's Experimental section, off unless you turn them on; a seed may break):
-dungeon entrance shuffle and boss shuffle; and, until they are tried in play, the colours, the free Scarecrow's
-Song, the Master Sword's shuffle and the soil Skulltulas without bugs. **Not yet:** Jabu-Jabu as an adult; the character models. Young Link's tunics work, but he shows the adult's tunic,
+dungeon entrance shuffle and boss shuffle; and, until they are tried in play, the colours and the soil Skulltulas
+without bugs. **Not yet:** Jabu-Jabu as an adult; the character models. Young Link's tunics work, but he shows the adult's tunic,
 which does not fit him. Windows only for now.
 
 ## What you need
