@@ -17,6 +17,7 @@ import argparse
 import json
 import os
 import sys
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -64,8 +65,12 @@ def main():
             print("starting the game ...", flush=True)
             said = game.start()
             print("  in play (%s)" % (said.splitlines()[-1] if said else "?"), flush=True)
+        import filecmp
         import shutil
-        shutil.copy2(os.path.join(sr.SCENARIOS, "live.ts"), game.dev)
+        src, dst = os.path.join(sr.SCENARIOS, "live.ts"), os.path.join(game.dev, "live.ts")
+        if not (os.path.isfile(dst) and filecmp.cmp(src, dst, shallow=False)):   # (a changed file reloads the mod)
+            shutil.copy2(src, dst)
+            time.sleep(3)
         print(run_code(game, GO, "live_go.ts") or "live lines on")
         print("the live lines: %s (grep LIVE)" % game.log_path)
         return 0
@@ -105,7 +110,6 @@ def main():
     else:
         code = " ".join(a.args) + "\n"
     said = run_code(game, code)
-    import time
     time.sleep(1.5)
     print(said if "rror" in said or "threw" in said else "\n".join(live_lines(game, 1)))
     return 0

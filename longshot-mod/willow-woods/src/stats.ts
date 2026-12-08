@@ -97,6 +97,9 @@ export function startStats(seedId: string): void {
   key = `stats:${seedId}`;
   try { stats = readStats(profile.get(key)); } catch { stats = readStats(null); }
   lastWrite = stats.seconds;
+  // (started while Link lies dead: that death is not this start's to count. The mod reloaded at a game over counted
+  // it again, the test copy 2026-12-07)
+  try { if (player.state()?.life === 0) deadCounted = true; } catch { /* (no Link yet) */ }
   update.on(step);
   paused.on(onPaused);
   log.info(`stats: ${played(stats.seconds)} played, ${stats.deaths} deaths${stats.finished ? `, Ganon at ${played(stats.finished)}` : ""}`);

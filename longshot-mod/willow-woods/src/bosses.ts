@@ -87,7 +87,8 @@ function watchDoor(): void {
   try { flag = flags.has(doorFlag) ? (flags.get(doorFlag) as number) : null; } catch { return; }
   if (loading || lastMap === null) {
     loading = false;
-    kept = sentHere(lastMap, st.map, flag, rooms);
+    // (a load in the room he was sent to, the flag still set: a Try Again there, Link died in her fight: still sent)
+    kept = sentHere(lastMap, st.map, flag, rooms) ?? (kept && flag === 1 && inFolder(st.map, kept) ? kept : null);
     if (kept) log.info(`bosses: sent to ${kept}'s boss from ${lastMap}: ${doorFlag} kept set while Link is there`);
     else if (flag === 1 && flags.set(doorFlag, 0)) log.info(`bosses: ${doorFlag} put out (left set, in ${st.map})`);
   } else if (kept && flag === 0 && inFolder(st.map, kept) && flags.set(doorFlag, 1)) {
