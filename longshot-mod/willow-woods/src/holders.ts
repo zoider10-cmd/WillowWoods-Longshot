@@ -103,23 +103,29 @@ export function bagForLying(files: readonly string[], have: (item: string) => nu
 // (bug 244, the owner 2026-12-08, picture: a Gold Skulltula's bombs touched with no Bomb Bag stayed on the screen; Willow
 // Woods's bug 87, oot_bundle_holder's rule 2: a bundle whose holder the logic counts is taken and nothing given, as a
 // chest's bombs are without the bag. Not a live bomb (Obj_Bomb) nor a bomb flower: only the bundle, a pick-up)
-const TOUCH = 1.0;   // (metres from Link: touched)
+const TOUCH = 1.0;   // (metres from Link across the ground: touched)
+// (and up to REACH above his feet: a Gold Skulltula's bombs hang where it died, on a wall or a tree, out of his
+//  reach; taken from the ground under them, the owner's picture 2026-12-08, the Lost Woods' tree)
+const REACH = 4.0;
 
-/** Whether a lying pick-up is a bomb bundle Link touches with no Bomb Bag: taken, with nothing given. */
-export function bombsTakenBagless(file: string, dist: number, have: (item: string) => number | null): boolean {
-  return /^Item_BombBundle_/.test(file) && dist <= TOUCH && !BOMB_BAGS.some((b) => (have(b) ?? 0) > 0);
+/** Whether a lying pick-up is a bomb bundle Link touches (or stands under) with no Bomb Bag: taken, with nothing given.
+ *  across: metres from Link along the ground; up: how far above his feet it is. */
+export function bombsTakenBagless(file: string, across: number, up: number, have: (item: string) => number | null): boolean {
+  return /^Item_BombBundle_/.test(file) && across <= TOUCH && up >= -TOUCH && up <= REACH && !BOMB_BAGS.some((b) => (have(b) ?? 0) > 0);
 }
 
 function lookLying(): void {
   const me = player.state()?.position;
   if (!me) return;
-  const near = list({ near: { position: me, within: LYING_NEAR }, limit: 16 });
+  // (as far as the bombs over him: the bags' look keeps to LYING_NEAR)
+  const near = list({ near: { position: me, within: REACH + TOUCH }, limit: 16 });
   for (const a of near) {
     const p = a.position;
-    const d = p ? Math.hypot(p.x - me.x, p.y - me.y, p.z - me.z) : Infinity;
-    if (bombsTakenBagless(a.file ?? "", d, held) && despawn(a.actor)) log.info(`holders: ${a.file} taken, nothing given (no Bomb Bag)`);
+    const across = p ? Math.hypot(p.x - me.x, p.z - me.z) : Infinity, up = p ? p.y - me.y : Infinity;
+    if (bombsTakenBagless(a.file ?? "", across, up, held) && despawn(a.actor)) log.info(`holders: ${a.file} taken, nothing given (no Bomb Bag)`);
   }
-  const files = near.map((a) => a.file ?? "");
+  const files = near.filter((a) => { const p = a.position; return !!p && Math.hypot(p.x - me.x, p.y - me.y, p.z - me.z) <= LYING_NEAR; })
+    .map((a) => a.file ?? "");
   const bag = bagForLying(files, held);
   if (!bag || bagging.has(bag)) return;
   bagging.add(bag);

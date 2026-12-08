@@ -4482,7 +4482,8 @@ def pickup_family(item, item_pack):
 # (the owner on the Longshot port, 2026-12-08: a Boss Key from a pot is small, "make the boss keys slightly larger".
 #  A dungeon's own key is an actor of its own, Item_Dungeon_BossKey_WaterTemple, which the table's exact name missed:
 #  pickup_scale takes a name's own entry, or the entry it starts with and "_")
-PICKUP_SCALES = {"Item_GlassTruth": 1.5, "Item_Gauntlet_Goron": 1.5, "Item_Dungeon_BossKey": 2.0}
+# (the owner, 2026-12-08, picture: a compass from a pot in the Lost Woods "needs to be bigger": twice, as the Boss Key)
+PICKUP_SCALES = {"Item_GlassTruth": 1.5, "Item_Gauntlet_Goron": 1.5, "Item_Dungeon_BossKey": 2.0, "Item_Dungeon_Compass": 2.0}
 
 
 def pickup_scale(item):

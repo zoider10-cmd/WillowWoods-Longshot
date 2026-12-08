@@ -11,6 +11,7 @@ import { barHeight, barOf, isFoe } from "../src/health.ts";
 import { bossName, heartsOf, shareOf } from "../src/bossbar.tsx";
 import { doorOpens } from "../src/timedoor.ts";
 import { bagForLying, bagNeeded, bombsTakenBagless, bottleCount, holderFix } from "../src/holders.ts";
+import { dungeonRows } from "../src/dungeonitems.ts";
 import { isTrip } from "../src/pedestal.ts";
 import { afterPress, ageMap, ANSWER, atSword, PULL_SPOT, SWORD } from "../src/swordpull.ts";
 import { gives, saleOf, shopAt, type Have as SaleHave, type ShelfCheck } from "../src/sales.ts";
@@ -160,10 +161,25 @@ export default {
     assert.equal(bagForLying(["TBox_DekuNutBundle"], have({ Item_NutBag_Small: 1 })), null, "a bag held");
     assert.equal(bagForLying(["Obj_DekuNut", "Item_NutBag_Small"], have({})), null, "no bundle");
     // (bug 244: a Gold Skulltula's bombs touched with no Bomb Bag stayed on the screen: taken, nothing given)
-    assert.ok(bombsTakenBagless("Item_BombBundle_Small", 0.6, have({})), "touched, no bag");
-    assert.ok(!bombsTakenBagless("Item_BombBundle_Small", 1.8, have({})), "not touched yet");
-    assert.ok(!bombsTakenBagless("Item_BombBundle_Small", 0.6, have({ Item_BombBag_Small: 1 })), "a bag: the game takes it");
-    assert.ok(!bombsTakenBagless("Obj_Bomb", 0.3, have({})) && !bombsTakenBagless("Shop_BombBundle_Small", 0.3, have({})), "a live bomb, a shelf");
+    assert.ok(bombsTakenBagless("Item_BombBundle_Small", 0.6, 0.2, have({})), "touched, no bag");
+    assert.ok(!bombsTakenBagless("Item_BombBundle_Small", 1.8, 0.2, have({})), "not touched yet");
+    assert.ok(bombsTakenBagless("Item_BombBundle_Small", 0.5, 3.0, have({})), "hanging on a tree over Link (a Gold Skulltula's, the owner's picture)");
+    assert.ok(!bombsTakenBagless("Item_BombBundle_Small", 0.5, 6.0, have({})), "far over him: another floor");
+    assert.ok(!bombsTakenBagless("Item_BombBundle_Small", 0.5, -3.0, have({})), "far under him");
+    assert.ok(!bombsTakenBagless("Item_BombBundle_Small", 0.6, 0.2, have({ Item_BombBag_Small: 1 })), "a bag: the game takes it");
+    assert.ok(!bombsTakenBagless("Obj_Bomb", 0.3, 0, have({})) && !bombsTakenBagless("Shop_BombBundle_Small", 0.3, 0, have({})), "a live bomb, a shelf");
+  },
+
+  "the Checks page's dungeon items: keys held and found, the Boss Key, Map and Compass held": (game, assert) => {
+    const flags: Record<string, number> = { "DungeonInfo.ForestTemple.SmallKeyNum": 2, "DungeonInfo.ForestTemple.IsGetBossKey": 1,
+      "DungeonInfo.ForestTemple.IsGetCompass": 1, "DungeonInfo.InsideTheDekuTree.IsGetMap": 1 };
+    const rows = dungeonRows((f) => flags[f] ?? 0, (d) => (d === "ForestTemple" ? { got: 3, all: 5 } : { got: 0, all: 0 }));
+    const of = (f: string) => rows.find((r) => r.key === f)!;
+    assert.equal(of("ForestTemple").value, "2 keys (3 of 5 found), Boss Key, Compass");
+    assert.ok(of("ForestTemple").any);
+    assert.equal(of("InsideTheDekuTree").value, "Map", "no keys asked of a dungeon that has none");
+    assert.ok(!of("FireTemple").any, "nothing held, nothing found: shown as not yet");
+    assert.equal(rows.length, 12);
   },
 
   "bug 156: a bottle counts for the Tracker by its got flag or any bottle held (Longshot reads Item_Bottle as 0)": (game, assert) => {

@@ -24,6 +24,7 @@ import { doorLines, doorsSays, doorsVersion, startDoors, type Door } from "./doo
 import { startWarp } from "./warp.ts";
 import { BOSS_GO, goToBoss, setBossRooms, startBossDoors } from "./bosses.ts";
 import { startKeys } from "./keys.ts";
+import { dungeonRows } from "./dungeonitems.ts";
 import { BOTTLE_GOT, bottleCount } from "./holders.ts";
 import { played, runStats } from "./stats.ts";
 import { AreaMap, checkOfLabel, loadPictures, mapChecks, mapKey, type LinkPlace } from "./areamap.tsx";
@@ -108,6 +109,11 @@ let link: LinkPlace | null = null;
 let linkVersion = 0;     // (the version the answers are of)
 let linkMoved = false;   // (he moved since the page last showed where he is)
 let inputs = 0;        // (bumped when an item's count or a temple changes)
+
+/** A flag's value, or null when the game has none or it can't be read now. */
+function readFlag(name: string): number | null {
+  try { return flags.has(name) ? flags.get(name) : null; } catch { return null; }
+}
 
 function readItems(): void {
   for (let k = 0; k < PER_FRAME; k++, nextItem = (nextItem + 1) % LOGIC_ITEMS.length) {
@@ -449,6 +455,11 @@ function Checks() {
           {lines.map((l, i) => <Note key={`hint:${i}`}>{l}</Note>)}
         </Section>
       ) : null}
+      {/* (the owner, 2026-12-08: "need to add the keys and dungeons items you have to the menu": src/dungeonitems.ts) */}
+      <Section title="Dungeon items" id="dungeon-items" shut>
+        <Note tone="muted" small>Small keys held now (keys found of the seed's), and the Boss Key, Map and Compass held.</Note>
+        {doorRows(dungeonRows(readFlag, (d) => have.keys(d, false)).map((r) => ({ key: r.key, label: r.label, value: r.any ? r.value : null })), "Dungeon", "Held")}
+      </Section>
       <Section title="Bosses" id="bosses" shut value={`${BOSS_GO.length}`}>
         <Note tone="muted" small>Takes Link to the boss's room: he drops in and the fight starts (Barinade and Ganondorf: outside their door).</Note>
         {BOSS_GO.map((b) => (
