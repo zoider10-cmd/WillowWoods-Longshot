@@ -198,6 +198,29 @@ def test_ls_read_points_the_readers_at_a_profile():
         assert ls_read.newest_save(os.path.join(profile, "none")) is None
 
 
+def test_runner_asks_for_allow_and_sets_the_build_user_aside():
+    """the runner says which permissions the game will ask for, sees the game waiting for them, and moves a driven
+    run's build user folder aside (its longshot_mod_items.txt gave one run's items again in the next, 2026-12-07)"""
+    import tempfile
+    import scenario_run as sr
+    line = ("[hos sead::MainThread] [warn] mods: willowwoods/willow-woods 0.1.0: not started: it waits for the player to "
+            "grant: gfx.world, input.read. The game asks; they can be granted in profile.json too")
+    assert sr.WAITS_GRANT.search(line).group(1) == "gfx.world, input.read"
+    with tempfile.TemporaryDirectory() as d:
+        toml = os.path.join(d, "mod.toml")
+        with open(toml, "w", encoding="utf-8") as f:
+            f.write('id = "x"\npermissions = ["state.read", "gfx.world", "actors.write"]\n')
+        assert sr.to_allow(toml, ["state.read", "actors.write"]) == ["gfx.world"]
+        assert sr.to_allow(toml, None) == ["state.read", "gfx.world", "actors.write"], "no last run: every one"
+        user = os.path.join(d, "v1", "builds", "abc", "user")
+        os.makedirs(user)
+        os.makedirs(os.path.join(d, "v1", "builds", "def"))
+        assert sr.builds_user(d) == [user]
+        moved = sr.set_users_aside(d)
+        assert len(moved) == 1 and ".from-driven-runs-" in moved[0] and os.path.isdir(moved[0]) and not os.path.exists(user)
+        assert sr.set_users_aside(d) == [] and sr.builds_user(d) == []
+
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_") and callable(fn):

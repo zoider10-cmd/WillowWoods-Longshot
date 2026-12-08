@@ -7,6 +7,7 @@ import { LIMIT, skipsFor } from "../src/skips.ts";
 import { areaMarks, byArea, chestFlag, pieceWords, piecesHeld, shelfDone } from "../src/checklist.tsx";
 import { guardLife, undoOf, type Life } from "../src/pieces.ts";
 import { counts, played, readStats } from "../src/stats.ts";
+import { barOf } from "../src/health.ts";
 import { doorOpens } from "../src/timedoor.ts";
 import { holderFix } from "../src/holders.ts";
 import { isTrip } from "../src/pedestal.ts";
@@ -21,7 +22,7 @@ import { checkOfLabel, mapSpot, fit, mapChecks, markShape, pictureRect, pictures
 import { bossDungeon, look, rodeOut, warpOutDoor, warpOutPlace } from "../src/warp.ts";
 import { chestOpened, dropFix, FAMILIES, familyOf, level, netGives, nextOf, ruleGives } from "../src/progressive.ts";
 import { mapOfFile, parsePlan, planText, shelfActor } from "../src/shelfplan.ts";
-import { planFor } from "../src/shelves.ts";
+import { planFor, swapsFor } from "../src/shelves.ts";
 import { BOSS_GO, bossPlace, roomOf } from "../src/bosses.ts";
 import { adds, away, dungeonOf, itemOf, keyFlag } from "../src/keys.ts";
 import { hasMagic, jarsFor, meterFor } from "../src/magic.ts";
@@ -93,6 +94,13 @@ export default {
     assert.deepEqual(readStats({ seconds: 5, deaths: 2, finished: 0 }), { seconds: 5, deaths: 2, finished: 0 });
     assert.deepEqual(readStats(null), { seconds: 0, deaths: 0, finished: 0 });
     assert.deepEqual(readStats({ seconds: "x", deaths: -1 }), { seconds: 0, deaths: 0, finished: 0 }, "nonsense: none");
+  },
+
+  "a health bar: its marks and colour from the life left": (game, assert) => {
+    assert.deepEqual(barOf(20, 20), { text: "||||||||||", color: "#4cd964" });
+    assert.deepEqual(barOf(8, 20), { text: "||||......", color: "#ffcc00" });
+    assert.deepEqual(barOf(1, 20), { text: "|.........", color: "#ff3b30" }, "a little life left: one mark still");
+    assert.equal(barOf(0, 20).text, "..........");
   },
 
   "Go there turns Link to face the check": (game, assert) => {
@@ -317,6 +325,19 @@ export default {
       "the medium's shelf is its own; a shelf not found is left");
     levels[familyOf("Item_Wallet_Large")] = 1;
     assert.deepEqual(planFor(shelves, ids, levels), [{ file: "f", id: "id-Shop_X", actor: "Shop_X_1" }]);
+  },
+
+  "a shelf in the map Link is in shows its tier at once: the actor shown, swapped when it is another": (game, assert) => {
+    const zora = { file: "Banc/ZoraDomain/ZoraDomain_Child_Static.bcett.byml.zs", actor: "Shop_Z", item: "Item_Gauntlet_Goron" };
+    const elsewhere = { file: "Banc/Market/Market_Child_Static.bcett.byml.zs", actor: "Shop_M", item: "Item_Gauntlet_Goron" };
+    const levels = FAMILIES.map(() => 0);
+    const shown = (s: { actor: string }) => s.actor;   // (the seed's own actor stands there)
+    assert.deepEqual(swapsFor([zora, elsewhere], "ZoraDomain_Child", shown, levels), [], "no bracelet yet: the seed's own is right");
+    levels[familyOf("Item_Gauntlet_Goron")] = 1;
+    assert.deepEqual(swapsFor([zora, elsewhere], "ZoraDomain_Child", shown, levels), [{ shelf: zora, want: "Shop_Z_1", have: "Shop_Z" }],
+      "the bracelet held: the silver gauntlets' tier, in this map alone");
+    assert.deepEqual(swapsFor([zora], "ZoraDomain_Child", () => "Shop_Z_1", levels), [], "the tier shown already");
+    assert.deepEqual(swapsFor([zora], "ZoraDomain_Child", () => null, levels), [], "not there: nothing");
   },
 
   "the shelves' plan is kept at once, a save or not": { fake: true, run: async (game, assert) => {

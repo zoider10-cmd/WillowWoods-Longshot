@@ -35,6 +35,55 @@ import log_scan  # noqa: E402
 
 TEST_COPY = "F:/Games/longshot-ww-test"
 LONGSHOT = os.path.expandvars("%LOCALAPPDATA%/Longshot/data/versions/30d08cb4698413e0/Longshot.exe")
+# (a driven `mod run` makes the game build's own user folder, builds\<id>\user; once there, every later start of that
+# build uses it, the launcher's too: the owner's menu settings vanished once (2026-12-06), and its
+# longshot_mod_items.txt gave a run's items again in the next run (2026-12-07: a scenario's gauntlet given, the next
+# run's "Link has every gauntlet"). So it is moved aside, user.from-driven-runs-<time>, before and after each run)
+VERSIONS = os.path.expandvars("%LOCALAPPDATA%/Longshot/data/versions")
+WAITS_GRANT = re.compile(r"willowwoods/willow-woods.*: not started: it waits for the player to grant: (.+?)\. The game asks")
+GRANTED = "willowwoods/willow-woods: the player granted"
+ALLOW_WAIT = 600   # (seconds the run waits for the player's Allow)
+
+
+def builds_user(versions=VERSIONS):
+    """the game builds' user folders a driven run made (builds/<id>/user)"""
+    out = []
+    for v in os.listdir(versions) if os.path.isdir(versions) else []:
+        b = os.path.join(versions, v, "builds")
+        for bid in os.listdir(b) if os.path.isdir(b) else []:
+            u = os.path.join(b, bid, "user")
+            if os.path.isdir(u):
+                out.append(u)
+    return out
+
+
+def set_users_aside(versions=VERSIONS):
+    """each build's user folder moved aside (user.from-driven-runs-<time>); the new names"""
+    stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    moved = []
+    for u in builds_user(versions):
+        to = u + ".from-driven-runs-" + stamp
+        n = 1
+        while os.path.exists(to):
+            n += 1
+            to = "%s.from-driven-runs-%s-%d" % (u, stamp, n)
+        os.rename(u, to)
+        moved.append(to)
+    return moved
+
+
+def permissions_of(toml):
+    """a mod.toml's permissions"""
+    with open(toml, encoding="utf-8") as f:
+        m = PERMISSIONS.search(f.read())
+    return re.findall(r'"([^"]+)"', m.group(0)) if m else []
+
+
+def to_allow(toml, kept):
+    """the permissions the game will ask the player for: the dev copy's, less those granted in the last run"""
+    return [x for x in permissions_of(toml) if x not in set(kept or [])]
+
+
 SCENARIOS = os.path.join(REPO, "scenarios")
 LIB = "scn_lib.ts"
 HUNG_AFTER = 30      # (seconds outside play with Link and the map unchanged: a hang)
@@ -148,6 +197,25 @@ class Game:
         out = subprocess.run(["tasklist"], capture_output=True, text=True).stdout.lower()
         return "longshot-game" in out
 
+    def wait_allow(self):
+        """when the game says the mod waits for the player's grant: said, and waited for (ALLOW_WAIT at most)"""
+        asked = None
+        for line in self.lines():
+            m = WAITS_GRANT.search(line)
+            if m:
+                asked = m.group(1)
+        if not asked or any(GRANTED in l for l in self.lines()):
+            return
+        print("WAITING FOR ALLOW: the game asks the player to allow %s (Longshot's menu, Mods tab: press Allow)" % asked, flush=True)
+        t0 = time.time()
+        while time.time() - t0 < ALLOW_WAIT:
+            if any(GRANTED in l for l in self.lines()):
+                print("  allowed after %d s" % (time.time() - t0), flush=True)
+                time.sleep(5)
+                return
+            time.sleep(3)
+        print("  not allowed in %d s: the run goes on without the mod" % ALLOW_WAIT, flush=True)
+
     def start(self):
         with open(self.log_path, "w", encoding="utf-8") as log:
             subprocess.Popen([self.longshot, "--profile", self.profile, "--output", "text", "mod", "run", ".", "--eval"],
@@ -158,6 +226,7 @@ class Game:
             if "no game answers" not in self.bridge("wait", "state", "--state", "menu", "--timeout", "150", timeout=170):
                 break
             time.sleep(5)
+        self.wait_allow()
         for _ in range(3):   # (the title: Continue, then the newest save)
             time.sleep(3)
             self.bridge("press", "A", "--frames", "6")
@@ -201,9 +270,15 @@ def prepare(test_copy, saves, installed):
     if not installed:
         shutil.rmtree(os.path.join(dev, "src"))
         shutil.copytree(os.path.join(REPO, "willow-woods", "src"), os.path.join(dev, "src"))
-        use_permissions(os.path.join(dev, "mod.toml"), os.path.join(REPO, "willow-woods", "mod.toml"))
+        # (the repository's whole manifest: its src may read a setting, or use a permission, the installed copy's lacks:
+        # health_bars, 2026-12-07, "declares no setting")
+        shutil.copy2(os.path.join(REPO, "willow-woods", "mod.toml"), os.path.join(dev, "mod.toml"))
     shutil.copy2(os.path.join(SCENARIOS, LIB), dev)
     allow_turning(os.path.join(dev, "mod.toml"))
+    asks = to_allow(os.path.join(dev, "mod.toml"), kept)
+    if asks:
+        print("NEEDS ALLOW: the game will ask the player to allow %s for Willow Woods (Longshot's menu, Mods tab)"
+              % ", ".join(asks), flush=True)
     return profile, dev
 
 
@@ -342,6 +417,8 @@ def main():
         print("the game left running by the last run (--keep) is used")
         game = probe
     else:
+        for m in set_users_aside():
+            print("moved a driven run's build user folder aside: %s" % m, flush=True)
         profile, dev = prepare(a.test_copy, a.saves, a.installed)
         game = Game(a.longshot, profile, dev, probe.log_path)
         t0 = time.time()
@@ -367,6 +444,8 @@ def main():
     if not a.keep:
         game.stop()
         os.remove(game.log_path)
+        for m in set_users_aside():
+            print("moved this run's build user folder aside: %s" % m, flush=True)
     with open(os.path.join(out_dir, "report.md"), "w", encoding="utf-8", newline="\n") as f:
         f.write("# Scenario run %s\n\n" % os.path.basename(out_dir))
         for name, result, why, steps, notes in results:
