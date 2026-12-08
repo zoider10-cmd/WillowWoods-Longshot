@@ -35,6 +35,7 @@ import { startPedestal } from "./pedestal.ts";
 import { startSwordPull } from "./swordpull.ts";
 import { startStats } from "./stats.ts";
 import { startHealth } from "./health.ts";
+import { startJabu } from "./jabu.ts";
 
 export interface StartItem { item: string; ammo?: string; count?: number }
 export interface Seed {
@@ -55,6 +56,7 @@ export interface Seed {
   pickupTiers?: string[];                // (Progressive items: the tiers the seed made pick-ups, skull_tiers.txt)
   bossFlag?: string;                     // (Boss shuffle: the flag its rooms' doors share, tools/longshot_seed.py)
   doorSong?: boolean;                    // (Open Door of Time "With the Song of Time": src/timedoor.ts)
+  jabuAdult?: boolean;                   // (Jabu-Jabu as an adult: jabu_adult.txt, src/jabu.ts)
 }
 
 let seed: Seed | null = null;
@@ -193,6 +195,7 @@ readSeed().then((v) => {
   if (s.magic) starts.push(() => startMagic());
   starts.push(() => startPots((s.checks ?? []).filter((c) => c.pot && c.folder).map((c) => ({ id: c.id, item: c.pot!, folder: c.folder!, look: c.potLook, actor: c.potActor }))));
   if (s.doorSong) starts.push(() => startTimeDoor());
+  if (s.jabuAdult) starts.push(() => startJabu());
   starts.push(() => startPieces(s.seed, (s.checks ?? []).filter((c): c is Check & Swap => !!c.swap), !!s.progressive));
   starts.push(() => startHolders(s.seed));
   const pedestal = (s.checks ?? []).find((c) => c.pedestal)?.pedestal;

@@ -222,6 +222,10 @@ def read_seed(folder):
                     shelves.append({"file": parts[0].split("#")[0], "actor": actor, "item": item})
     if shelves and out.get("progressive"):
         out["shelves"] = shelves
+    # (Jabu-Jabu as an adult: the seed maker leaves jabu_adult.txt beside the seed with the setting, rando_seed.py
+    # JABU_ADULT_FLAG; willow-woods/src/jabu.ts sends an adult in and out by the mark it puts on the fountain's ice)
+    if os.path.exists(os.path.join(folder, "jabu_adult.txt")):
+        out["jabuAdult"] = True
     path = os.path.join(folder, "triforce.txt")   # ("<required> <in the seed>": tools/rando/rando_seed.py TRIFORCE_FILE)
     if os.path.exists(path):
         with open(path, encoding="utf-8") as f:

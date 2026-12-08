@@ -27,6 +27,7 @@ import { planFor, swapsFor } from "../src/shelves.ts";
 import { BOSS_GO, bossPlace, roomOf, sentHere } from "../src/bosses.ts";
 import { adds, away, dungeonOf, itemOf, keyFlag } from "../src/keys.ts";
 import { hasMagic, jarsFor, meterFor } from "../src/magic.ts";
+import { atWall, fresh, JABU_DOOR, look as jabuLook, type Jabu } from "../src/jabu.ts";
 import { areaHint, hintArea, HEARD_FLAG, nearestStone, type Hint } from "../src/hints.ts";
 
 export default {
@@ -67,6 +68,31 @@ export default {
   "bug 134: health bars for enemies alone, not a pot, a rock or a cracked wall": (game, assert) => {
     assert.ok(isFoe("Enemy_Keese") && isFoe("Enemy_DungeonBoss_Gohma") && isFoe("Enemy_MiddleBoss_DarkLink"));
     assert.ok(!isFoe("WallCrack") && !isFoe("Obj_Pot") && !isFoe("Player"));
+  },
+
+  "bug 200: an adult on the fountain's mark goes into Jabu-Jabu's belly, and out at its entrance wall": (game, assert) => {
+    const F = "ZoraFountain_Adult", B = "InsideJabuJabuBelly";
+    const run = (map: string, age: string, at: [number, number, number][], s: Jabu = fresh()) => {
+      const sends: (string | undefined)[] = [];
+      for (const p of at) { const r = jabuLook(s, map, age, p); s = r.s; sends.push(r.send); }
+      return { sends, s };
+    };
+    const door: [number, number, number] = [JABU_DOOR[0], JABU_DOOR[1], JABU_DOOR[2]];
+    assert.deepEqual(run(F, "adult", [door, door]).sends, [undefined, undefined], "arriving on the mark: not armed");
+    assert.deepEqual(run(F, "adult", [[20, 103, -24.5], door]).sends, [undefined, "in"], "away, then on it");
+    assert.deepEqual(run(F, "adult", [[20, 103, -24.5], door, door]).sends, [undefined, "in", undefined], "once");
+    assert.deepEqual(run(F, "adult", [[20, 103, -24.5], [16, 103.25, -24.5]]).sends, [undefined, undefined], "2 m off");
+    assert.deepEqual(run("ZoraFountain_Child", "child", [[20, 103, -24.5], door]).sends, [undefined, undefined], "a child");
+    assert.deepEqual(run(F, "child", [[20, 103, -24.5], door]).sends, [undefined, undefined], "a child in the adult's map");
+    const start: [number, number, number] = [-0.2, 90.1, -1.5], wall: [number, number, number] = [-0.3, 90.2, -7.6];
+    assert.ok(atWall(wall) && !atWall(start) && !atWall([10, 90.2, -7.6]));
+    assert.deepEqual(run(B, "adult", [wall, wall, wall]).sends, [undefined, undefined, undefined], "the first scene leaves him at the wall: not armed");
+    assert.deepEqual(run(B, "adult", [start, start, wall, wall]).sends, [undefined, undefined, undefined, undefined], "two looks in: not armed");
+    assert.deepEqual(run(B, "adult", [start, start, start, wall, wall]).sends, [undefined, undefined, undefined, undefined, "out"]);
+    assert.deepEqual(run(B, "adult", [start, start, start, wall, start, wall]).sends.includes("out"), false, "two looks in a row at the wall");
+    assert.deepEqual(run(B, "child", [start, start, start, wall, wall]).sends.includes("out"), false, "a child: the game's own way");
+    const armed = run(F, "adult", [[20, 103, -24.5]]).s;
+    assert.equal(jabuLook(armed, B, "adult", door).s.armed, false, "another map: afresh");
   },
 
   "bug 87: a Deku Nut or Stick bundle lying by Link with no bag brings the bag": (game, assert) => {

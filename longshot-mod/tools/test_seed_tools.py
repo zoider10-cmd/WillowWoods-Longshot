@@ -794,6 +794,20 @@ def test_swaps():
     assert "swap" not in by["baec91d6ed8dd96b"] and "swap" not in by["3fd1b7093f47892e"], "their own item: nothing to put right"
 
 
+def test_jabu_adult():
+    """bug 200 in the port: Jabu-Jabu as an adult's seed leaves jabu_adult.txt beside it (rando_seed.py JABU_ADULT_FLAG),
+    and the mod's seed data says so for willow-woods/src/jabu.ts; a seed without it has no jabuAdult"""
+    import tempfile
+    import seed_to_mod
+    with tempfile.TemporaryDirectory() as d:
+        with open(os.path.join(d, "rando_stamp.txt"), "w", encoding="utf-8") as f:
+            f.write("placement 63 seed 7\n")
+        assert "jabuAdult" not in seed_to_mod.read_seed(d)
+        with open(os.path.join(d, "jabu_adult.txt"), "w", encoding="utf-8") as f:
+            f.write("1\n")
+        assert seed_to_mod.read_seed(d)["jabuAdult"] is True
+
+
 def test_held_items():
     """bug 162 and the found Master Sword in the port: an ocarina a check holds is given as its held item
     (rando_seed.py OCARINA_HELD), the sword from a pot or a Skulltula as its pick-up (MASTER_PICKUP), and Longshot has no
