@@ -99,6 +99,13 @@ PARENTS_NOT = ("Common_",)
 # cutscene's timeline, its flowchart going on to the gift). Such an event is not skipped, nor one that plays it: it plays,
 # as short as the seed maker made it (rando_seed.py SCENE_GIFTS). What gives: a pouch add, or the game's two gift calls.)
 GIFT_ACTIONS = ("EventTriggerAddOrRemovePouchContent",)
+
+# (events played, as a gift's are, for what their steps do that their skip does not: the Deku Tree's meeting
+# (KokiriForest_Meet_DekuTree_MeetDekuTree_01, its mouth's cutscene Dm_Kokiri_0075) sets the mouth's flag and moves the
+# quests Meet_DekuTree to Complete and Get_StoneOfForest to GoInside; skipped, none of it happened and the game asked for
+# the meeting again each time Link walked by: a fade out and in (the owner, 2026-12-08). Its talk before, Dm_Kokiri_0070,
+# is passed over by the seed maker (rando_seed.py SCENE_VOICED), so what plays is the mouth opening.)
+PLAYED = ("KokiriForest_Meet_DekuTree_MeetDekuTree_01", "Dm_Kokiri_0075")
 GIFT_CALLS = ("GetPouchContent", "Dm_SY_GetInEvent")
 
 
@@ -113,6 +120,7 @@ def table(names, parents=None, gives=()):
     cutscene is listed right after it. gives: the events that hand over an item (gift_events): neither they nor an event
     that plays one is skipped."""
     gives = set(gives)
+    gives = gives | set(PLAYED)
     giving = gives | {p for p, kids in (parents or {}).items() if gives & set(kids)}
     skip = sorted(n for n in names if n.startswith("Dm_") and not n.startswith(KEPT) and n not in giving)
     holders = collections.defaultdict(list)

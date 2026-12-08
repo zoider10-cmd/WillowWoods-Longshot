@@ -226,8 +226,21 @@ def test_skip_parents():
                "Common_Dungeon_OpenDoor": ["Dm_Kokiri_0070"], "Dm_SY_BancChangeArrive_X": ["Dm_Kokiri_0075"],
                "Opening": ["Dm_Kokiri_0000"]}
     out, _unplaced, _cut = skip_table.table(names, parents)
-    assert out["KokiriForest"] == ["Dm_Kokiri_0070", "KokiriForest_Meet_DekuTree_MeetDekuTree_01", "Dm_Kokiri_0075"], out["KokiriForest"]
-    assert skip_table.table(names)[0]["KokiriForest"] == ["Dm_Kokiri_0070", "Dm_Kokiri_0075"], "without the parents: the cutscenes alone"
+    assert out["KokiriForest"] == ["Dm_Kokiri_0070"], "the meeting is played (PLAYED), the others are no parents to list: %r" % out["KokiriForest"]
+    assert skip_table.table(names)[0]["KokiriForest"] == ["Dm_Kokiri_0070"], "without the parents: the cutscenes alone"
+    names2 = {"Dm_Kokiri_0060", "Dm_Kokiri_0065", "KokiriForest_X"}
+    assert skip_table.table(names2, {"KokiriForest_X": ["Dm_Kokiri_0060", "Dm_Kokiri_0065"]})[0]["KokiriForest"] ==         ["Dm_Kokiri_0060", "KokiriForest_X", "Dm_Kokiri_0065"], "a parent is listed right after its first skipped cutscene"
+
+
+def test_skip_plays_deku_meeting():
+    """the Deku Tree's meeting is played, its mouth's cutscene too: skipped, its quest steps and flag never came and the
+    game asked for it again at each walk past, a fade out and in (the owner, 2026-12-08); its talk is left to the seed
+    maker (SCENE_VOICED)"""
+    import skip_table
+    names = {"Dm_Kokiri_0070", "Dm_Kokiri_0075", "KokiriForest_Meet_DekuTree_MeetDekuTree_01"}
+    parents = {"KokiriForest_Meet_DekuTree_MeetDekuTree_01": ["Dm_Kokiri_0070", "Dm_Kokiri_0075"]}
+    out = skip_table.table(names, parents)[0]["KokiriForest"]
+    assert "KokiriForest_Meet_DekuTree_MeetDekuTree_01" not in out and "Dm_Kokiri_0075" not in out, out
 
 
 def test_skip_keeps_gifts():
@@ -239,7 +252,7 @@ def test_skip_keeps_gifts():
     parents = {"KokiriForest_ArriveLostWood": ["Dm_Kokiri_0155"], "KokiriForest_Meet_DekuTree_MeetDekuTree_01": ["Dm_Kokiri_0070"]}
     out = skip_table.table(names, parents, gives={"Dm_Kokiri_0155"})[0]["KokiriForest"]
     assert "Dm_Kokiri_0155" not in out and "KokiriForest_ArriveLostWood" not in out, out
-    assert out == ["Dm_Kokiri_0070", "KokiriForest_Meet_DekuTree_MeetDekuTree_01"], "the others are skipped as before: %r" % out
+    assert out == ["Dm_Kokiri_0070"], "the others are skipped as before (the meeting is PLAYED): %r" % out
     # (what gives: a pouch add, or the game's two gift calls, reached from the event's entry, its sub-flows followed)
     assert skip_table.gives_in(["EventTriggerAddOrRemovePouchContent"]) and skip_table.gives_in(["SUB GetPouchContent"])
     assert skip_table.gives_in(["SUB Dm_SY_GetInEvent"]) and not skip_table.gives_in(["EventPlayAS", "SUB Common_Camera_Pln"])

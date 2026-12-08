@@ -398,8 +398,18 @@ SCENE_FLOWS = "Event/EventFlow"
 #  and the step after it reserves the change to the Chamber of Sages (Darunia's medallion): with the video passed over,
 #  that change never came. It plays again from fixes 76: SCENE_VIDEOS_KEPT)
 SCENE_VIDEOS_KEPT = ("Dm_Kakariko_0025",)
+# A scene a played scene plays inside itself (an EventTransition of its flowchart) is no event a sequence asks for, so
+# Longshot's skip (longshot-mod/tools/skip_table.py) never reaches it, listed or not (the owner on the Longshot port,
+# 2026-12-08: "the first part of sarias cutscene didnt skip", "the first part of the owls didnt skip either, it looks like
+# the voice acted ones are still playing"). These are passed over as the videos are, where the scene around them plays:
+# Saria's goodbye on the bridge (Dm_Kokiri_0150, before her gift Dm_Kokiri_0155 in KokiriForest_ArriveLostWood), the
+# owl's three in Hyrule Field (HyruleField_Goto_HyruleCastle_Kaepora: the flags, the challenge's step and the pouch add
+# after them are kept), and the Deku Tree's talk (Dm_Kokiri_0070, before the mouth's Dm_Kokiri_0075, which sets the
+# flag and moves the quests on: played, skip_table.py PLAYED). None of them sets a flag or gives (Dm_HrlField_0000 sets
+# the hour to 7:30 only).
+SCENE_VOICED = ("Dm_Kokiri_0070", "Dm_Kokiri_0150", "Dm_HrlField_0000", "Dm_HrlField_0005", "Dm_HrlField_0010")
 SCENE_VIDEOS = ("Dm_HrlCastle_0045", "Dm_Kokiri_0095", "Dm_Kokiri_0160", "Dm_LostWood_0021",
-                "Dm_TimeTemple_0095", "Dm_TimeTemple_0115") + tuple("Dm_MelodyGet_Sun_%02d" % n for n in (1, 4, 5, 6, 7, 8, 9, 10))
+                "Dm_TimeTemple_0095", "Dm_TimeTemple_0115") + tuple("Dm_MelodyGet_Sun_%02d" % n for n in (1, 4, 5, 6, 7, 8, 9, 10)) + SCENE_VOICED
 SCENE_SHOWS = frozenset((
     "EventTalk", "EventTalkIgnoreSameTalkAS", "EventWait", "EventMoveCameraAnimationInstructionsForFlowchart", "EventMoveToTargetPosCamera",
     "EventPlayAS", "EventPlayASWithClothWarp", "EventPlayASWithRate", "EventPlayerPlayASForFlowchart",
