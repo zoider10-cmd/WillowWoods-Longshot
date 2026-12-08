@@ -425,6 +425,18 @@ def test_open_flags():
         "the Door of Time by the Song of Time is not open from the start"
 
 
+def test_seed_flags_scarecrow():
+    # (the owner, 2026-12-07: Free Scarecrow's Song on, and the song not in Link's songs: the song's mod writes the notes
+    #  but sets its "got" flags only when its check of the game's Bools passes, and it never did in the test copy. The
+    #  Willow Woods mod sets the seed's flags with the game's own setter: the two named ones go there)
+    import seed_to_mod
+    with tempfile.TemporaryDirectory() as d:
+        assert longshot_seed.seed_flags({"rando_open_forest": "1"}, d) == {name: 0 for name in seed_to_mod.OPEN_FOREST}
+        open(os.path.join(d, "scarecrow_free.txt"), "w").close()
+        got = longshot_seed.seed_flags({}, d)
+        assert got == {"IsGet.Item_Melody_ScarecrowSong": 1, "HavePlayedGetEvent.Item_Melody_ScarecrowSong": 1}, got
+
+
 def test_ring_fix():
     import struct
     import ring_fix

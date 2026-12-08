@@ -131,7 +131,13 @@ function setFlags(s: Seed): void {
       continue;
     }
     if (flags.get(name) === value) continue;
-    if (flags.set(name, value)) log.info(`flag ${name} set to ${value} (a save from before the setting)`);
+    let took = false;
+    try { took = flags.set(name, value); }
+    catch (e) {                         // (refused: the game's deny list; the others are still set)
+      if (!missing.has(name)) { missing.add(name); log.warn(`flag ${name}: not set: ${e}`); }
+      continue;
+    }
+    if (took) log.info(`flag ${name} set to ${value} (a save from before the setting)`);
     else return;                        // (not in play after all: the next frame)
   }
   flagsDone = true;

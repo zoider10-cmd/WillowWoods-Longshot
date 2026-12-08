@@ -520,6 +520,23 @@ def open_flags(ini):
     return ini.get("rando_open_door") == "1", ini.get("rando_open_deku") == "1", ini.get("rando_open_forest") == "1"
 
 
+# (Free Scarecrow's Song: the song's "got" flags, set by the Willow Woods mod with the game's own setter (src/main.ts
+# setFlags). The song's mod (willow-woods-scarecrow) writes the notes, the quest and these too, but the flags only when
+# its check of the game's Bools passes, and in the test copy it never did: the owner, 2026-12-07, had no song)
+SCARECROW_FLAGS = {"IsGet.Item_Melody_ScarecrowSong": 1, "HavePlayedGetEvent.Item_Melody_ScarecrowSong": 1}
+
+
+def seed_flags(ini, seed_dir):
+    """the flags the Willow Woods mod sets in every save: the open settings' (open_flags) and Free Scarecrow's Song's"""
+    out = {}
+    for on, names, value in zip(open_flags(ini), (seed_to_mod.OPEN_DOOR, seed_to_mod.OPEN_DEKU, seed_to_mod.OPEN_FOREST), (1, 0, 0)):
+        if on:
+            out.update({name: value for name in names})
+    if scarecrow_free(seed_dir):
+        out.update(SCARECROW_FLAGS)
+    return out
+
+
 def set_mods(profile, ageless_items, have, crawl=None, scarecrow=None, pots=None, steps=None, tunics=None, colours=None):
     """profile.json's list as the seed asks: the seed's mod first and on, other Willow Woods seeds off, each Willow Woods
     mod the profile has (have: their folders) on, the boots' with Either age's items alone, the crawl's with Link crawls
@@ -784,10 +801,7 @@ def main(argv=None):
         raise SystemExit("the profile has no mods/willow-woods: give --mods <this repository> to copy the mods in")
     data = seed_to_mod.read_seed(seed_dir)
     write_seed_manifest(seed_dir, data["seed"])
-    data["flags"] = {}
-    for on, names, value in zip(open_flags(ini), (seed_to_mod.OPEN_DOOR, seed_to_mod.OPEN_DEKU, seed_to_mod.OPEN_FOREST), (1, 0, 0)):
-        if on:
-            data["flags"].update({name: value for name in names})
+    data["flags"] = seed_flags(ini, seed_dir)
     if ini.get("rando_open_door") == "2":   # (the Door of Time by the Song of Time: willow-woods/src/timedoor.ts)
         data["doorSong"] = True
     # (Skip cutscenes: the events to skip by map, from the game's event table: skip_table.py, src/skips.ts)
