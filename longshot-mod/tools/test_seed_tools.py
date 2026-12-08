@@ -65,6 +65,17 @@ def test_experimental_settings():
     assert {"rando_entrances", "rando_entrances_mix", "rando_boss_shuffle"} <= set(dict((t, k) for t, _, k in seed_builder.SECTIONS)["Experimental"]),         "in the seed builder's Experimental section"
 
 
+
+def test_profile_window_whole():
+    # (the owner, 2026-12-07, pre10's package: the profile window showed the list alone, no Browse... and no buttons.
+    #  Looks.title_bar sets the window's size to redraw a dark title bar; called before the rest was packed, the window
+    #  kept the list's size. It must come after the last part of the window)
+    import inspect
+    import seed_builder
+    src = inspect.getsource(seed_builder.ask_profile)
+    assert "looks.title_bar(win)" in src and src.index("looks.title_bar(win)") > src.index('text="Browse..."'),         "the title bar redrawn after the buttons are in the window"
+
+
 def test_lines():
     lines = longshot_seed.lines_of([{"id": "rando_chests", "value": 3}, {"id": "rando_seed", "value": " 42 "},
                                     {"id": "rando_quests", "value": True}, {"id": "rando_magic", "value": False},

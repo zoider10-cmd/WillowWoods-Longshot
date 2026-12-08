@@ -898,7 +898,6 @@ def ask_profile(root, found):
     box.pack(fill="both", expand=True, padx=10)
     if looks:
         looks.add(box, "list")
-        looks.title_bar(win)
     ttk.Label(win, padding=(10, 6, 10, 0), wraplength=460, justify="left",
               text=("A portable Longshot, or a profile not listed: press Browse... and pick its folder (the portable "
                     "Longshot's folder, or the profile's own)." if found else
@@ -941,6 +940,8 @@ def ask_profile(root, found):
     buttons.pack(pady=10)
     ttk.Button(buttons, text="Use this profile", command=ok).pack(side="left", padx=4)
     ttk.Button(buttons, text="Browse...", command=browse).pack(side="left", padx=4)
+    if looks:   # (last: it sets the window's size, 2026-12-07: called before the buttons, they were cut off)
+        looks.title_bar(win)
     root.update_idletasks()   # (over the seed builder's window, not in the screen's corner: 2026-12-07)
     win.geometry("+%d+%d" % (max(0, root.winfo_rootx() + 40), max(0, root.winfo_rooty() + 60)))
     win.grab_set()
