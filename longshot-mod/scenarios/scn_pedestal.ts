@@ -11,7 +11,7 @@
 import { save } from "longshot/storage";
 import { state } from "longshot/game";
 import player from "longshot/player";
-import { age, go, note, press, skipIf, turn, until, wait, type Step } from "./scn_lib.ts";
+import { age, go, has, near, note, press, skipIf, turn, until, wait, type Step } from "./scn_lib.ts";
 import { PULL_SPOT, atSword } from "./src/swordpull.ts";
 
 const C = {{check:The Master Sword's pedestal: the first trip through time}} as { folder: string; at: [number, number, number]; face: [number, number, number]; pedestal: string };
@@ -24,12 +24,17 @@ const steps: Step[] = [
   go("the Master Sword's pedestal", C.folder, AT, "C"), turn(C.face),
   wait(2),
   until("Link at the sword", there, 5),
+  note("the Master Sword before the trip", () => has("Weapon_Sword_Master")),
   press("A"),
   until("Link an adult (the trip)", () => state().age === "adult", 60, true),
   until("back in play in the adult's Market", () => state().mode === "play" && !state().loading && !!state().map?.includes("_Adult"), 60, true),
   wait(3),
   until("put back at the sword", there, 10),
   until("the pedestal's item given (the mod's record)", () => save.get("pedestal") === true, 20),
+  // (bugs 185 and 106, Willow Woods's oot_sword_drop_step: after the trip an adult who never got the sword held one in his
+  //  hand. Noted: the sword in the pouch, and a Master Sword actor on Link. Seed 654209111 starts with the sword (a
+  //  starting item), and Longshot takes no sword away ("took 0"): a seed with the sword shuffled away shows it)
+  note("the Master Sword: held in the pouch, an actor of it by Link", () => [has("Weapon_Sword_Master"), near(2).filter((a) => /Sword_Master/.test(a[1])).length]),
   // (and back: a press at the sword as an adult makes him a child again)
   press("A"),
   until("Link a child again", () => state().age === "child", 60, true),
