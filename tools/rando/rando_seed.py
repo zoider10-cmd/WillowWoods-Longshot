@@ -7914,8 +7914,9 @@ BOSS_ROOMS = {   # a dungeon: (its boss's fight's event, the start point in the 
 #  (Dm_Deku_0003) and her appearance (InsideTheDekuTree_BossAppear, what her rematch boots) alike: Link held, the camera
 #  fixed. The game starts her fight from the room's request as Link comes down into it. So for these rooms the change
 #  boots the plain arrival, and the room's request, which asks our event, plays the fight's event once the flag is put
-#  out. A dungeon: its fight's event, played as the game's own scenes go on to another)
-BOSS_LATE = {"InsideTheDekuTree": "InsideTheDekuTree_BossArea_ShutIn"}
+#  out. Phantom Ganon's too: booted by the change, his appearance hung on a black screen; played late, his fight came on,
+#  the test copy 2026-12-07. A dungeon: its fight's event, played as the game's own scenes go on to another)
+BOSS_LATE = {"InsideTheDekuTree": "InsideTheDekuTree_BossArea_ShutIn", "ForestTemple": "ForestTemple_SageOfForest_PhantomGanonAppearance"}
 BOSS_ARRIVE = "Dm_SY_BancChangeArrive"   # (the plain arrival)
 BOSS_REQUEST = "EventRequestActor"
 BOSS_DOOR_NAME = "WillowBossDoor"
