@@ -56,8 +56,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import rando_seed as seed   # (the game's zstd dictionaries)
 
 MOD = "cosmetics"
-VERSION = 11   # (raised when the same settings would write other textures: the launcher's run at Play then writes them again.
-# 2: the Kokiri Tunic's cloth, and a pinker Pink; 3: its stitching and fringe; 4: the hearts and the magic meter; 5: young Link's vest and stitching; 6: the shields' looks; 7: the shields' and the swords' colours; 8: a shield's look in every pack that has its model's file; 9: Navi's colour; 10: her middle too, NAVI_MODEL; 11: her colours stronger, STRONGER and NAVI_BODY_LEAST)
+VERSION = 12   # (raised when the same settings would write other textures: the launcher's run at Play then writes them again.
+# 2: the Kokiri Tunic's cloth, and a pinker Pink; 3: its stitching and fringe; 4: the hearts and the magic meter; 5: young Link's vest and stitching; 6: the shields' looks; 7: the shields' and the swords' colours; 8: a shield's look in every pack that has its model's file; 9: Navi's colour; 10: her middle too, NAVI_MODEL; 11: her colours stronger, STRONGER and NAVI_BODY_LEAST; 12: a deeper Pink)
 TRIT_AT, TRIT_N = (0, 2, 4, 5, 7), (2, 2, 1, 2, 1)   # (where a trit block's T bits lie between its values' bits)
 QUINT_AT, QUINT_N = (0, 3, 5), (3, 2, 2)
 
