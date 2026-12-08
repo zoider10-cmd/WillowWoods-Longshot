@@ -43,6 +43,23 @@ def test_table():
         raise AssertionError("more settings than Longshot allows a mod were written")
 
 
+
+def test_experimental_settings():
+    # (the owner, 2026-12-07: Dungeon entrances and Boss shuffle are experimental, and say so wherever they are named)
+    rows = [("rando_boss_shuffle", "Boss shuffle", "Bosses move. Not tried in play yet.", ["Off", "On"]),
+            ("rando_entrances", "Dungeon entrances", "Doors move. Not tried in play yet.", ["Off", "Both"]),
+            ("rando_quests", "Quest rewards", "What some characters give.", ["Off", "On"])]
+    text = make_settings_mod.manifest(rows)
+    for key in ("rando_boss_shuffle", "rando_entrances", "rando_entrances_mix"):
+        assert key in make_settings_mod.EXPERIMENTAL
+    assert 'label = "Boss shuffle (experimental)"' in text and 'label = "Dungeon entrances (experimental)"' in text, text
+    assert 'help = "Experimental: not finished, a seed may break. Bosses move. Known:' in text, text
+    assert "Not tried in play yet" not in text, "the port's own words at the end"
+    assert 'label = "Quest rewards"' in text and 'help = "What some characters give."' in text, "the others as they were"
+    import seed_builder
+    assert {"rando_entrances", "rando_entrances_mix", "rando_boss_shuffle"} <= set(dict((t, k) for t, _, k in seed_builder.SECTIONS)["Experimental"]),         "in the seed builder's Experimental section"
+
+
 def test_lines():
     lines = longshot_seed.lines_of([{"id": "rando_chests", "value": 3}, {"id": "rando_seed", "value": " 42 "},
                                     {"id": "rando_quests", "value": True}, {"id": "rando_magic", "value": False},

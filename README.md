@@ -55,7 +55,7 @@ new folder beside the old one, keeps your settings, and opens it from there: use
 
 - **Shuffled:** chests, Gold Skulltulas, Pieces of Heart and Heart Containers, quest rewards, songs, shop shelves,
   Deku Scrubs, dungeon rewards, keys (anywhere, or as key rings), pots, Zelda's Letter and magic.
-- **Goals and the world:** Triforce Hunt, dungeon entrance and boss shuffle, Ganon's Castle bridge (open or by
+- **Goals and the world:** Triforce Hunt, Ganon's Castle bridge (open or by
   medallions), open Door of Time, Deku Tree and forest exit, Kakariko's gate open, and adult Link's way into the Deku
   Tree and the Bottom of the Well.
 - **Items:** progressive items; starting items (any sword, shield, tunic, boots, item, upgrade, song, a bottle, the
@@ -66,7 +66,8 @@ new folder beside the old one, keeps your settings, and opens it from there: use
 - **Colours:** the three tunics, the hearts, the magic meter, Navi, the shields and the swords, picked in the seed
   builder's Colours section and made from your own game at the next Play (no new seed needed).
 
-**Not yet:** Jabu-Jabu as an adult; the character models. Young Link's tunics work, but he shows the adult's tunic,
+**Experimental** (in the seed builder's Experimental section, off unless you turn them on; a seed may break):
+dungeon entrance shuffle and boss shuffle. **Not yet:** Jabu-Jabu as an adult; the character models. Young Link's tunics work, but he shows the adult's tunic,
 which does not fit him. Windows only for now.
 
 ## What you need

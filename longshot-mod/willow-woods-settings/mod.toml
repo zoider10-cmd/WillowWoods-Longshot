@@ -409,23 +409,23 @@ default = false
 [[settings]]
 id = "rando_entrances"
 type = "choice"
-label = "Dungeon entrances"
-help = "A dungeon's door leads to another dungeon; leaving brings you back out of the door you came in by. Adult dungeons: the Forest, Fire, Water and Shadow Temples, the Ice Cavern and the Gerudo Training Ground. Child dungeons: the Deku Tree, Dodongo's Cavern, the Bottom of the Well and Jabu-Jabu's Belly (needs the Door of Time open; the Deku Tree moves only with Open forest exit). Both: each group among its own doors. The seed can always be finished, and the spoiler says which door leads where. Don't change Either age's items during such a seed. Ganon's Castle stays. Not tried in play yet."
+label = "Dungeon entrances (experimental)"
+help = "Experimental: not finished, a seed may break. A dungeon's door leads to another dungeon; leaving brings you back out of the door you came in by. Adult dungeons: the Forest, Fire, Water and Shadow Temples, the Ice Cavern and the Gerudo Training Ground. Child dungeons: the Deku Tree, Dodongo's Cavern, the Bottom of the Well and Jabu-Jabu's Belly (needs the Door of Time open; the Deku Tree moves only with Open forest exit). Both: each group among its own doors. The seed can always be finished, and the spoiler says which door leads where. Don't change Either age's items during such a seed. Ganon's Castle stays. Little tried in play."
 options = ["Off", "Adult dungeons", "Child dungeons", "Both"]
 default = 0
 
 [[settings]]
 id = "rando_entrances_mix"
 type = "toggle"
-label = "Mix child and adult dungeons"
-help = "With Dungeon entrances on Both and Either age's items on: a child's dungeon can be behind an adult's door and an adult's behind a child's, each only where it can be finished. Young Link in an adult's temple is little tried: his model may look wrong in its scenes. Don't change Either age's items or tunics during such a seed. Needs Dungeon entrances: Both and Either age's items. Not tried in play yet."
+label = "Mix child and adult dungeons (experimental)"
+help = "Experimental: not finished, a seed may break. With Dungeon entrances on Both and Either age's items on: a child's dungeon can be behind an adult's door and an adult's behind a child's, each only where it can be finished. Young Link in an adult's temple is little tried: his model may look wrong in its scenes. Don't change Either age's items or tunics during such a seed. Needs Dungeon entrances: Both and Either age's items. Not tried in play yet."
 default = false
 
 [[settings]]
 id = "rando_boss_shuffle"
 type = "toggle"
-label = "Boss shuffle"
-help = "Walking into a boss's room sends you to another boss's fight. Gohma and King Dodongo trade places (with the Door of Time open and Open forest exit); Phantom Ganon, Volvagia, Morpha, Bongo Bongo and Twinrova change among themselves. With Either age's items, the two groups mix. After the fight, the Heart Container, reward and warp are that boss's own, and you come out of the dungeon you walked into. The seed can always be finished; the spoiler says who is where. Barinade and Ganondorf stay. Not tried in play yet."
+label = "Boss shuffle (experimental)"
+help = "Experimental: not finished, a seed may break. Walking into a boss's room sends you to another boss's fight. Gohma and King Dodongo trade places (with the Door of Time open and Open forest exit); Phantom Ganon, Volvagia, Morpha, Bongo Bongo and Twinrova change among themselves. With Either age's items, the two groups mix. After the fight, the Heart Container, reward and warp are that boss's own, and you come out of the dungeon you walked into. The seed can always be finished; the spoiler says who is where. Barinade and Ganondorf stay. Known: you see the room's own boss for a moment before you are moved, and a room reached by the Debug tab's Go there can send you out of the dungeon."
 default = false
 
 [[settings]]

@@ -52,6 +52,27 @@ HELP = {
     # (Longshot, 2026-12-07: his tunic's look could not be changed in time, longshot-tunics)
     "rando_ageless_tunics": "Young Link can wear the Goron and Zora Tunics: equip them from the Equipment screen; the Goron Tunic keeps the heat off, the Zora Tunic lets him breathe underwater. For now he shows the adult's tunic, which does not fit him (spikes over his head and body): the look only. The logic does not count on it. Moves no item.",
 }
+# (settings the port marks experimental, the owner, 2026-12-07: their label says so, their help starts with it; and what
+# replaces Willow Woods's "Not tried in play yet." at the help's end, when the port knows more)
+EXPERIMENTAL = {
+    "rando_entrances": "Little tried in play.",
+    "rando_entrances_mix": None,
+    "rando_boss_shuffle": "Known: you see the room's own boss for a moment before you are moved, and a room reached by "
+                          "the Debug tab's Go there can send you out of the dungeon.",
+}
+EXPERIMENTAL_SAYS = "Experimental: not finished, a seed may break. "
+
+
+def experimental(key, label, help_text):
+    """a setting's label and help as the port shows them: EXPERIMENTAL's marked"""
+    if key not in EXPERIMENTAL:
+        return label, help_text
+    tail = EXPERIMENTAL[key]
+    if tail:
+        help_text = help_text.replace("Not tried in play yet.", tail)
+    return label + " (experimental)", EXPERIMENTAL_SAYS + help_text
+
+
 STRING = re.compile(r'"((?:[^"\\]|\\.)*)"')
 
 HEAD = '''#:schema https://longshot.magicbean.dev/schemas/mod.schema.json
@@ -119,6 +140,7 @@ def manifest(rows):
         if key in LEFT_OUT:
             continue
         help_text = HELP.get(key, help_text)
+        label, help_text = experimental(key, label, help_text)
         if not re.fullmatch(r"[a-z][a-z0-9_]{0,63}", key):
             raise ValueError("%s is not an id Longshot takes" % key)
         if len(set(choices)) != len(choices):
