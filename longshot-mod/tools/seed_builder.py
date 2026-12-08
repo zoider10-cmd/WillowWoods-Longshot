@@ -56,7 +56,7 @@ SECTIONS = (
         "-Help", "rando_hints", "rando_house_hints", "rando_chest_size",
         "-Easier", "rando_start_rupees", "rando_rupee_fill", "rando_ammo_pickups", "rando_infinite_ammo", "rando_epona_song",
         "rando_free_scarecrow", "rando_castle_guards", "rando_gerudo_guards", "rando_soil_bottle", "rando_low_health")),
-    ("Colours", "how Link, Navi and the screen look: changed at the next Play, no new seed", (
+    ("Colours", "experimental: how Link, Navi and the screen look, changed at the next Play, no new seed", (
         "-Tunics", "cosmetic_tunic_kokiri", "cosmetic_tunic_goron", "cosmetic_tunic_zora",
         "-Screen and Navi", "cosmetic_hearts", "cosmetic_magic", "cosmetic_navi",
         "-Shields", "cosmetic_colour_shield_deku", "cosmetic_colour_shield_hylian", "cosmetic_colour_shield_mirror",

@@ -60,11 +60,23 @@ EXPERIMENTAL = {
     "rando_boss_shuffle": "Known: you see the room's own boss for a moment before you are moved, and a room reached by "
                           "the Debug tab's Go there can send you out of the dungeon.",
 }
+# (changed since pre9 and not yet seen in play, the owner, 2026-12-07: experimental until they are)
+UNTRIED = {"rando_free_scarecrow", "rando_master_sword", "rando_soil_bottle"}   # (the pedestal's item, a filled bottle: 25a7177d)
+UNTRIED_SAYS = "Experimental: not yet tried in play. "
+# (a sentence added at the end of a setting's help: a part of it that is experimental, the rest not)
+NOTES = {
+    "rando_open_door": "Experimental: the Song of Time choice is not yet tried in play.",
+    "rando_shops": "Experimental: a shelf staying bought after a reload is not yet tried in play.",
+}
 EXPERIMENTAL_SAYS = "Experimental: not finished, a seed may break. "
 
 
 def experimental(key, label, help_text):
     """a setting's label and help as the port shows them: EXPERIMENTAL's marked"""
+    if key in NOTES:
+        help_text = help_text + " " + NOTES[key]
+    if key in UNTRIED:
+        return label + " (experimental)", UNTRIED_SAYS + help_text.replace(" Not tried in play yet.", "")
     if key not in EXPERIMENTAL:
         return label, help_text
     tail = EXPERIMENTAL[key]

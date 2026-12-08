@@ -61,7 +61,7 @@ default = false
 id = "rando_shops"
 type = "choice"
 label = "Shops"
-help = "Four shelves of each shop sell a shuffled item, once each, at a rolled price of 10 to 750 rupees, in tens. Affordable: every shelf costs 10 rupees. The wallets are shuffled too: a price asks for one that holds it."
+help = "Four shelves of each shop sell a shuffled item, once each, at a rolled price of 10 to 750 rupees, in tens. Affordable: every shelf costs 10 rupees. The wallets are shuffled too: a price asks for one that holds it. Experimental: a shelf staying bought after a reload is not yet tried in play."
 options = ["Off", "Low prices", "Any price", "Affordable"]
 default = 0
 
@@ -171,7 +171,7 @@ default = false
 id = "rando_open_door"
 type = "choice"
 label = "Open Door of Time"
-help = "On: the Temple of Time's inner door is open from the start, and the Master Sword takes Link forward and back in time whenever he draws it or puts it back. With the Song of Time: the door stays shut until Link holds the Song of Time and an ocarina, then it is gone the next time he enters the temple. The Sage of Light's scene still comes when the three stones and the Song of Time are done. The logic knows about it."
+help = "On: the Temple of Time's inner door is open from the start, and the Master Sword takes Link forward and back in time whenever he draws it or puts it back. With the Song of Time: the door stays shut until Link holds the Song of Time and an ocarina, then it is gone the next time he enters the temple. The Sage of Light's scene still comes when the three stones and the Song of Time are done. The logic knows about it. Experimental: the Song of Time choice is not yet tried in play."
 options = ["Off", "On", "With the Song of Time"]
 default = 0
 
@@ -259,8 +259,8 @@ default = 0
 [[settings]]
 id = "rando_master_sword"
 type = "toggle"
-label = "Shuffle the Master Sword"
-help = "The Master Sword is an item of the shuffle, found in a chest or given like any other item, and the pedestal gives what the seed put there the first time young Link goes through time. Adult Link may travel without it; the logic asks for it wherever only an adult can go. Needs Open Door of Time."
+label = "Shuffle the Master Sword (experimental)"
+help = "Experimental: not yet tried in play. The Master Sword is an item of the shuffle, found in a chest or given like any other item, and the pedestal gives what the seed put there the first time young Link goes through time. Adult Link may travel without it; the logic asks for it wherever only an adult can go. Needs Open Door of Time."
 default = false
 
 [[settings]]
@@ -287,8 +287,8 @@ default = false
 [[settings]]
 id = "rando_free_scarecrow"
 type = "toggle"
-label = "Free Scarecrow's Song"
-help = "The Scarecrow's Song is known from the start, as L R L R L: play it at Pierre's spots to call him, with no visits to Bonooru. A save that already has a Scarecrow's Song of its own keeps it. Moves no item: it can be turned on for a seed being played."
+label = "Free Scarecrow's Song (experimental)"
+help = "Experimental: not yet tried in play. The Scarecrow's Song is known from the start, as L R L R L: play it at Pierre's spots to call him, with no visits to Bonooru. A save that already has a Scarecrow's Song of its own keeps it. Moves no item: it can be turned on for a seed being played."
 default = false
 
 [[settings]]
@@ -351,8 +351,8 @@ default = false
 [[settings]]
 id = "rando_soil_bottle"
 type = "toggle"
-label = "Soil Skulltulas without bugs"
-help = "With a bottle got (empty or full), the Gold Skulltula in each of the ten patches of bean soil is there without letting bugs out on the soil: walk up to it and it comes out. The rules ask for a bottle either way. Moves no item: it can be turned on for a seed being played."
+label = "Soil Skulltulas without bugs (experimental)"
+help = "Experimental: not yet tried in play. With a bottle got (empty or full), the Gold Skulltula in each of the ten patches of bean soil is there without letting bugs out on the soil: walk up to it and it comes out. The rules ask for a bottle either way. Moves no item: it can be turned on for a seed being played."
 default = false
 
 [[settings]]
