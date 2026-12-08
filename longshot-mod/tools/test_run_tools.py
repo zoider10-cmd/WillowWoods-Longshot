@@ -113,11 +113,13 @@ def test_grants_kept_and_turning_allowed():
         assert mods[0]["granted"] == ["actors.write", "state.read"], mods
         assert "granted" not in mods[1], "another mod's entry left alone"
         with open(toml, "w", encoding="utf-8") as f:
-            f.write('id = "x"\npermissions = ["state.read"]\n')
+            f.write('id = "x"\npermissions = ["state.read"]\noptionalPermissions = ["actors.pose"]\n')
         scenario_run.allow_turning(toml)
         scenario_run.allow_turning(toml)
         with open(toml, encoding="utf-8") as f:
-            assert 'permissions = ["actors.write", "state.read"]' in f.read(), "added once"
+            text = f.read()
+        assert 'permissions = ["actors.pose", "camera.write", "actors.write", "state.read"]' in text, ("added once", text)
+        assert "optionalPermissions" not in text, ("taken out of the optional list, the empty list gone", text)
         repo = os.path.join(d, "repo.toml")
         with open(repo, "w", encoding="utf-8") as f:
             f.write('id = "y"\npermissions = ["state.read", "input.read"]\n')
