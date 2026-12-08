@@ -78,6 +78,57 @@ START_GROUPS = (("ks", "Swords"), ("ds", "Shields"), ("gt", "Tunics"), ("ib", "B
                 ("zl", "Songs"))
 
 
+# (the presets, the owner 2026-12-08: "add a couple of pre-set choices". Each sets the What's shuffled, Open world and
+# Quality of life rows; a row it leaves out goes to its default. Colours, Experimental, the seed's number and the
+# starting items are left as they are. By id: a toggle True/False, a choice the index of its option, as mod.toml lists)
+QOL = {"rando_skip_intro": True, "rando_skip_cutscenes": True, "rando_fast_push": True, "rando_fast_crawl": True,
+       "rando_skull_kid_fast": True, "rando_any_fish": True, "rando_archery_wins": True, "rando_hints": True,
+       "rando_house_hints": True, "rando_chest_size": True, "rando_start_rupees": 1, "rando_rupee_fill": True,
+       "rando_ammo_pickups": 1, "rando_epona_song": True, "rando_free_scarecrow": True, "rando_castle_guards": True,
+       "rando_gerudo_guards": True, "rando_soil_bottle": True}
+PRESETS = (
+    ("Beginner", "chests, heart pieces, quests and songs at song spots; the world open, items progressive, no dungeon "
+                 "keys shuffled; every help", dict(QOL, **{
+        "rando_chests": 3, "rando_heart_pieces": True, "rando_quests": True, "rando_songs": 1, "rando_major": True,
+        "rando_open_deku": True, "rando_open_forest": True, "rando_open_door": 1, "rando_ganon_bridge": 1,
+        "rando_progressive": True, "rando_maps": 2})),
+    ("Standard", "Beginner, and Gold Skulltulas, scrubs, shops, the frogs, Light Arrows, sword and shield; songs "
+                 "anywhere; small keys anywhere as key rings; the bridge by six medallions", dict(QOL, **{
+        "rando_chests": 3, "rando_heart_pieces": True, "rando_quests": True, "rando_songs": 2, "rando_major": True,
+        "rando_skulltulas": 3, "rando_scrubs": 1, "rando_shops": 1, "rando_shop_shelves": True, "rando_frogs": True,
+        "rando_light_arrows": True, "rando_sword_shield": True, "rando_keys": 2, "rando_keyrings": True,
+        "rando_open_deku": True, "rando_open_forest": True, "rando_open_door": 1, "rando_ganon_bridge": 2,
+        "rando_progressive": True, "rando_maps": 2})),
+    ("Everything", "Standard, and pots, the ocarinas, the Master Sword, the Gerudo's Card, magic, Boss Keys, maps and "
+                   "dungeon rewards anywhere, either age's items; the Door of Time shut", dict(QOL, **{
+        "rando_chests": 3, "rando_heart_pieces": True, "rando_quests": True, "rando_songs": 3, "rando_major": True,
+        "rando_skulltulas": 3, "rando_scrubs": 1, "rando_shops": 1, "rando_shop_shelves": True, "rando_fairy_prices": 2,
+        "rando_frogs": True, "rando_light_arrows": True, "rando_sword_shield": True, "rando_pots": True,
+        "rando_ocarinas": True, "rando_master_sword": True, "rando_gerudo_card": True, "rando_magic": True,
+        "rando_keys": 2, "rando_keyrings": True, "rando_boss_keys": 1, "rando_maps": 1, "rando_dungeon_rewards": 2,
+        "rando_open_deku": True, "rando_open_forest": True, "rando_ganon_bridge": 2, "rando_progressive": True,
+        "rando_ageless": True, "rando_ageless_items": True})),
+)
+PRESET_TABS = ("What's shuffled", "Open world", "Quality of life")
+
+
+def preset_values(name, settings):
+    """the values a preset gives the rows of PRESET_TABS: its own, the rest their defaults (id -> value)"""
+    chosen = dict(next(v for n, _w, v in PRESETS if n == name))
+    by_id = {s["id"]: s for s in settings}
+    out = {}
+    for title, _words, rows in SECTIONS:
+        if title not in PRESET_TABS:
+            continue
+        for key in rows:
+            if key.startswith("-") or key not in by_id:
+                continue
+            s = by_id[key]
+            default = s.get("default", False if s["type"] == "toggle" else 0)
+            out[key] = chosen.get(key, default)
+    return out
+
+
 # ---- what the window shows and writes (no window: tools/test_seed_tools.py tests these) ----
 
 def declared(mod_folder):
@@ -422,7 +473,12 @@ PLAIN = {
                        "selectbackground": c["select"], "selectforeground": c["selfg"]},
     "list": lambda c: {"background": c["field"], "foreground": c["fg"], "selectbackground": c["select"],
                        "selectforeground": c["selfg"], "highlightbackground": c["border"], "highlightcolor": c["select"]},
+    "popdown": lambda c: {"background": c["box"], "foreground": c["fg"], "selectbackground": c["select"],
+                          "selectforeground": c["selfg"]},
 }
+# (a combo box's open list, in either look: a blue edge, so it is not read as the rows under it (the owner, 2026-12-08:
+# Dungeon keys' list open, "Maps and compasses" looked one of its choices))
+POPDOWN_EDGE = {"highlightthickness": 2, "highlightbackground": "#2f5f9e", "highlightcolor": "#2f5f9e", "borderwidth": 0}
 
 
 class TkPart:
@@ -460,9 +516,10 @@ class Looks:
         if kind == "combo":   # (its list is Tk's own widget, not one Python made: reached by its name)
             try:
                 w = TkPart(w, str(w.tk.call("ttk::combobox::PopdownWindow", w)) + ".f.l")
+                w.configure(**POPDOWN_EDGE)
             except Exception:   # (a Tk without the popdown's usual names: its list left light)
                 return
-            kind = "list"
+            kind = "popdown"
         light = {k: w.cget(k) for k in PLAIN[kind](DARK)}
         self.parts.append((w, kind, light))
         if self.dark:
@@ -608,6 +665,33 @@ def run_window(paths):
     if release_now:
         upd_b.pack(side="right")
         ttk.Label(top, text=release_now, style="Note.TLabel").pack(side="right", padx=6)
+
+    # the presets: one picked sets the rows of PRESET_TABS, after a yes
+    pre = ttk.Frame(root, padding=(10, 0, 10, 6))
+    pre.pack(fill="x")
+    ttk.Label(pre, text="Preset:").pack(side="left")
+    preset_box = ttk.Combobox(pre, values=[n for n, _w, _v in PRESETS], state="readonly", width=14)
+    preset_box.set("Pick one...")
+    preset_box.pack(side="left", padx=4)
+    root.looks.add(preset_box, "combo")
+    ttk.Label(pre, text="sets What's shuffled, Open world and Quality of life; your Colours, Experimental and starting "
+                        "items stay", style="Note.TLabel").pack(side="left", padx=(6, 0))
+
+    def preset_picked(_e=None):
+        name = preset_box.get()
+        preset_box.selection_clear()
+        words = next((w for n, w, _v in PRESETS if n == name), None)
+        if words is None:
+            return
+        if messagebox.askyesno("Seed builder", "Use the %s preset?\n\n%s.\n\nIt replaces what is picked on the What's "
+                               "shuffled, Open world and Quality of life pages." % (name, words[0].upper() + words[1:])):
+            for key, value in preset_values(name, settings).items():
+                if key in values:
+                    values[key].set(value)
+            chests_changed()
+            say("The %s preset is picked: look it over, then Make a new seed or Play." % name)
+        preset_box.set("Pick one...")
+    preset_box.bind("<<ComboboxSelected>>", preset_picked)
 
     # the help line: the setting under the mouse
     help_var = tk.StringVar(value="Point at a setting to read what it does.")

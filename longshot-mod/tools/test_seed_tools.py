@@ -636,6 +636,30 @@ def test_seed_builder():
     assert not seed_builder.seed_number_ok("2147483648") and not seed_builder.seed_number_ok("-1") and not seed_builder.seed_number_ok("x")
 
 
+def test_presets():
+    """the seed builder's presets (the owner, 2026-12-08): each names only settings of its pages, with values in range;
+    none turns on an experimental setting; the rows a preset leaves out go to their defaults"""
+    import seed_builder
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    settings = seed_builder.declared(os.path.join(repo, "willow-woods-settings"))
+    by_id = {s["id"]: s for s in settings}
+    pages = {r for t, _w, rs in seed_builder.SECTIONS if t in seed_builder.PRESET_TABS for r in rs if not r.startswith("-")}
+    assert [n for n, _w, _v in seed_builder.PRESETS] == ["Beginner", "Standard", "Everything"]
+    for name, words, chosen in seed_builder.PRESETS:
+        assert words and set(chosen) <= pages, (name, set(chosen) - pages)
+        for key, v in chosen.items():
+            s = by_id[key]
+            if s["type"] == "toggle":
+                assert v in (True, False), (name, key, v)
+            else:
+                assert isinstance(v, int) and 0 <= v < len(s["options"]), (name, key, v)
+        got = seed_builder.preset_values(name, settings)
+        assert set(got) == pages and got["rando_chests"] == 3, name
+        assert not any(k in got for k in ("rando_entrances", "rando_boss_shuffle", "rando_no_logic", "cosmetic_hearts"))
+    assert seed_builder.preset_values("Beginner", settings)["rando_pots"] is False, "left out: its default"
+    assert seed_builder.preset_values("Everything", settings)["rando_pots"] is True
+
+
 def test_seed_builder_looks():
     import seed_builder
 
