@@ -105,7 +105,13 @@ GIFT_ACTIONS = ("EventTriggerAddOrRemovePouchContent",)
 # quests Meet_DekuTree to Complete and Get_StoneOfForest to GoInside; skipped, none of it happened and the game asked for
 # the meeting again each time Link walked by: a fade out and in (the owner, 2026-12-08). Its talk before, Dm_Kokiri_0070,
 # is passed over by the seed maker (rando_seed.py SCENE_VOICED), so what plays is the mouth opening.)
-PLAYED = ("KokiriForest_Meet_DekuTree_MeetDekuTree_01", "Dm_Kokiri_0075")
+# Dodongo's Cavern's rock (Get_StoneOfFire_DodongoCavernOpne, its scene Dm_DeathMtTrail_0010): the rock's logic
+# (Logic/DeathMountainTrail_Child_Prefab_ffa7) asks for that event when a bomb flower hits it and breaks the rock, sets
+# the cave's flag and moves the Fire quest to DungeonStart only once the event has played; skipped, the rock stayed
+# whole however often a flower hit it (the owner, 2026-12-08, bug 256: the log showed the event asked for and skipped
+# six times).
+PLAYED = ("KokiriForest_Meet_DekuTree_MeetDekuTree_01", "Dm_Kokiri_0075",
+          "Get_StoneOfFire_DodongoCavernOpne", "Dm_DeathMtTrail_0010")
 GIFT_CALLS = ("GetPouchContent", "Dm_SY_GetInEvent")
 
 

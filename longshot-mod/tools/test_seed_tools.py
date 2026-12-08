@@ -243,6 +243,17 @@ def test_skip_plays_deku_meeting():
     assert "KokiriForest_Meet_DekuTree_MeetDekuTree_01" not in out and "Dm_Kokiri_0075" not in out, out
 
 
+def test_skip_plays_cavern_rock():
+    """Dodongo's Cavern's rock breaks only once its event has played (its logic waits for the event): the event and its
+    scene are played, not skipped (bug 256: skipped, a bomb flower never broke it)"""
+    import skip_table
+    names = {"Dm_DeathMtTrail_0010", "Dm_DeathMtTrail_0020", "Get_StoneOfFire_DodongoCavernOpne"}
+    parents = {"Get_StoneOfFire_DodongoCavernOpne": ["Dm_DeathMtTrail_0010"]}
+    out = skip_table.table(names, parents)[0]["DeathMountainTrail"]
+    assert "Dm_DeathMtTrail_0010" not in out and "Get_StoneOfFire_DodongoCavernOpne" not in out, out
+    assert "Dm_DeathMtTrail_0020" in out, "the trail's other scenes are skipped as before: %r" % out
+
+
 def test_skip_keeps_gifts():
     """a scene that hands over an item is never skipped, nor the event that plays it: Longshot's skip ends the event
     before its steps, so Saria's Fairy Ocarina was never given and her goodbye started again at each crossing of the
