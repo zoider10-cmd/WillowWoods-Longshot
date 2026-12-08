@@ -34,7 +34,8 @@ export const SUPPLIES: readonly string[] = ["TBox_DekuNutBundle", "Item_DekuStic
   "Item_BombBundle_Small", "TBox_ArrowBundle_Medium", "TBox_ArrowBundle_Large", "Tbox_MagicJar_Large"];
 const KEY = "pots";
 const GIVES = "Obj_Rupee_Green";   // (what a collected pot gives when it is back)
-const OPEN_FOR = 120;              // (seconds a broken pot waits for its item to be taken, in its map)
+const OPEN_FOR = 3600;             // (seconds a broken pot waits for its item to be taken, in its map: 120 before bug 249,
+                                   //  when an item left lying longer, then taken, left its pot uncollected)
 
 export function atBreak(item: string): boolean { return SUPPLIES.includes(item); }
 

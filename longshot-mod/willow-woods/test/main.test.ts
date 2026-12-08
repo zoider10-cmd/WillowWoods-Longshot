@@ -12,6 +12,7 @@ import { bossName, heartsOf, shareOf } from "../src/bossbar.tsx";
 import { doorOpens } from "../src/timedoor.ts";
 import { bagForLying, bagNeeded, bombsTakenBagless, bombsHeldBack, bottleCount, holderFix } from "../src/holders.ts";
 import { dungeonRows } from "../src/dungeonitems.ts";
+import { dueAgain, goneHow, WAIT } from "../src/keep.ts";
 import { isTrip } from "../src/pedestal.ts";
 import { afterPress, ageMap, ANSWER, atSword, PULL_SPOT, SWORD } from "../src/swordpull.ts";
 import { gives, saleOf, shopAt, type Have as SaleHave, type ShelfCheck } from "../src/sales.ts";
@@ -185,6 +186,16 @@ export default {
   "a chest's bombs with no bag give no bombs (the game would add its own Bomb Bag with them); with a bag, bombs": (game, assert) => {
     assert.ok(bombsHeldBack(0), "no bag: the rule on");
     assert.ok(!bombsHeldBack(1), "a bag: bombs as the game gives them");
+  },
+
+  "a pot's item the game takes away from the ground is made again; one Link picked up or caught is not (bug 249)": (game, assert) => {
+    const at = { x: 10, y: 0, z: 10 };
+    assert.equal(goneHow(at, { x: 12, y: 5, z: 11 }), "taken", "Link at it (a little above): picked up");
+    assert.equal(goneHow(at, { x: 30, y: 0, z: 10 }), "vanished", "Link across the room: the game took it");
+    const g = [{ file: "Item_BossKey_Fall", at, again: 0, since: 100 }, { file: "Item_Boomerang_Fall", at, again: 0, since: 100 }];
+    assert.equal(dueAgain(g, 100 + WAIT - 0.5, () => false).length, 0, "waits for a pouch add first");
+    const added = (file: string) => file === "Item_Boomerang_Fall";
+    assert.deepEqual(dueAgain(g, 100 + WAIT, added).map((x) => x.file), ["Item_BossKey_Fall"], "the caught Boomerang reached the pouch: only the key is made again");
   },
 
   "bug 156: a bottle counts for the Tracker by its got flag or any bottle held (Longshot reads Item_Bottle as 0)": (game, assert) => {
