@@ -1,0 +1,90 @@
+"""Checks of the testing tools (tools/log_scan.py, tools/scenario_run.py), with no game: python -I tools/test_run_tools.py"""
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import log_scan  # noqa: E402
+
+MT = "[hos sead::MainThread] "
+
+
+def test_scan_finds_a_mods_own_bad_news():
+    # (the owner, 2026-12-07: written as info, on every run, read by no one)
+    lines = [MT + "mod runtime: willowwoods/free-scarecrow: free scarecrow: the Bools' layout NOT as expected: they are left as they are",
+             MT + "mod runtime: willowwoods/willow-woods: pieces: TBox_DekuNutBundle for Piece of Heart, Lon Lon Ranch: true",
+             MT + "mod runtime: willowwoods/willow-woods: pieces: Piece of Heart, Lon Lon Ranch taken: it gives X, not the game's own (piece)"]
+    found = log_scan.scan(lines)
+    assert [f[0] for f in found] == ["WARN"] and "NOT as expected" in found[0][1], found
+
+
+def test_scan_kinds():
+    lines = [
+        MT + "[warn] mod runtime: willowwoods/willow-woods: flag X: not set: WriteRefusedError",
+        MT + "[warn] script runtime: willowwoods/willow-woods: its script ran 12.5 ms of CPU in one frame (more than 4 ms is warned about, more than 50 ms is a fault): 12.5 ms",
+        MT + "[warn] script runtime: willowwoods/willow-woods: its script ran 14.0 ms of CPU in one frame (more than 4 ms is warned about, more than 50 ms is a fault): 14.0 ms",
+        MT + "script runtime: willowwoods/willow-woods: TypeError: cannot read x of undefined",
+        MT + "[error] mods: something broke",
+        MT + "mod runtime: willowwoods/willow-woods: starting item Item_Sword_Kokiri",
+        MT + "[debug] mod runtime: willowwoods/willow-woods: write not now (not in play): game.flags.set PlayerStatus.Life 12",
+        "[hos host] [warn] mods: willowwoods/willow-woods: its folder mods/willow-woods is not in the profile",
+        "[hos host] vk: 1008 presents, 60.0 fps",
+        MT + "mod runtime: willowwoods/willow-woods: SCN x-1 FAIL step 7 (y): not done in 20 s",
+        MT + "[warn] script runtime: system/menu: its script ran 3.1 ms of CPU in one frame (more than 2 ms is warned about)",
+    ]
+    found = log_scan.scan(lines)
+    kinds = [f[0] for f in found]
+    assert kinds == ["FAULT", "FAULT", "WARN", "SLOW"], found
+    slow = found[-1]
+    assert slow[2] == 2 and slow[3] == 2 and "14.0 ms" in slow[1], "one entry a mod, its first line, its slowest words"
+    assert log_scan.scan(lines, start=6) == [], "from a line on: the earlier lines are not read"
+    assert "nothing found" in log_scan.report([]) and "2 FAULT" in log_scan.report(found)
+
+
+
+def test_scenario_heads_and_fill():
+    import scenario_run as sr
+    head = sr.heads("// needs: rando_a=1 rando_b=2\n// expect-log: pieces: \\S+ for X\n// within: 60\ncode")
+    assert head == {"needs": [("rando_a", "1"), ("rando_b", "2")], "expect-log": ["pieces: \\S+ for X"], "within": 60.0}, head
+    assert sr.unmet(head["needs"], {"rando_a": "1", "rando_b": "2"}) == ""
+    assert "rando_b=2 (the seed has 0)" in sr.unmet(head["needs"], {"rando_a": "1", "rando_b": "0"})
+    checks = [{"name": "Piece of Heart, Lon Lon Ranch", "id": "88", "at": [1, 2, 3]}]
+    assert sr.fill("const C = {{check:Piece of Heart, Lon Lon Ranch}};", checks) == 'const C = {"name": "Piece of Heart, Lon Lon Ranch", "id": "88", "at": [1, 2, 3]};'
+    try:
+        sr.fill("{{check:Nowhere}}", checks)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("a check the seed lacks is said")
+    names = sorted(f for f in os.listdir(sr.SCENARIOS) if f.startswith("scn_") and f != sr.LIB)
+    assert names, "the scenarios are there"
+    for f in names:
+        with open(os.path.join(sr.SCENARIOS, f), encoding="utf-8") as fh:
+            text = fh.read()
+        assert "export default" in text and './scn_lib.ts"' in text, f
+
+
+def test_scenario_verdict():
+    import scenario_run as sr
+    v = sr.Verdict("r")
+    assert v.line("STEP 1 wait 4 s", 0) is None and v.steps == ["1 wait 4 s"]
+    assert v.line("PRESS A 6", 1) == ("A", 6)
+    assert v.line("SEE movie - HyruleField child 1.0,2.0,3.0 12", 2) is None
+    assert v.line("SEE movie - HyruleField child 1.0,2.0,3.0 12", 2 + sr.ANSWER_AFTER) == ("A", 6), "a talk waiting: A once"
+    assert v.line("SEE movie - HyruleField child 1.0,2.0,3.0 12", 2 + sr.HUNG_AFTER - 1) is None and v.result is None
+    v.line("SEE movie - HyruleField child 1.0,2.0,3.0 12", 2 + sr.HUNG_AFTER)
+    assert v.result == "FAIL" and v.why.startswith("HUNG"), "still outside play for HUNG_AFTER seconds: a hang"
+    w = sr.Verdict("r")
+    w.line("SEE play - HyruleField child 1.0,2.0,3.0 12", 0)
+    w.line("SEE play - HyruleField child 1.0,2.0,3.0 12", 100)
+    assert w.result is None, "still in play is no hang (a step that waits)"
+    assert w.line("SEE play - HyruleField child 1.0,2.0,3.0 0", 101) == ("A", 6), "a game over: Try Again"
+    w.line("PASS", 102)
+    w.line("FAIL step 2 (x): late", 103)
+    assert (w.result, w.why) == ("PASS", ""), "the first verdict stands"
+
+
+if __name__ == "__main__":
+    for name, fn in sorted(globals().items()):
+        if name.startswith("test_") and callable(fn):
+            fn()
+            print("ok - %s" % name)
