@@ -377,12 +377,13 @@ export default {
   },
 
   "magic: the first gift is the first meter, the second doubles it; jars to fill it": (game, assert) => {
-    assert.equal(meterFor(0, 480, 1), 240, "the first gift: the game made it doubled, cut to the first meter");
-    assert.equal(meterFor(240, 480, 1), null, "the second, raised by the game: kept");
-    assert.equal(meterFor(240, 240, 2), 480, "a second the game did not raise it for");
-    assert.equal(meterFor(null, 480, 1), null, "a save loaded with the doubled meter: left");
-    assert.equal(meterFor(0, 0, 0), null);
-    assert.equal(meterFor(480, 480, 2), null);
+    assert.equal(meterFor(480, 1), 240, "the first gift: the game made it doubled, cut to the first meter");
+    assert.equal(meterFor(240, 2), 480, "a second the game did not raise it for");
+    assert.equal(meterFor(480, 2), null, "two: doubled, kept");
+    assert.equal(meterFor(480, 1), 240, "bug 254: one gift and the meter worked out again to 480 (another item's add, a load): cut back");
+    assert.equal(meterFor(240, 1), null);
+    assert.equal(meterFor(0, 0), null, "none held: left");
+    assert.equal(meterFor(480, null), null, "the pouch unknown: left");
     assert.equal(jarsFor(0, 240), 2); assert.equal(jarsFor(240, 480), 2); assert.equal(jarsFor(240, 240), 0);
     assert.ok(!hasMagic(null)); assert.ok(!hasMagic(0)); assert.ok(hasMagic(240));
   },
