@@ -9,6 +9,7 @@ import { undoOf, type Life } from "../src/pieces.ts";
 import { doorOpens } from "../src/timedoor.ts";
 import { holderFix } from "../src/holders.ts";
 import { isTrip } from "../src/pedestal.ts";
+import { afterPress, ageMap, ANSWER, atSword, PULL_SPOT, SWORD } from "../src/swordpull.ts";
 import { gives, saleOf, shopAt, type Have as SaleHave, type ShelfCheck } from "../src/sales.ts";
 import { afterWords, inLogic, missingWords, wayHeld, type Have } from "../src/logic.ts";
 import { inFolder, mapFor, SETTLE_SAME, SETTLE_TRAVEL } from "../src/goto.ts";
@@ -32,6 +33,20 @@ export default {
     assert.ok(!isTrip("adult", "child", "Market_Child_Field"), "back to a child");
     assert.ok(!isTrip(null, "adult", "Market_Adult_Field"), "a save loaded as an adult");
     assert.ok(!isTrip("child", "adult", "HyruleField_Adult"), "elsewhere");
+  },
+
+  "sword: a press the game does not answer at the Master Sword switches the age": (game, assert) => {
+    assert.ok(atSword("Market_Child", PULL_SPOT.x, PULL_SPOT.z), "the pull's own spot");
+    assert.ok(atSword("Market_Adult", SWORD.x, SWORD.z - 1.2), "beside it");
+    assert.ok(!atSword("Market_Child", SWORD.x, SWORD.z + 3), "across the room");
+    assert.ok(!atSword("HyruleField_Child", SWORD.x, SWORD.z), "another map at the same place");
+    assert.ok(!atSword(null, SWORD.x, SWORD.z), "no map");
+    assert.equal(afterPress(0.2, "play", true), "wait", "the game given its moment");
+    assert.equal(afterPress(ANSWER, "play", true), "switch", "no answer: the age switched");
+    assert.equal(afterPress(0.3, "movie", true), "cancel", "its own scene began (the story's drawing at Step06)");
+    assert.equal(afterPress(ANSWER, "play", false), "cancel", "Link walked away");
+    assert.ok(ageMap("Market_Adult", "adult") && ageMap("Market_Child", "child"));
+    assert.ok(!ageMap("Market_Child", "adult"), "the age's flag set, its map not loaded yet: not put back there");
   },
 
   "holders: a bow or Slingshot gets its holder, bombs wait for the bag, a filled bottle is a bottle": (game, assert) => {

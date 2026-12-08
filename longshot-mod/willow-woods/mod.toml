@@ -8,7 +8,7 @@ api = "0.1"
 runtime = "js"
 entry = "src/main.ts"
 content = "src/content.ts"
-permissions = ["state.read", "state.write", "items.read", "items.grant", "ui.settings", "ui.hud", "storage", "content.add", "content.read", "actors.read", "actors.spawn", "actors.remove"]
+permissions = ["state.read", "state.write", "items.read", "items.grant", "ui.settings", "ui.hud", "storage", "content.add", "content.read", "actors.read", "actors.spawn", "actors.remove", "input.read"]
 multiplayer = "all"
 
 [game]
