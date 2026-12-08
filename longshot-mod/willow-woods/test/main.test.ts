@@ -10,7 +10,7 @@ import { counts, played, readStats } from "../src/stats.ts";
 import { barHeight, barOf, isFoe } from "../src/health.ts";
 import { bossName, heartsOf, shareOf } from "../src/bossbar.tsx";
 import { doorOpens } from "../src/timedoor.ts";
-import { bagForLying, bagNeeded, bottleCount, holderFix } from "../src/holders.ts";
+import { bagForLying, bagNeeded, bombsTakenBagless, bottleCount, holderFix } from "../src/holders.ts";
 import { isTrip } from "../src/pedestal.ts";
 import { afterPress, ageMap, ANSWER, atSword, PULL_SPOT, SWORD } from "../src/swordpull.ts";
 import { gives, saleOf, shopAt, type Have as SaleHave, type ShelfCheck } from "../src/sales.ts";
@@ -159,6 +159,11 @@ export default {
     assert.equal(bagForLying(["Item_DekuStickBundle_Small"], have({})), "Item_StickBag_Small");
     assert.equal(bagForLying(["TBox_DekuNutBundle"], have({ Item_NutBag_Small: 1 })), null, "a bag held");
     assert.equal(bagForLying(["Obj_DekuNut", "Item_NutBag_Small"], have({})), null, "no bundle");
+    // (bug 244: a Gold Skulltula's bombs touched with no Bomb Bag stayed on the screen: taken, nothing given)
+    assert.ok(bombsTakenBagless("Item_BombBundle_Small", 0.6, have({})), "touched, no bag");
+    assert.ok(!bombsTakenBagless("Item_BombBundle_Small", 1.8, have({})), "not touched yet");
+    assert.ok(!bombsTakenBagless("Item_BombBundle_Small", 0.6, have({ Item_BombBag_Small: 1 })), "a bag: the game takes it");
+    assert.ok(!bombsTakenBagless("Obj_Bomb", 0.3, have({})) && !bombsTakenBagless("Shop_BombBundle_Small", 0.3, have({})), "a live bomb, a shelf");
   },
 
   "bug 156: a bottle counts for the Tracker by its got flag or any bottle held (Longshot reads Item_Bottle as 0)": (game, assert) => {

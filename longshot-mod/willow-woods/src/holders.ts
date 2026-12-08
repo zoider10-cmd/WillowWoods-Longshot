@@ -5,13 +5,15 @@
 //   first Bullet Bag in its own bow's and Slingshot's scenes, not with the items, so a bow from a shelf or a chest shot
 //   nothing. The smallest quiver or Bullet Bag is given, once (the game fills a first one itself).
 // - Bombs with no Bomb Bag (bug 42): a seed's bombs got before the bag made an empty 0/0 slot. They are taken again.
+// - A bomb bundle lying with no Bomb Bag (bug 244, Willow Woods's bug 87 oot_bundle_holder rule 2): a Gold Skulltula's
+//   bombs stayed on the ground when touched, the game finding no room. Taken as Link touches them, nothing given.
 // - A bottle got filled (bug 187): Talon's milk and Ruto's Letter never set IsGet.Item_Bottle, which the bean-soil Gold
 //   Skulltulas wait for (Soil Skulltulas need a bottle) and the Business Scrubs' potion sale asks. Set once a bottle is held.
 
 import { flags, state, update } from "longshot/game";
 import { grant, granted, held, remove } from "longshot/items";
 import log from "longshot/log";
-import { list } from "longshot/actors";
+import { despawn, list } from "longshot/actors";
 import player from "longshot/player";
 
 export const BOWS = ["Item_Range_Bow", "Weapon_Range_Bow"];
@@ -98,10 +100,26 @@ export function bagForLying(files: readonly string[], have: (item: string) => nu
   return null;
 }
 
+// (bug 244, the owner 2026-12-08, picture: a Gold Skulltula's bombs touched with no Bomb Bag stayed on the screen; Willow
+// Woods's bug 87, oot_bundle_holder's rule 2: a bundle whose holder the logic counts is taken and nothing given, as a
+// chest's bombs are without the bag. Not a live bomb (Obj_Bomb) nor a bomb flower: only the bundle, a pick-up)
+const TOUCH = 1.0;   // (metres from Link: touched)
+
+/** Whether a lying pick-up is a bomb bundle Link touches with no Bomb Bag: taken, with nothing given. */
+export function bombsTakenBagless(file: string, dist: number, have: (item: string) => number | null): boolean {
+  return /^Item_BombBundle_/.test(file) && dist <= TOUCH && !BOMB_BAGS.some((b) => (have(b) ?? 0) > 0);
+}
+
 function lookLying(): void {
   const me = player.state()?.position;
   if (!me) return;
-  const files = list({ near: { position: me, within: LYING_NEAR }, limit: 16 }).map((a) => a.file ?? "");
+  const near = list({ near: { position: me, within: LYING_NEAR }, limit: 16 });
+  for (const a of near) {
+    const p = a.position;
+    const d = p ? Math.hypot(p.x - me.x, p.y - me.y, p.z - me.z) : Infinity;
+    if (bombsTakenBagless(a.file ?? "", d, held) && despawn(a.actor)) log.info(`holders: ${a.file} taken, nothing given (no Bomb Bag)`);
+  }
+  const files = near.map((a) => a.file ?? "");
   const bag = bagForLying(files, held);
   if (!bag || bagging.has(bag)) return;
   bagging.add(bag);
