@@ -11,6 +11,8 @@
 import { flags, state, update } from "longshot/game";
 import { grant, granted, held, remove } from "longshot/items";
 import log from "longshot/log";
+import { list } from "longshot/actors";
+import player from "longshot/player";
 
 export const BOWS = ["Item_Range_Bow", "Weapon_Range_Bow"];
 export const QUIVERS = ["Item_Quiver_Small", "Item_Quiver_Medium", "Item_Quiver_Large"];
@@ -55,6 +57,7 @@ function step(): void {
     void grant(item, { key: `holder:${seed}:${item}` }).then((r) => log.info(`holders: ${item} given (nothing carried its ammunition): ${r}`),
       (e) => { asked.delete(item); log.warn(`holders: ${item} not given: ${e}`); });
   }
+  try { lookLying(); } catch { /* (next look) */ }
   if (fix.bombs > 0 && remove("Item_Bomb", { count: fix.bombs })) log.info(`holders: ${fix.bombs} bombs taken (no Bomb Bag)`);
   try {
     if (fix.bottle && flags.has(BOTTLE_GOT) && flags.get(BOTTLE_GOT) === 0 && flags.set(BOTTLE_GOT, 1))
@@ -79,6 +82,34 @@ export function bagNeeded(item: string, have: (item: string) => number | null): 
 }
 
 const bagging = new Set<string>();
+
+// (bug 87, Willow Woods's oot_bundle_holder: a Gold Skulltula's or a pot's Deku Nut or Stick bundle could not be picked
+// up with no bag of its own; it gave the smallest bag as Link touched it. Here: a bundle lying within LYING_NEAR metres
+// of Link with no bag held brings the bag, so the bundle has room when he takes it)
+const LYING_NEAR = 2.5;
+
+/** The first bag a bundle lying by Link needs (its actor's file names a Deku Nut or Stick bundle), or null. */
+export function bagForLying(files: readonly string[], have: (item: string) => number | null): string | null {
+  for (const f of files) {
+    if (!/Bundle/.test(f)) continue;
+    const bag = bagNeeded(f, have);
+    if (bag) return bag;
+  }
+  return null;
+}
+
+function lookLying(): void {
+  const me = player.state()?.position;
+  if (!me) return;
+  const files = list({ near: { position: me, within: LYING_NEAR }, limit: 16 }).map((a) => a.file ?? "");
+  const bag = bagForLying(files, held);
+  if (!bag || bagging.has(bag)) return;
+  bagging.add(bag);
+  void grant(bag, { key: `holder:${seed}:${bag}` }).then((r) => log.info(`holders: ${bag} given (a bundle lying by Link, no bag of its own): ${r}`),
+    (err) => log.warn(`holders: ${bag}: ${err}`)).finally(() => bagging.delete(bag));
+}
+
+
 
 function onGranted(e: { item: string; count: number; mod: string | null; key: string | null }): void {
   if (!e.mod) return;   // (the game's own make room)

@@ -10,7 +10,7 @@ import { counts, played, readStats } from "../src/stats.ts";
 import { barOf, isFoe } from "../src/health.ts";
 import { bossName, heartsOf, shareOf } from "../src/bossbar.tsx";
 import { doorOpens } from "../src/timedoor.ts";
-import { bagNeeded, bottleCount, holderFix } from "../src/holders.ts";
+import { bagForLying, bagNeeded, bottleCount, holderFix } from "../src/holders.ts";
 import { isTrip } from "../src/pedestal.ts";
 import { afterPress, ageMap, ANSWER, atSword, PULL_SPOT, SWORD } from "../src/swordpull.ts";
 import { gives, saleOf, shopAt, type Have as SaleHave, type ShelfCheck } from "../src/sales.ts";
@@ -67,6 +67,14 @@ export default {
   "bug 134: health bars for enemies alone, not a pot, a rock or a cracked wall": (game, assert) => {
     assert.ok(isFoe("Enemy_Keese") && isFoe("Enemy_DungeonBoss_Gohma") && isFoe("Enemy_MiddleBoss_DarkLink"));
     assert.ok(!isFoe("WallCrack") && !isFoe("Obj_Pot") && !isFoe("Player"));
+  },
+
+  "bug 87: a Deku Nut or Stick bundle lying by Link with no bag brings the bag": (game, assert) => {
+    const have = (h: Record<string, number>) => (n: string) => h[n] ?? 0;
+    assert.equal(bagForLying(["Pot", "TBox_DekuNutBundle_Fall"], have({})), "Item_NutBag_Small");
+    assert.equal(bagForLying(["Item_DekuStickBundle_Small"], have({})), "Item_StickBag_Small");
+    assert.equal(bagForLying(["TBox_DekuNutBundle"], have({ Item_NutBag_Small: 1 })), null, "a bag held");
+    assert.equal(bagForLying(["Obj_DekuNut", "Item_NutBag_Small"], have({})), null, "no bundle");
   },
 
   "bug 156: a bottle counts for the Tracker by its got flag or any bottle held (Longshot reads Item_Bottle as 0)": (game, assert) => {
