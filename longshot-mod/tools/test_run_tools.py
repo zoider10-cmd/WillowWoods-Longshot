@@ -49,6 +49,8 @@ def test_scenario_heads_and_fill():
     assert "rando_b=2 (the seed has 0)" in sr.unmet(head["needs"], {"rando_a": "1", "rando_b": "0"})
     checks = [{"name": "Piece of Heart, Lon Lon Ranch", "id": "88", "at": [1, 2, 3]}]
     assert sr.fill("const C = {{check:Piece of Heart, Lon Lon Ranch}};", checks) == 'const C = {"name": "Piece of Heart, Lon Lon Ranch", "id": "88", "at": [1, 2, 3]};'
+    assert sr.fill("const A = {{checks}};", checks).startswith('const A = [{"name": "Piece of Heart')
+    assert sr.fill("R = {{seed:keyrings}}; N = {{seed:none}};", checks, {"keyrings": {"FireTemple": 8}}) == 'R = {"FireTemple": 8}; N = null;'
     try:
         sr.fill("{{check:Nowhere}}", checks)
     except ValueError:
@@ -81,6 +83,32 @@ def test_scenario_verdict():
     w.line("PASS", 102)
     w.line("FAIL step 2 (x): late", 103)
     assert (w.result, w.why) == ("PASS", ""), "the first verdict stands"
+
+
+def test_grants_kept_and_turning_allowed():
+    import json
+    import tempfile
+    import scenario_run
+    with tempfile.TemporaryDirectory() as d:
+        old, new, toml = (os.path.join(d, n) for n in ("old.json", "new.json", "mod.toml"))
+        with open(old, "w", encoding="utf-8") as f:
+            json.dump({"mods": [{"id": "willowwoods/willow-woods", "granted": ["actors.write", "state.read"]}]}, f)
+        with open(new, "w", encoding="utf-8") as f:
+            json.dump({"mods": [{"id": "willowwoods/willow-woods", "granted": ["state.read"]}, {"id": "other/mod"}]}, f)
+        kept = scenario_run.granted(old)
+        assert kept == ["actors.write", "state.read"], kept
+        assert scenario_run.granted(os.path.join(d, "none.json")) is None, "no last profile: nothing kept"
+        scenario_run.grant_again(new, kept)
+        with open(new, encoding="utf-8") as f:
+            mods = json.load(f)["mods"]
+        assert mods[0]["granted"] == ["actors.write", "state.read"], mods
+        assert "granted" not in mods[1], "another mod's entry left alone"
+        with open(toml, "w", encoding="utf-8") as f:
+            f.write('id = "x"\npermissions = ["state.read"]\n')
+        scenario_run.allow_turning(toml)
+        scenario_run.allow_turning(toml)
+        with open(toml, encoding="utf-8") as f:
+            assert 'permissions = ["actors.write", "state.read"]' in f.read(), "added once"
 
 
 if __name__ == "__main__":

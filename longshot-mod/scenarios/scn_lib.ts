@@ -8,6 +8,7 @@
 import { flags, state, update } from "longshot/game";
 import player, { setAge } from "longshot/player";
 import { grant, held } from "longshot/items";
+import { list, setRotation } from "longshot/actors";
 import log from "longshot/log";
 import { goThere } from "./src/goto.ts";
 
@@ -39,6 +40,9 @@ export function wait(s: number): Step {
 export function until(words: string, test: () => boolean | string, within = 20, anyMode = false): Step {
   return { say: words, done: test, within, anyMode };
 }
+
+/** whether Link holds any of these */
+export const hasAny = (names: readonly string[]): boolean => names.some((n) => has(n) > 0);
 
 /** a check now: failed with `words` when false */
 export function expect(words: string, test: () => boolean): Step {
@@ -84,20 +88,25 @@ export function age(to: "child" | "adult"): Step {
   };
 }
 
-/** Link taken to a place (the Checks page's Go there): retried while the game refuses, up to 4 times */
+/** Link taken to a place (the Checks page's Go there): retried while the game refuses, up to 4 times. Done once he
+ *  stands there (Go there's `arrive` is said just before he is put). */
 export function go(name: string, folder: string, at: [number, number, number], ages = "CA"): Step {
-  let arrived = false, tries = 0, from: string | null = null, retry = 0;
+  let arrived = false, tries = 0, from: string | null = null, retry = 0, loaded = false;
   const once = (): void => {
-    tries++; from = state().map; retry = now + 8;
+    tries++; from = state().map; retry = now + 8; loaded = false;
     goThere({ name, folder, ages, at }, { travel: true, arrive: () => { arrived = true; } });
   };
   return {
     say: `go to ${name}`,
     start: once,
     done: () => {
-      if (arrived) return true;
       const st = state();
-      if (now >= retry && st.mode === "play" && !st.loading && st.map === from) {
+      if (st.loading) loaded = true;   // (the travel began: no retry, Go there waits for the map's scenes)
+      if (arrived) {
+        const p = safe(() => player.state()?.position, null);
+        return !!p && Math.hypot(p.x - at[0], p.z - at[2]) < 2;
+      }
+      if (!loaded && now >= retry && st.mode === "play" && !st.loading && st.map === from) {
         if (tries >= 4) return "the game refused the teleport 4 times";
         once();
       }
@@ -105,6 +114,39 @@ export function go(name: string, folder: string, at: [number, number, number], a
     },
     within: 90,
   };
+}
+
+/** Link turned to face a point (a check's `face`: the chest, the pedestal, the counter): the game's own turn
+ *  (actors.setRotation; the dev copy's mod.toml is given actors.write by the runner) */
+export function turn(point: [number, number, number] | (() => [number, number, number] | null), words?: string): Step {
+  let until = 0, yaw: number | null = null;
+  return {
+    say: `turn to ${words ?? (typeof point === "function" ? "?" : point.join(","))}`,
+    start: () => { until = now + 0.5; },
+    done: () => {   // (turned again each frame for half a second: the game's own controller may turn him back once)
+      const me = list({ type: "Player", limit: 1 })[0];
+      const p = player.state()?.position;
+      if (!me || !p) return false;
+      if (yaw === null) {
+        const to = typeof point === "function" ? point() : point;
+        if (!to) return "nothing to turn to";
+        yaw = (Math.atan2(to[0] - p.x, to[2] - p.z) * 180) / Math.PI;
+        say(`NOTE turned to yaw ${yaw.toFixed(0)}`);
+      }
+      setRotation(me.actor, { yaw, pitch: 0, roll: 0 });
+      return now >= until;
+    },
+    within: 5,
+  };
+}
+
+/** the actors within `within` metres of Link, nearest first: [type, file, x, y, z] (for a note, or a turn) */
+export function near(within = 6, type?: string): [string, string, number, number, number][] {
+  const p = player.state()?.position;
+  if (!p) return [];
+  return list({ ...(type ? { type } : {}), near: { position: p, within }, nearest: true, limit: 12 })
+    .filter((a) => a.type !== "Player" && a.position)
+    .map((a) => [a.type, a.file, +a.position!.x.toFixed(1), +a.position!.y.toFixed(1), +a.position!.z.toFixed(1)]);
 }
 
 /** buttons held by the runner (`mod press`), then a moment for the game to answer */

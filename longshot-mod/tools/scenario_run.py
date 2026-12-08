@@ -63,14 +63,17 @@ def unmet(needs, ini):
     return ", ".join("%s=%s (the seed has %s)" % (k, v, ini.get(k, "none")) for k, v in needs if ini.get(k) != v)
 
 
-def fill(text, checks):
-    """{{check:<name>}} made the check's record (JSON); a name the seed lacks: ValueError"""
+def fill(text, checks, seed=None):
+    """{{check:<name>}} made the check's record (JSON); a name the seed lacks: ValueError. {{checks}}: every check;
+    {{seed:<key>}}: a part of the seed's data (null when it lacks it: `keyrings`, the keys each dungeon's ring is)"""
     by_name = {c["name"]: c for c in checks}
 
     def one(m):
         if m.group(1) not in by_name:
             raise ValueError("no check named %r in the seed" % m.group(1))
         return json.dumps(by_name[m.group(1)])
+    text = text.replace("{{checks}}", json.dumps(checks))   # (every check, for a scenario that picks one itself)
+    text = re.sub(r"\{\{seed:(\w+)\}\}", lambda m: json.dumps((seed or {}).get(m.group(1))), text)
     return re.sub(r"\{\{check:(.+?)\}\}", one, text)
 
 
@@ -85,11 +88,10 @@ def options(path):
     return out
 
 
-def seed_checks(mod_dir):
-    """the seed's checks from the mod's data (seed.json and its parts)"""
+def seed_data(mod_dir):
+    """the seed's data from the mod's folder (seed.json, its checks' parts joined)"""
     import seed_to_mod
-    data = seed_to_mod.read_mod_data(mod_dir) or {}
-    return data.get("checks", [])
+    return seed_to_mod.read_mod_data(mod_dir) or {}
 
 
 class Verdict:
@@ -178,11 +180,14 @@ def prepare(test_copy, saves, installed):
     src_profile = os.path.join(test_copy, "profile")
     profile = os.path.join(test_copy, "scenario-profile")
     dev = os.path.join(test_copy, "dev-scenario")
+    kept = granted(os.path.join(profile, "profile.json"))
     shutil.rmtree(profile, ignore_errors=True)
     os.makedirs(profile)
     for name in ("profile.json", "trust.json"):
         if os.path.isfile(os.path.join(src_profile, name)):
             shutil.copy2(os.path.join(src_profile, name), profile)
+    if kept:
+        grant_again(os.path.join(profile, "profile.json"), kept)
     for name in ("settings", "mods"):
         if os.path.isdir(os.path.join(src_profile, name)):
             shutil.copytree(os.path.join(src_profile, name), os.path.join(profile, name),
@@ -194,10 +199,50 @@ def prepare(test_copy, saves, installed):
         shutil.rmtree(os.path.join(dev, "src"))
         shutil.copytree(os.path.join(REPO, "willow-woods", "src"), os.path.join(dev, "src"))
     shutil.copy2(os.path.join(SCENARIOS, LIB), dev)
+    allow_turning(os.path.join(dev, "mod.toml"))
     return profile, dev
 
 
-def run_one(game, name, ini, checks, out_dir):
+MOD_ID = "willowwoods/willow-woods"
+
+
+def granted(profile_json):
+    """what the player granted the Willow Woods mod in the last scenario profile (the game's own question, answered
+    by them: the owner allowed actors.write there, 2026-12-07); None when that profile or its entry is missing"""
+    try:
+        with open(profile_json, encoding="utf-8") as f:
+            mods = json.load(f).get("mods", [])
+    except (OSError, ValueError):
+        return None
+    for m in mods:
+        if m.get("id") == MOD_ID and m.get("granted"):
+            return list(m["granted"])
+    return None
+
+
+def grant_again(profile_json, grants):
+    """the new scenario profile given the grants the player made in the last one, so the game does not ask each run"""
+    with open(profile_json, encoding="utf-8") as f:
+        data = json.load(f)
+    for m in data.get("mods", []):
+        if m.get("id") == MOD_ID:
+            m["granted"] = sorted(set(m.get("granted", [])) | set(grants))
+    with open(profile_json, "w", encoding="utf-8", newline="\n") as f:
+        json.dump(data, f, indent=2)
+
+
+def allow_turning(toml):
+    """the dev copy's mod.toml given actors.write, for scn_lib's turn (Link faced to a chest or a counter); the
+    profile's own copy and the players' mod are left as they are"""
+    with open(toml, encoding="utf-8") as f:
+        text = f.read()
+    if '"actors.write"' not in text:
+        text = re.sub(r'(?m)^(permissions = \[)', r'\1"actors.write", ', text, count=1)
+    with open(toml, "w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
+
+
+def run_one(game, name, ini, checks, out_dir, seed=None):
     """one scenario: (result, why, steps, notes)"""
     path = os.path.join(SCENARIOS, "scn_%s.ts" % name)
     with open(path, encoding="utf-8") as f:
@@ -207,7 +252,7 @@ def run_one(game, name, ini, checks, out_dir):
     if missing:
         return "SKIP", "the seed lacks " + missing, [], []
     try:
-        text = fill(text, checks)
+        text = fill(text, checks, seed)
     except ValueError as e:
         return "SKIP", str(e), [], []
     run = "%s-%d" % (name, int(time.time()))
@@ -285,11 +330,12 @@ def main():
         print("  in play after %d s (%s)" % (time.time() - t0, said.splitlines()[-1] if said else "?"), flush=True)
     log_start = 0 if not kept else len(game.lines())
     ini = options(os.path.join(a.test_copy, "profile", "willow-woods-seed-maker", "hookshot_options.ini"))
-    checks = seed_checks(game.dev)
+    seed = seed_data(game.dev)
+    checks = seed.get("checks", [])
     results = []
     for name in names:
         t0 = time.time()
-        r = run_one(game, name, ini, checks, out_dir)
+        r = run_one(game, name, ini, checks, out_dir, seed)
         results.append((name,) + r)
         print("%-5s %s  (%d s)%s" % (r[0], name, time.time() - t0, ": " + r[1] if r[1] else ""), flush=True)
         for n in r[3]:

@@ -24,8 +24,13 @@ const steps: Step[] = [age("child"), go("the piece", C.folder, C.at, "C"), wait(
 export default steps;
 ```
 
-Steps: `give`, `setFlag`, `age`, `go` (the Checks page's Go there, retried when refused), `wait`, `press` (the
-runner holds the button), `until`, `expect`, `skipIf`, `note`, or `{ say, start, done, within, anyMode }`. A step
+Steps: `give`, `setFlag`, `age`, `go` (the Checks page's Go there, retried when refused; done once Link stands
+there), `turn` (Link faced to a point: a check's `face`, its chest or pedestal; or to what `near` finds), `wait`,
+`press` (the runner holds the button), `until`, `expect`, `skipIf`, `note`, or `{ say, start, done, within, anyMode }`.
+`{{checks}}` is every check of the seed, `{{seed:<key>}}` a part of its data (`keyrings`).
+
+`turn` needs actors.write, which the runner adds to the dev copy's mod.toml only; the game asks the player once, and
+what they grant in the scenario profile is kept for the next run. A step
 starts in play (`anyMode`: in a scene or talk too); `wait` runs in any mode. The runner presses A once when nothing
 moves outside play for 10 s (a message waiting), and calls it a hang at 30 s; a game over is answered Try Again.
 
