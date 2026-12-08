@@ -2771,6 +2771,16 @@ SHELF_FLAG_WORDS = ("HavePlayedGetEvent.", "IsGet.")
 #  with the Fire Arrows got. After the others: a seed's shelves keep their flags)
 SHELF_FLAG_MORE = ("Weapon_Sword_DarkLinkSword", "Obj_Item_Base", "Weapon_Base", "Armor_Child_Default_Head", "Armor_Adult_Default_Head",
                    "Pouch_Range_BowAndArrow_Fire", "Pouch_Range_BowAndArrow_Ice", "Pouch_Range_BowAndArrow_Light")
+# (from placement SHELF_ARROWS_FROM: not the magic arrows' "got" flags. A shelf's flag starts a new game true, and so does
+#  a new game's own (NEW_GAME_FLAG); with IsGet.Pouch_Range_BowAndArrow_Ice true the Bow came with Ice Arrows on the Items
+#  page (the owner, 2026-12-08, the Longshot port: "the ice arrows were given with the bow", bug 252; the seed's new-game
+#  flag was that one, and a Kakariko shelf's the Fire Arrows'). Their HavePlayedGetEvent flags stay, last; the fishing
+#  pond owner's hat's two and the lure's HavePlayedGetEvent, which nothing asks for in a flow or a map's logic, take the
+#  place of the rest)
+SHELF_ARROWS_FROM = 64
+SHELF_FLAG_ARROWS = ("Pouch_Range_BowAndArrow_Fire", "Pouch_Range_BowAndArrow_Ice", "Pouch_Range_BowAndArrow_Light")
+SHELF_FLAG_MORE_NOW = ("Weapon_Sword_DarkLinkSword", "Obj_Item_Base", "Weapon_Base", "Armor_Child_Default_Head", "Armor_Adult_Default_Head",
+                       "Item_Hat_FishingPondOwner")
 SHELF_FLAG_NEVER = ("Armor_Child_Mask_Amiibo0", "Armor_Child_Mask_Amiibo1", "Pouch_Amiibo", "Armor_Mask_Base", "Weapon_Shield_DarkLinkShield")
 SHELF_FLAG_SHOP = ("Shop_ArrowBundle_01", "Shop_ArrowBundle_02", "Shop_ArrowBundle_03", "Shop_BombBundle_01", "Shop_BombBundle_02", "Shop_BombBundle_03",
                    "Shop_BombBundle_04", "Shop_BombchuBundle_01", "Shop_BombchuBundle_02", "Shop_BombchuBundle_03", "Shop_BombchuBundle_04",
@@ -2788,7 +2798,11 @@ def shelf_flags(count, every=False, shield=False, placement=PLACEMENT):
                     for actor in [slot[1]] if tuple(slot) not in taken)
     actors = list(SHELF_FLAG_NEVER) + [n for n in SHELF_FLAG_SHOP if n not in sold]
     names = [word + actor for word in SHELF_FLAG_WORDS for actor in actors]
-    names += [word + actor for word in SHELF_FLAG_WORDS for actor in SHELF_FLAG_MORE]   # (after: the others keep their places)
+    if placement >= SHELF_ARROWS_FROM:   # (no magic arrow's IsGet: SHELF_ARROWS_FROM)
+        names += [word + actor for word in SHELF_FLAG_WORDS for actor in SHELF_FLAG_MORE_NOW]
+        names += [SHELF_FLAG_WORDS[0] + actor for actor in ("Weapon_Lure",) + SHELF_FLAG_ARROWS]
+    else:
+        names += [word + actor for word in SHELF_FLAG_WORDS for actor in SHELF_FLAG_MORE]   # (after: the others keep their places)
     if count > len(names):
         raise ValueError("%d shelves and %d flags to keep them sold by" % (count, len(names)))
     return names[:count]

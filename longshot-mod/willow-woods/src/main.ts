@@ -41,6 +41,7 @@ import { startSpin } from "./spin.ts";
 import { startKeep } from "./keep.ts";
 import { startVisited } from "./visited.ts";
 import { startPlayed } from "./played.ts";
+import { startArrows } from "./arrows.ts";
 
 export interface StartItem { item: string; ammo?: string; count?: number }
 export interface Seed {
@@ -208,6 +209,7 @@ readSeed().then((v) => {
   starts.push(() => startKeep());
   starts.push(() => startVisited());
   starts.push(() => startPlayed());
+  starts.push(() => startArrows((s.checks ?? []).flatMap((c) => (c.shelf?.flag ? [c.shelf.flag] : []))));
   const pedestal = (s.checks ?? []).find((c) => c.pedestal)?.pedestal;
   if (pedestal) starts.push(() => startPedestal(s.seed, pedestal));
   starts.push(() => startSwordPull());

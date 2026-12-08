@@ -15,6 +15,7 @@ import { dungeonRows } from "../src/dungeonitems.ts";
 import { dueAgain, goneHow, WAIT } from "../src/keep.ts";
 import { locationOf } from "../src/visited.ts";
 import { dueMarks } from "../src/played.ts";
+import { strayArrows } from "../src/arrows.ts";
 import { isTrip } from "../src/pedestal.ts";
 import { afterPress, ageMap, ANSWER, atSword, PULL_SPOT, SWORD } from "../src/swordpull.ts";
 import { gives, saleOf, shopAt, type Have as SaleHave, type ShelfCheck } from "../src/sales.ts";
@@ -188,6 +189,14 @@ export default {
   "a chest's bombs with no bag give no bombs (the game would add its own Bomb Bag with them); with a bag, bombs": (game, assert) => {
     assert.ok(bombsHeldBack(0), "no bag: the rule on");
     assert.ok(!bombsHeldBack(1), "a bag: bombs as the game gives them");
+  },
+
+  "a magic arrow's got flag with none held is put out, unless a shelf uses it (bug 252)": (game, assert) => {
+    const ICE = "IsGet.Pouch_Range_BowAndArrow_Ice", FIRE = "IsGet.Pouch_Range_BowAndArrow_Fire";
+    const set = (f: string) => f === ICE || f === FIRE;
+    assert.deepEqual(strayArrows(set, () => 0, new Set([FIRE])), [ICE], "Ice put out; Fire is a shelf's");
+    assert.deepEqual(strayArrows(set, (i) => (i === "Item_Arrow_Ice" ? 1 : 0), new Set([FIRE])), [], "real Ice Arrows held");
+    assert.deepEqual(strayArrows(set, () => null, new Set()), [], "the pouch unknown: left");
   },
 
   "Saria's goodbye, passed over, is marked played once her gift's scene is (bug 253)": (game, assert) => {
