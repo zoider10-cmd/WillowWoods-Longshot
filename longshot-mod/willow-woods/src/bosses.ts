@@ -21,7 +21,10 @@ const ABOVE = 3;   // (metres above the trigger Link is put at)
 /** The trigger's place in each room (RequestEventName = the fight's event; the shutter's or the lock's for the two by a
  *  door), and where Link is put. */
 export const BOSS_GO: readonly BossGo[] = [
-  { boss: "Gohma", folder: "InsideTheDekuTree", at: [8.1, 51.5 + ABOVE, 68.1] },
+  // (Gohma: on the floor where her room's opening scene puts Link (Dm_Deku_0003_Pos), not dropped through the trigger:
+  //  dropped, the game took him straight out of the Deku Tree, with Boss shuffle on or off (the test copy, 2026-12-07);
+  //  on the floor her fight starts as the game's own does, once he looks up at her (the owner, 2026-12-07))
+  { boss: "Gohma", folder: "InsideTheDekuTree", at: [6.5, 47.3, 67.6] },
   { boss: "King Dodongo", folder: "DodongoCavern", at: [24.0, 80.2 + ABOVE, -77.1] },
   { boss: "Barinade", folder: "InsideJabuJabuBelly", at: [41.9, 102.2, -88.0] },   // (outside the shutter at z -92.7)
   // (Phantom Ganon's room: its trigger fires as Link comes in through his door (it names the room's arrival point), and
