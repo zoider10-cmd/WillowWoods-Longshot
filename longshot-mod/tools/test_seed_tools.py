@@ -435,6 +435,12 @@ def test_seed_flags_scarecrow():
         open(os.path.join(d, "scarecrow_free.txt"), "w").close()
         got = longshot_seed.seed_flags({}, d)
         assert got == {"IsGet.Item_Melody_ScarecrowSong": 1, "HavePlayedGetEvent.Item_Melody_ScarecrowSong": 1}, got
+    with tempfile.TemporaryDirectory() as mod:   # (a kept seed, made before: its data given them once, at Play)
+        assert seed_to_mod.add_flags(mod, got) == 0, "no data: nothing written"
+        seed_to_mod.write_seed(mod, {"seed": 1, "flags": {"A": 1}, "checks": [{"id": i} for i in range(3000)]})
+        assert seed_to_mod.add_flags(mod, got) == 2 and seed_to_mod.add_flags(mod, got) == 0
+        back = seed_to_mod.read_mod_data(mod)
+        assert back["flags"] == dict(got, A=1) and len(back["checks"]) == 3000, "the other flags and every check kept"
 
 
 def test_ring_fix():

@@ -736,6 +736,12 @@ def main(argv=None):
                     print("the seed's pots: %d marked in the mod's data (a pot gives its item once)" % marked)
             except (OSError, ValueError, KeyError) as e:
                 print("the seed's pots are not marked in the mod's data (%s)" % e)
+            try:   # (a seed made before Free Scarecrow's Song's flags: its data gets them, seed_flags)
+                added = seed_to_mod.add_flags(os.path.join(mods_dir, "willow-woods"), seed_flags(made_with, kept_seed))
+                if added:
+                    print("the seed's flags: %d added to the mod's data" % added)
+            except (OSError, ValueError, KeyError) as e:
+                print("the seed's flags are not added to the mod's data (%s)" % e)
             if os.path.isdir(game_files):
                 for line in hook_fixes(game_files, os.path.join(a.profile, *SEED_MOD[1].split("/")), a.rando):
                     print(line)

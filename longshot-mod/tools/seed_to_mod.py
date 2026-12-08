@@ -271,14 +271,12 @@ def write_seed(mod, data):
     return os.path.join(folder, "seed.json")
 
 
-def add_pots(mod, seed):
-    """A kept seed's data files (written before the pots' record, src/pots.ts) given each pot's "pot": read back from the
-    mod's data folder, the checks of the seed's folder said which are pots, written again. How many checks were marked;
-    0 writes nothing (no pots in the seed, or marked already)."""
+def read_mod_data(mod):
+    """the script mod's seed data as write_seed wrote it, its checks' parts joined again; None without it"""
     folder = os.path.join(mod, "data")
     path = os.path.join(folder, "seed.json")
     if not os.path.isfile(path):
-        return 0
+        return None
     with open(path, encoding="utf-8") as f:
         data = json.load(f)
     parts = data.pop("checkParts", 0)
@@ -287,6 +285,30 @@ def add_pots(mod, seed):
         for n in range(parts):
             with open(os.path.join(folder, "checks-%d.json" % n), encoding="utf-8") as f:
                 data["checks"].extend(json.load(f))
+    return data
+
+
+def add_flags(mod, flags):
+    """A kept seed's data given the flags it lacks (a seed made before Free Scarecrow's Song's flags were in it): how
+    many were added; 0 writes nothing."""
+    data = read_mod_data(mod)
+    if data is None:
+        return 0
+    have = data.setdefault("flags", {})
+    lacks = {k: v for k, v in flags.items() if have.get(k) != v}
+    if lacks:
+        have.update(lacks)
+        write_seed(mod, data)
+    return len(lacks)
+
+
+def add_pots(mod, seed):
+    """A kept seed's data files (written before the pots' record, src/pots.ts) given each pot's "pot": read back from the
+    mod's data folder, the checks of the seed's folder said which are pots, written again. How many checks were marked;
+    0 writes nothing (no pots in the seed, or marked already)."""
+    data = read_mod_data(mod)
+    if data is None:
+        return 0
     fresh = read_seed(seed)
     pots = {c["id"]: c for c in fresh["checks"] if "pot" in c}
     marked = 0
