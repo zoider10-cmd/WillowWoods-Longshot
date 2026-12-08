@@ -794,6 +794,32 @@ def test_swaps():
     assert "swap" not in by["baec91d6ed8dd96b"] and "swap" not in by["3fd1b7093f47892e"], "their own item: nothing to put right"
 
 
+def test_held_items():
+    """bug 162 and the found Master Sword in the port: an ocarina a check holds is given as its held item
+    (rando_seed.py OCARINA_HELD), the sword from a pot or a Skulltula as its pick-up (MASTER_PICKUP), and Longshot has no
+    room for either (the test copy, 2026-12-07: "items: no room for 1 Item_HeldOcarina_Fairy"). Willow Woods made the add
+    the real item (host/hos_main.c oot_pot_as); here the check says it, for willow-woods/src/pieces.ts to give"""
+    import tempfile
+    import seed_to_mod
+    with tempfile.TemporaryDirectory() as d:
+        with open(os.path.join(d, "rando_stamp.txt"), "w", encoding="utf-8") as f:
+            f.write("placement 63 seed 7\n")
+        with open(os.path.join(d, "checks.txt"), "w", encoding="utf-8", newline="\n") as f:
+            f.write("Kokiri Forest|Saria, the bridge: her gift|KokiriForest|C|1 2 3|-|1111111111111111|Item_Ocarina_Fairy\n"
+                    "Hyrule Castle|Big chest (Fairy Ocarina), room 1|HyruleCastle|CA|1 2 3|-|2222222222222222|Item_Ocarina_Time\n"
+                    "Market|Pot #3|Market|C|1 2 3|-|3333333333333333|Item_Sword_Master\n"
+                    "Hyrule Field|Piece of Heart, Lon Lon Ranch|HyruleField|C|1 2 3|-|4444444444444444|Item_HeldOcarina_Fairy\n"
+                    "Market|The Master Sword's pedestal: the first trip through time|Market|C|1 2 3|-|5555555555555555|Item_Sword_Master\n"
+                    "Market|Chest (blue rupee), room 2|Market|C|1 2 3|-|6666666666666666|TBox_Rupee_Blue\n")
+        by = {c["id"]: c for c in seed_to_mod.read_seed(d)["checks"]}
+    assert by["1111111111111111"]["swap"] == {"own": "held", "gives": "Item_Ocarina_Fairy"}, by["1111111111111111"]
+    assert by["2222222222222222"]["swap"] == {"own": "held", "gives": "Item_Ocarina_Time"}
+    assert by["3333333333333333"]["swap"] == {"own": "held", "gives": "Weapon_Sword_Master"}
+    assert by["4444444444444444"]["swap"] == {"own": "piece", "gives": "Item_Ocarina_Fairy"}, "a piece's swap gives the real item"
+    assert by["5555555555555555"]["pedestal"] == "Weapon_Sword_Master" and "swap" not in by["5555555555555555"]
+    assert "swap" not in by["6666666666666666"]
+
+
 def test_add_pots():
     import json
     import tempfile

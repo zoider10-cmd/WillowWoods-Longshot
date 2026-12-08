@@ -50,6 +50,14 @@ PEDESTAL = "The Master Sword's pedestal"
 # tools/rando/rando_seed.py writes them: (the name's start, (what the game gives, its own item))
 OWN_GIVES = (("Piece of Heart", ("piece", "Obj_Heart_Piece")), ("Heart Container, ", ("container", "Obj_Heart_Container")),
              ("Fire Arrows, the sun's shot", ("sun", "Item_Arrow_Fire")), ("Ruto's Letter, at the bottom", ("letter", "Item_Bottle_Letter")))
+# (bug 162 and the found Master Sword: the seed gives an ocarina a check holds as its held item (rando_seed.py OCARINA_HELD)
+# and the sword from a pot or a Skulltula as its pick-up (MASTER_PICKUP); the game's add is by that name, which Willow
+# Woods's game code made the real item (host/hos_main.c oot_pot_as), and Longshot has no room for it (the test copy,
+# 2026-12-07: "items: no room for 1 Item_HeldOcarina_Fairy"). checks.txt may name either: the real item is what is given)
+REAL_ITEM = {"Item_Sword_Master": "Weapon_Sword_Master", "Item_HeldOcarina_Fairy": "Item_Ocarina_Fairy",
+             "Item_HeldOcarina_Time": "Item_Ocarina_Time"}
+# (and a check that holds one of these says so: willow-woods/src/pieces.ts gives it after the check when Link lacks it)
+HELD_GIVES = ("Item_Ocarina_Fairy", "Item_Ocarina_Time", "Weapon_Sword_Master")
 SMALL_KEY, BOSS_KEY = "Item_Dungeon_SmallKey", "Item_Dungeon_BossKey"   # (dungeon_items.txt's item column)
 # (and a map's and a compass's, with Maps and compasses: Anywhere: the flag each sets of its dungeon, src/keys.ts)
 DUNGEON_FLAGS = {"Item_Dungeon_Map": "IsGetMap", "Item_Dungeon_Compass": "IsGetCompass"}
@@ -113,11 +121,14 @@ def read_seed(folder):
                     check["hole"] = hole   # (a grotto's check: the hole in the area that leads down to it, where its map draws it)
                 if len(parts) > 7 and parts[7] == TRIFORCE_ITEM:
                     check["piece"] = True
+                item = REAL_ITEM.get(parts[7], parts[7]) if len(parts) > 7 else ""
                 own = next((it for start, it in OWN_GIVES if parts[1].startswith(start)), None)
-                if own and len(parts) > 7 and parts[7] and parts[7] != own[1]:
-                    check["swap"] = {"own": own[0], "gives": parts[7]}   # (willow-woods/src/pieces.ts)
-                if parts[1].startswith(PEDESTAL) and len(parts) > 7 and parts[7]:
-                    check["pedestal"] = parts[7]   # (willow-woods/src/pedestal.ts)
+                if own and item and item != own[1]:
+                    check["swap"] = {"own": own[0], "gives": item}   # (willow-woods/src/pieces.ts)
+                elif item in HELD_GIVES and not shelf and not parts[1].startswith(PEDESTAL):
+                    check["swap"] = {"own": "held", "gives": item}   # (the real item, after the check: pieces.ts)
+                if parts[1].startswith(PEDESTAL) and item:
+                    check["pedestal"] = item   # (willow-woods/src/pedestal.ts)
                 if len(parts) > 7 and parts[7] in UPGRADES and not shelf:   # (a shelf's tier is shelves.ts's, by its actor)
                     check["upgrade"] = parts[7]
                 check["rule"] = parts[5]   # (the Tracker's letters: ways apart by "/", items by ","; "-" none, "?" not known)

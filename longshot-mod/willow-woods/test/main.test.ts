@@ -110,6 +110,7 @@ export default {
     assert.deepEqual(undoOf("piece", was, { ...was, pieces: 2 }), { remove: "Obj_Heart_Piece" });
     assert.deepEqual(undoOf("piece", { ...was, pieces: 3 }, { ...was, pieces: 0, maxLife: 16 }), { maxLife: 12, pieces: 3 }, "the fourth: the heart it made");
     assert.deepEqual(undoOf("container", was, { ...was, maxLife: 16 }), { maxLife: 12 });
+    assert.deepEqual(undoOf("held", was, was), {}, "an ocarina's held item or the sword's pick-up: nothing to take back, at once");
     assert.equal(undoOf("container", was, { ...was, maxLife: 12 }), null);
     assert.deepEqual(undoOf("sun", was, { ...was, fire: 1 }), { remove: "Item_Arrow_Fire" });
     assert.equal(undoOf("sun", { ...was, fire: 1 }, { ...was, fire: 1 }), null, "had them already: none taken");

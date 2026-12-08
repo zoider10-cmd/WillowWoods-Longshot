@@ -19,7 +19,9 @@ import player from "longshot/player";
 import log from "longshot/log";
 import { familyOf } from "./progressive.ts";
 
-export type Own = "piece" | "container" | "sun" | "letter";
+// ("held": a check whose item the game adds under a name Longshot has no room for, an ocarina's held item or the Master
+//  Sword's pick-up (tools/seed_to_mod.py REAL_ITEM): nothing to take back, the real item given after, when Link lacks it)
+export type Own = "piece" | "container" | "sun" | "letter" | "held";
 /** A check whose actor gives its own item where the seed put another (tools/seed_to_mod.py OWN_GIVES). */
 export interface Swap { id: string; name: string; swap: { own: Own; gives: string } }
 
@@ -37,6 +39,7 @@ export const MAX_LIFE = "PlayerStatus.MaxLife";
  *  again (the fourth piece made a heart: none is left to take). */
 export function undoOf(own: Own, before: Life, after: Life): { remove?: string; maxLife?: number; pieces?: number } | null {
   const up = (a: number | null, b: number | null) => a !== null && b !== null && a > b;
+  if (own === "held") return {};   // (the game gave nothing Longshot keeps)
   if (own === "container") return before.maxLife !== null && after.maxLife === before.maxLife + HEART ? { maxLife: before.maxLife } : null;
   if (own === "sun") return up(after.fire, before.fire) ? { remove: FIRE } : null;
   if (own === "letter") return up(after.letter, before.letter) ? { remove: LETTER } : null;
@@ -130,7 +133,10 @@ function putRight(w: { s: Swap; before: Life }, last: boolean): boolean {
     }
   } catch (e) { log.warn(`pieces: ${w.s.name}: ${e}`); }
   const f = familyOf(w.s.swap.gives);
-  if (progressive && f >= 0) done.push("its family's next is progressive.ts's");
+  let has = 0;
+  try { has = w.s.swap.own === "held" ? held(w.s.swap.gives) ?? 0 : 0; } catch { has = 0; }
+  if (has > 0) done.push(`${w.s.swap.gives} held already: nothing given`);
+  else if (progressive && f >= 0) done.push("its family's next is progressive.ts's");
   else {
     void grant(w.s.swap.gives, { key: `swap:${seed}:${w.s.id}` })
       .then((r) => { log.info(`pieces: ${w.s.swap.gives} for ${w.s.name}: ${r}`); return banner(w.s.swap.gives); },
