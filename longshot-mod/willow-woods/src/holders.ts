@@ -22,6 +22,14 @@ export const BOTTLES = ["Item_Bottle", "Item_Bottle_BigPoe", "Item_Bottle_BlueFi
   "Item_Bottle_Milk", "Item_Bottle_Poe", "Item_Bottle_RedPotion"];
 export const BOTTLE_GOT = "IsGet.Item_Bottle";
 
+/** Bottles for the Tracker's rules (bug 156: "Still asked for: a bottle" with one held). Longshot's pouch reads
+ *  Item_Bottle as 0 even with an empty bottle in the menu (the test copy, 2026-12-07: given one, held 0, IsGet 1); Willow
+ *  Woods counted the pouch's bottle slots (host/oot_wheel.c hos_oot_bottles). So 1 when the bottle's got flag is set or a
+ *  bottle of any kind reads held. */
+export function bottleCount(isGet: number | null, have: (item: string) => number | null): number {
+  return isGet === 1 || BOTTLES.some((b) => (have(b) ?? 0) > 0) ? 1 : 0;
+}
+
 /** What to put right from what Link holds: holders to give, bombs to take, whether a bottle is held. */
 export function holderFix(have: (item: string) => number | null): { give: string[]; bombs: number; bottle: boolean } {
   const any = (names: readonly string[]) => names.some((n) => (have(n) ?? 0) > 0);

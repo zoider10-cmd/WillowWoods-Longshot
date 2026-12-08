@@ -10,7 +10,7 @@ import { counts, played, readStats } from "../src/stats.ts";
 import { barOf } from "../src/health.ts";
 import { bossName, heartsOf, shareOf } from "../src/bossbar.tsx";
 import { doorOpens } from "../src/timedoor.ts";
-import { bagNeeded, holderFix } from "../src/holders.ts";
+import { bagNeeded, bottleCount, holderFix } from "../src/holders.ts";
 import { isTrip } from "../src/pedestal.ts";
 import { afterPress, ageMap, ANSWER, atSword, PULL_SPOT, SWORD } from "../src/swordpull.ts";
 import { gives, saleOf, shopAt, type Have as SaleHave, type ShelfCheck } from "../src/sales.ts";
@@ -62,6 +62,14 @@ export default {
     assert.ok(holderFix(have({ Item_Bottle_Milk: 1 })).bottle);
     assert.ok(!holderFix(have({})).bottle);
     assert.deepEqual(holderFix(() => null), { give: [], bombs: 0, bottle: false }, "not known");
+  },
+
+  "bug 156: a bottle counts for the Tracker by its got flag or any bottle held (Longshot reads Item_Bottle as 0)": (game, assert) => {
+    const none = () => 0;
+    assert.equal(bottleCount(1, none), 1, "the flag alone");
+    assert.equal(bottleCount(0, (n) => (n === "Item_Bottle_Milk" ? 1 : 0)), 1, "a filled bottle");
+    assert.equal(bottleCount(0, none), 0);
+    assert.equal(bottleCount(null, () => null), 0, "not known");
   },
 
   "a mod's nuts or sticks with no bag bring the first bag (the ranch piece's nuts were 0/0, 2026-12-07)": (game, assert) => {

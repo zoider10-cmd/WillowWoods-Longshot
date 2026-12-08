@@ -23,6 +23,7 @@ import { doorLines, doorsSays, doorsVersion, startDoors, type Door } from "./doo
 import { startWarp } from "./warp.ts";
 import { BOSS_GO, goToBoss, setBossRooms, startBossDoors } from "./bosses.ts";
 import { startKeys } from "./keys.ts";
+import { BOTTLE_GOT, bottleCount } from "./holders.ts";
 import { played, runStats } from "./stats.ts";
 import { AreaMap, checkOfLabel, loadPictures, mapChecks, mapKey, type LinkPlace } from "./areamap.tsx";
 import player from "longshot/player";
@@ -113,7 +114,9 @@ function readItems(): void {
     let n = 0;
     try {
       // (the first magic is in no pouch: the meter says, as Willow Woods's oot_item_count)
-      n = item === MAGIC_ITEM ? (hasMagic(flags.has(MPMAX) ? flags.get(MPMAX) : null) ? 1 : 0) : held(item) ?? 0;
+      n = item === MAGIC_ITEM ? (hasMagic(flags.has(MPMAX) ? flags.get(MPMAX) : null) ? 1 : 0)
+        : item === "Item_Bottle" ? bottleCount(flags.has(BOTTLE_GOT) ? flags.get(BOTTLE_GOT) : null, held)   // (bug 156)
+        : held(item) ?? 0;
     } catch { n = 0; }
     if ((counts.get(item) ?? 0) !== n) { counts.set(item, n); inputs++; }
   }
