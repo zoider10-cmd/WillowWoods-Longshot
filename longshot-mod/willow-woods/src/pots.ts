@@ -66,6 +66,14 @@ export function takenOf(seen: readonly string[], lying: number): string[] {
   return n ? seen.slice(-n).reverse() : [];
 }
 
+/** Whether a broken pot of NO_POUCH whose pick-up was never seen lying was taken at once: none lies there AT_ONCE seconds
+ * after the break (the item tests, 2026-12-08, Market pot #3: the Triforce Piece fell into Link's hands, "You found a
+ * Triforce Piece!", before a look saw it on the ground, and the pot stayed open: its check never ticked). */
+export const AT_ONCE = 3;
+export function takenAtOnce(seen: boolean | undefined, lying: number, since: number): boolean {
+  return !seen && lying === 0 && since >= AT_ONCE;
+}
+
 const pots = new Map<string, Pot>();
 const collected = new Set<string>();
 const rules = new Map<string, { remove(): boolean }[]>();
@@ -135,6 +143,11 @@ function lookLying(): void {
     const seen = mine.filter((o) => o.seen);
     const taken = takenOf(seen.map((o) => o.id), lying);
     for (const o of seen) o.gone = taken.includes(o.id) ? (o.gone ?? 0) + 1 : 0;
+    for (const o of mine) {
+      if (!takenAtOnce(o.seen, lying, clock - o.at)) continue;
+      open = open.filter((x) => x.id !== o.id);
+      collect(o.id, `${item}_Fall never seen lying: taken at once`);
+    }
     for (const o of seen) {
       if ((o.gone ?? 0) < 2) continue;
       open = open.filter((x) => x.id !== o.id);
