@@ -332,12 +332,20 @@ def use_permissions(toml, repo_toml):
 
 
 def allow_turning(toml):
-    """the dev copy's mod.toml given actors.write, for scn_lib's turn (Link faced to a chest or a counter); the
-    profile's own copy and the players' mod are left as they are"""
+    """the dev copy's mod.toml given actors.write, for scn_lib's turn (Link faced to a chest or a counter), and
+    camera.write, for scn_lib's look (the camera put before a thing for a picture), and actors.pose (src/spin.ts asks
+    for it in play, where a driven run has no one to answer); the profile's own copy and the
+    players' mod are left as they are"""
     with open(toml, encoding="utf-8") as f:
         text = f.read()
-    if '"actors.write"' not in text:
-        text = re.sub(r'(?m)^(permissions = \[)', r'\1"actors.write", ', text, count=1)
+    for perm in ("actors.write", "camera.write", "actors.pose"):
+        listed = re.search(r'(?m)^permissions = \[[^\]]*\]', text)   # (not optionalPermissions: those ask in play)
+        if not listed or '"%s"' % perm not in listed.group(0):
+            text = re.sub(r'(?m)^(permissions = \[)', r'\1"%s", ' % perm, text, count=1)
+        # (and taken out of optionalPermissions: Longshot refuses a mod that lists one in both, and the game never
+        #  started, 2026-12-08)
+        text = re.sub(r'(?m)^(optionalPermissions = \[[^\]]*)\]', lambda m: re.sub(r'"%s",?\s*' % re.escape(perm), "", m.group(1)).rstrip(", ") + "]", text)
+    text = re.sub(r'(?m)^optionalPermissions = \[\s*\][^\n]*\n', "", text)   # (none left: the line goes)
     with open(toml, "w", encoding="utf-8", newline="\n") as f:
         f.write(text)
 
@@ -376,6 +384,10 @@ def run_one(game, name, ini, checks, out_dir, seed=None):
         lines = game.lines()[start:]
         for ln in lines[seen:]:
             m = re.search(r"SCN %s (.*)$" % re.escape(run), ln)
+            if m and m.group(1).startswith("SHOT "):   # (a picture asked for by the scenario: shot(), <name>-<label>.png)
+                label = re.sub(r"[^A-Za-z0-9_-]+", "-", m.group(1)[5:]).strip("-") or "shot"
+                game.bridge("shot", os.path.join(out_dir, "%s-%s.png" % (name, label)).replace("\\", "/"), timeout=60)
+                continue
             if m:
                 ask = v.line(m.group(1), time.time())
                 if ask:

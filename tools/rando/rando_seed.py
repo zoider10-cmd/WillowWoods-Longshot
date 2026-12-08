@@ -4353,7 +4353,18 @@ def pickup_family(item, item_pack):
 # the Lens of Truth hung a metre over it; without the pose, its ASRef and ASInfoRef left out, it lay edge-on at
 # the right height: both seen without a window).
 # (the owner's test 2026-11-26: a Boss Key dropped by a Gold Skulltula lay very small by a Kakariko house: as the Lens)
-PICKUP_SCALES = {"Item_GlassTruth": 1.5, "Item_Gauntlet_Goron": 1.5, "Item_Dungeon_BossKey": 1.5}
+# (the owner on the Longshot port, 2026-12-08: a Boss Key from a pot is small, "make the boss keys slightly larger".
+#  A dungeon's own key is an actor of its own, Item_Dungeon_BossKey_WaterTemple, which the table's exact name missed:
+#  pickup_scale takes a name's own entry, or the entry it starts with and "_")
+PICKUP_SCALES = {"Item_GlassTruth": 1.5, "Item_Gauntlet_Goron": 1.5, "Item_Dungeon_BossKey": 2.0}
+
+
+def pickup_scale(item):
+    """how much larger an item's pick-up is made (PICKUP_SCALES): its own entry, or the entry its name starts with and
+    "_" (a dungeon's own Boss Key, Item_Dungeon_BossKey_WaterTemple); None: as it is"""
+    if item in PICKUP_SCALES:
+        return PICKUP_SCALES[item]
+    return next((k for name, k in PICKUP_SCALES.items() if item.startswith(name + "_")), None)
 
 
 # How an item is got, in its pouch file: "Large" is Link holding it up (the hash of the word, as the game's files have it)
@@ -4578,9 +4589,9 @@ def pickup_pack(item, item_pack, base_pack, base_name=PICKUP_BASE, effects_name=
         sub[1]["DefaultAutoGet"] = (0xD0, struct.pack("<I", 1))
         files[first] = byml_build(sub, sub_version)
     name = part("ModelInfoRef")
-    if name and item in PICKUP_SCALES:
+    if name and pickup_scale(item):
         sub, sub_version = byml_parse(files[name])
-        sub[1]["DebugModelScale"] = ("dict", collections.OrderedDict((axis, (0xD2, struct.pack("<f", PICKUP_SCALES[item]))) for axis in "XYZ"))
+        sub[1]["DebugModelScale"] = ("dict", collections.OrderedDict((axis, (0xD2, struct.pack("<f", pickup_scale(item)))) for axis in "XYZ"))
         files[name] = byml_build(sub, sub_version)
     if first and each_time and not pouch_says("PlayGetEventManyTimes"):
         sub, sub_version = byml_parse(files[first])

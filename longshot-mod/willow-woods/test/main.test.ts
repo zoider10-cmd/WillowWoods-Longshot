@@ -30,7 +30,7 @@ import { hasMagic, jarsFor, meterFor } from "../src/magic.ts";
 import { atWall, fresh, JABU_DOOR, look as jabuLook, type Jabu } from "../src/jabu.ts";
 import { areaHint, hintArea, HEARD_FLAG, nearestStone, type Hint } from "../src/hints.ts";
 import { counted, decide, isStale, OWN, seedOfKey, tellWords } from "../src/staleguard.ts";
-import { isFall, isSkullDrop, nextYaw, TURN } from "../src/spin.ts";
+import { isFall, isSkullDrop, nextYaw, standFor, TURN } from "../src/spin.ts";
 
 export default {
 
@@ -43,6 +43,11 @@ export default {
   "a pot's falling pick-up turns as it lies (bug 211, the owner 2026-12-08: the skull token from a pot doesn't move)": (game, assert) => {
     assert.ok(isFall("Obj_Token_Gold_Fall") && isFall("Item_Bottle_Milk_Fall"));
     assert.ok(!isFall("Obj_Token_Gold") && !isFall("Obj_Rupee_Green") && !isFall("") && !isFall(null), "the game's own");
+    // (the game's own arrows, a pot's: the owner 2026-12-08, "the way they are makes them hard to see")
+    assert.ok(isFall("Obj_ArrowBundle_Medium") && isFall("Obj_ArrowBundle_Large"), "the game's arrows stood and turned");
+    assert.deepEqual(standFor("Item_Boomerang_Fall"), { pitch: 90, roll: 0, lift: 0.2 });
+    assert.deepEqual(standFor("Item_Range_SlingShot_Fall"), { pitch: 0, roll: 90, lift: 0.2 });
+    assert.deepEqual(standFor("Item_Key_Small_Fall"), { pitch: 0, roll: 0, lift: 0 }, "the rest stand as they are");
     assert.equal(nextYaw(0, 1), TURN);
     assert.equal(nextYaw(350, 20 / TURN), 10, "kept within a turn");
     // (a Gold Skulltula's drop: the owner 2026-12-08, "The stick from a gold skull also doesnt spin")

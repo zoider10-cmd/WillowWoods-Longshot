@@ -10,6 +10,8 @@ import player, { setAge, setPosition } from "longshot/player";
 import { grant, held } from "longshot/items";
 import { list, setRotation } from "longshot/actors";
 import log from "longshot/log";
+import camera from "longshot/camera";
+import type { CameraOverride } from "longshot";
 import { goThere } from "./src/goto.ts";
 
 export interface Step {
@@ -178,6 +180,39 @@ export function pressUntil(words: string, buttons: readonly string[], test: () =
     },
     within, anyMode: true,
   };
+}
+
+/** the camera put `back` metres from a thing (and `up` above it), on Link's side, looking at it, until release():
+ *  a picture of something Link's own camera does not face (camera.write: the runner gives it to the test copy only) */
+let view: CameraOverride | null = null;
+export function look(at: () => [number, number, number] | null, words: string, back = 2.5, up = 1.2): Step {
+  return {
+    say: `camera on ${words}`,
+    done: () => {
+      const p = at();
+      if (!p) return false;
+      const me = player.state()?.position;
+      const dx = me ? me.x - p[0] : 1, dz = me ? me.z - p[2] : 0, d = Math.hypot(dx, dz) || 1;
+      try {
+        view ??= camera.override();
+        view.setPosition({ x: p[0] + (dx / d) * back, y: p[1] + up, z: p[2] + (dz / d) * back });
+        view.setTarget({ x: p[0], y: p[1], z: p[2] });
+      } catch (e) { return `the camera could not be moved: ${e}`; }
+      return true;
+    },
+    within: 5, anyMode: true,
+  };
+}
+
+/** the camera given back to the game */
+export function release(): Step {
+  return { say: "the camera given back", done: () => { try { view?.release(); } catch { /* (gone) */ } view = null; return true; }, anyMode: true };
+}
+
+/** a picture taken by the runner (scenario-runs/<time>/<scenario>-<label>.png), then a moment for it */
+export function shot(label: string): Step {
+  let until = 0;
+  return { say: `picture ${label}`, start: () => { say(`SHOT ${label}`); until = now + 1.5; }, done: () => now >= until, anyMode: true };
 }
 
 /** buttons held by the runner (`mod press`), then a moment for the game to answer */

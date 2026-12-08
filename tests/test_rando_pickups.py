@@ -143,6 +143,9 @@ def main():
     check(big["FmdbName"] == "Item_Thing" and all(abs(big["DebugModelScale"][axis] - 1.5) < 1e-6 for axis in "XYZ"),
           "a small item's model is not made larger, or lost what it had")
     check(all(1.0 < k <= 2.0 for k in seed.PICKUP_SCALES.values()), "an item is made smaller, or so large that it hangs far from where it is taken")
+    check(seed.pickup_scale("Item_Dungeon_BossKey_WaterTemple") == seed.PICKUP_SCALES["Item_Dungeon_BossKey"] and
+          seed.pickup_scale("Item_Dungeon_BossKeyRing") is None and seed.pickup_scale("Item_Bottle") is None,
+          "a dungeon's own Boss Key is not made larger as the Boss Key is (the owner 2026-12-08: small from a pot)")
 
     # (a pouch file of its own, for an item whose pouch file is another thing's too: a copy under a new name, the
     # item's actor naming it, the item's own file as it was; and the size table given an entry for the new file)

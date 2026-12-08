@@ -9,6 +9,7 @@ runtime = "js"
 entry = "src/main.ts"
 content = "src/content.ts"
 permissions = ["state.read", "state.write", "items.read", "items.grant", "ui.settings", "ui.hud", "storage", "content.add", "content.read", "actors.read", "actors.write", "gfx.world", "actors.spawn", "actors.remove", "input.read"]
+optionalPermissions = ["actors.pose"]   # (src/spin.ts: a pot's item turned by its model, asked for when one first lies)
 multiplayer = "all"
 
 [game]
