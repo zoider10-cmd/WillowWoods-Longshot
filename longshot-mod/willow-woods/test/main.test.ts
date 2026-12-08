@@ -30,8 +30,16 @@ import { hasMagic, jarsFor, meterFor } from "../src/magic.ts";
 import { atWall, fresh, JABU_DOOR, look as jabuLook, type Jabu } from "../src/jabu.ts";
 import { areaHint, hintArea, HEARD_FLAG, nearestStone, type Hint } from "../src/hints.ts";
 import { counted, decide, isStale, OWN, seedOfKey, tellWords } from "../src/staleguard.ts";
+import { isFall, nextYaw, TURN } from "../src/spin.ts";
 
 export default {
+
+  "a pot's falling pick-up turns as it lies (bug 211, the owner 2026-12-08: the skull token from a pot doesn't move)": (game, assert) => {
+    assert.ok(isFall("Obj_Token_Gold_Fall") && isFall("Item_Bottle_Milk_Fall"));
+    assert.ok(!isFall("Obj_Token_Gold") && !isFall("Obj_Rupee_Green") && !isFall("") && !isFall(null), "the game's own");
+    assert.equal(nextYaw(0, 1), TURN);
+    assert.equal(nextYaw(350, 20 / TURN), 10, "kept within a turn");
+  },
 
   "another seed's grant given again (the owner 2026-12-08, Longshot's shared grant file): taken back, Link's own kept": (game, assert) => {
     assert.equal(seedOfKey("start:588951809:Item_Hookshot"), "588951809");
