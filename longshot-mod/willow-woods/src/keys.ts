@@ -11,40 +11,16 @@
 import { flags, state, update } from "longshot/game";
 import { save } from "longshot/storage";
 import log from "longshot/log";
-import { notify } from "longshot/ui";
 import { KEY_DUNGEONS } from "./logic.ts";
 
 export interface KeyCheck {
-  id: string; folder?: string; name?: string;
+  id: string; folder?: string;
   key?: { dungeon: string; boss: boolean };
   dungeonItem?: { dungeon: string; flag: string };
 }
 
 /** What a check's dungeon item sets: its dungeon, the flag's last part, and whether it is a count. */
 export interface DungeonGot { dungeon: string; flag: string; count: boolean }
-
-// (bug 141, Willow Woods's DUNGEON_WORDS and hos_oot_get_name: a small key from a Kokiri Forest chest said only "You found
-// a small key!", not whose. The get window's words are the game's here (Longshot 4.0 lets no mod change them: bug 229),
-// so a notice says whose, as the mod counts it. A pot's key says it already: its pick-up is the dungeon's own,
-// rando_seed.py DUNGEON_PICKUP)
-const DUNGEON_SAY: Readonly<Record<string, string>> = {
-  InsideTheDekuTree: "the Deku Tree", DodongoCavern: "Dodongo's Cavern", InsideJabuJabuBelly: "Jabu-Jabu's Belly",
-  BottomOfTheWell: "the Bottom of the Well", ForestTemple: "the Forest Temple", FireTemple: "the Fire Temple",
-  IceCavern: "the Ice Cavern", WaterTemple: "the Water Temple", ShadowTemple: "the Shadow Temple",
-  SpiritTemple: "the Spirit Temple", GerudoTrainingGround: "the Gerudo Training Ground", InsideGanonCastle: "Ganon's Castle",
-};
-
-/** The notice for a dungeon item found away from its dungeon (Willow Woods's words), or null: a pot's (its own words). */
-export function awayWords(c: KeyCheck & { name?: string }): string | null {
-  const it = itemOf(c);
-  if (!it || !away(c) || /^Pot #/.test(c.name ?? "")) return null;
-  const d = DUNGEON_SAY[it.dungeon] ?? it.dungeon;
-  if (it.flag === "SmallKeyNum") return `You found a small key for ${d}!`;
-  if (it.flag === "IsGetBossKey") return `You found the boss key of ${d}!`;
-  if (it.flag === "IsGetMap") return `You found the map of ${d}!`;
-  if (it.flag === "IsGetCompass") return `You found the compass of ${d}!`;
-  return null;
-}
 
 const KEY = "keysGiven";
 const EVERY = 30;   // (frames between two looks)
@@ -119,8 +95,6 @@ function give(c: KeyCheck, seenGot: boolean): boolean {
     if (was !== null && was > 0 && !ownHeld) { flags.set(there, it.count ? was - 1 : 0); undone = `, ${there} ${was} -> ${it.count ? was - 1 : 0}`; }
   }
   log.info(`keys: ${it.flag} of ${it.dungeon} from ${c.folder} (${c.id}): ${flag} ${now} -> ${want}${undone}`);
-  const words = seenGot ? awayWords(c) : null;   // (said as it is found, not for one done before the save was loaded)
-  if (words) { try { notify(words, { key: "willow-woods:dungeon-item", seconds: 6 }); } catch { /* (no HUD now) */ } }
   return true;
 }
 
