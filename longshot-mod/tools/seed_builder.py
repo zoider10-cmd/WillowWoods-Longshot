@@ -153,6 +153,63 @@ def seed_number_ok(text):
     return not text or (text.isdigit() and int(text) <= 2147483647)
 
 
+# ---- seed codes: a seed shared (Willow Woods's seed ID, its launcher's Copy and Paste seed ID) ----
+# A code is "WWL1-" and the seed's number, every setting and the starting items, as JSON, zlib-packed and in base64
+# (letters a player can paste in a chat). The same code makes the same seed with the same seed maker: the code says the
+# release it was made with, and a paste from another warns that the items may lie elsewhere.
+CODE_HEAD = "WWL1-"
+
+
+def make_code(seed, settings, start, made_with=None, defaults=None):
+    """a seed code: the seed's number, the settings and the starting items ({id: value}), and the release. A setting at
+    its default (defaults: {id: value}) is left out, and a starting item not ticked: a paste puts those back"""
+    import base64
+    import zlib
+    defaults = defaults or {}
+    kept = {k: v for k, v in settings.items() if k != "rando_seed" and not (k in defaults and defaults[k] == v)}
+    body = {"seed": int(seed), "settings": kept, "start": {k: v for k, v in start.items() if v}}
+    if made_with:
+        body["release"] = made_with
+    raw = zlib.compress(json.dumps(body, separators=(",", ":"), sort_keys=True).encode("utf-8"), 9)
+    return CODE_HEAD + base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
+
+
+def read_code(text):
+    """a seed code's {"seed", "settings", "start", "release"}; ValueError with words a player reads when it is none"""
+    import base64
+    import binascii
+    import zlib
+    text = "".join((text or "").split())   # (a code broken over lines in a chat)
+    if not text.startswith(CODE_HEAD):
+        raise ValueError("it does not start with %s" % CODE_HEAD)
+    data = text[len(CODE_HEAD):]
+    try:
+        body = json.loads(zlib.decompress(base64.urlsafe_b64decode(data + "=" * (-len(data) % 4))).decode("utf-8"))
+    except (binascii.Error, zlib.error, ValueError, UnicodeDecodeError):
+        raise ValueError("it is cut short or changed (copy all of it)")
+    if not isinstance(body, dict) or not isinstance(body.get("seed"), int) or not seed_number_ok(str(body["seed"])) \
+            or not isinstance(body.get("settings"), dict) or not isinstance(body.get("start", {}), dict):
+        raise ValueError("it holds no seed")
+    return {"seed": body["seed"], "settings": body["settings"], "start": body.get("start", {}), "release": body.get("release")}
+
+
+def seed_made(profile):
+    """the seed number of the profile's seed (its rando_stamp.txt), or None when no seed is made"""
+    import re
+    try:
+        with open(os.path.join(profile, *longshot_seed.SEED_MOD[1].split("/"), "rando_stamp.txt"), encoding="utf-8") as f:
+            m = re.search(r"\bseed (\d+)", f.readline())
+    except OSError:
+        return None
+    return int(m.group(1)) if m else None
+
+
+def spoiler_path(profile):
+    """the profile's seed's spoiler.txt, or None"""
+    p = os.path.join(profile, *longshot_seed.SEED_MOD[1].split("/"), "spoiler.txt")
+    return p if os.path.isfile(p) else None
+
+
 # ---- Longshot ----
 
 def no_window():
@@ -538,6 +595,10 @@ def run_window(paths):
     seed_entry.pack(side="left", padx=4)
     ttk.Label(top, text="(empty: a new one each time)").pack(side="left")
     values["rando_seed"] = seed_var
+    code_b = ttk.Button(top, text="Copy seed code")
+    paste_b = ttk.Button(top, text="Paste seed code")
+    code_b.pack(side="left", padx=(12, 4))
+    paste_b.pack(side="left")
     # (the Update button: a package from a release only, which knows its own release: update_check)
     import update_check
     import longshot_play
@@ -650,6 +711,8 @@ def run_window(paths):
     play_b = ttk.Button(bottom, text="Play")
     make_b.pack(side="left")
     play_b.pack(side="left", padx=6)
+    spoiler_b = ttk.Button(bottom, text="Spoiler...")
+    spoiler_b.pack(side="left")
     bar = ttk.Progressbar(bottom, mode="indeterminate", length=160)   # (shown only while the seed tool works)
     status_l = ttk.Label(bottom, textvariable=status)
     status_l.pack(side="left", padx=10)
@@ -689,7 +752,7 @@ def run_window(paths):
 
     def busy(on, words):
         status.set(words)
-        for b in (make_b, play_b, upd_b):
+        for b in (make_b, play_b, upd_b, code_b, paste_b, spoiler_b):
             b.configure(state="disabled" if on else "normal")
         if on:
             bar.pack(side="left", padx=(10, 0), before=status_l)
@@ -791,6 +854,62 @@ def run_window(paths):
         busy(True, "Making the seed (a minute or two; the first one a few minutes more)..." if not play else "Getting ready to play...")
         want = {"settings": now(settings), "start": now(starts)}
         threading.Thread(target=work, args=(play, want), daemon=True).start()
+
+    def copy_code():
+        # (the seed made last, with the settings it was made with: the ones kept for the profile, not the ones changed
+        # since in the window)
+        seed = seed_made(paths.profile)
+        if seed is None:
+            messagebox.showinfo("Seed builder", "No seed is made in this profile yet: make one first, then copy its code.")
+            return
+        kept = longshot_seed.settings_home(paths.profile, paths.longshot, paths.mods or os.path.dirname(settings_dir), retire=False)
+        code = make_code(seed, current(settings, longshot_seed.rows(kept["settings"])),
+                         current(starts, longshot_seed.rows(kept["start"])), release_now, current(settings, []))
+        root.clipboard_clear()
+        root.clipboard_append(code)
+        say("The seed's code is copied (seed %d with its settings): paste it to a friend. Their Paste seed code makes the same "
+            "seed with the same version of Willow Woods for Longshot." % seed)
+
+    def paste_code():
+        try:
+            text = root.clipboard_get()
+        except tk.TclError:
+            text = ""
+        try:
+            got = read_code(text)
+        except ValueError as e:
+            messagebox.showinfo("Seed builder", "The clipboard has no seed code: %s." % e)
+            return
+        start_ids = {x["id"] for x in starts}
+        unknown = [k for k in list(got["settings"]) + list(got["start"]) if k not in values]
+        given = dict(current(settings, []))   # (a setting the code leaves out is at its default)
+        given.update(got["settings"])
+        given.pop("rando_seed", None)
+        for key in values:
+            if key in given:
+                values[key].set(given[key])
+            elif key in start_ids:
+                values[key].set(bool(got["start"].get(key)))
+        seed_var.set(str(got["seed"]))
+        chests_changed()
+        say("Seed code pasted: seed %d and its settings. Press Make a new seed (or Play) to make it." % got["seed"])
+        if got["release"] != release_now:
+            say("It was made with %s, this is %s: the same code may place the items differently."
+                % (got["release"] or "a test build", release_now or "a test build"))
+        if unknown:
+            say("Settings this version does not have were left out: %s." % ", ".join(sorted(unknown)))
+
+    def open_spoiler():
+        path = spoiler_path(paths.profile)
+        if not path:
+            messagebox.showinfo("Seed builder", "No seed is made in this profile yet, so there is no spoiler.")
+            return
+        if messagebox.askyesno("Seed builder", "The spoiler says where every item of this seed is. Open it?"):
+            os.startfile(path)
+
+    code_b.configure(command=copy_code)
+    paste_b.configure(command=paste_code)
+    spoiler_b.configure(command=open_spoiler)
 
     def work(play, want):
         try:

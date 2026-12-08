@@ -724,6 +724,34 @@ def test_shelves():
     assert "shelf" not in by["00000000000000a1"]
 
 
+def test_seed_code():
+    """a seed shared as a code: the seed's number, the settings and the starting items ticked, back as they were"""
+    import seed_builder
+    code = seed_builder.make_code(654209111, {"rando_chests": 3, "rando_keys": 1, "rando_hint": "x"},
+                                  {"rando_start_ks": True, "rando_start_ds": False}, "v0.1.0-pre12")
+    assert code.startswith("WWL1-") and len(code) < 200 and all(c.isalnum() or c in "-_" for c in code), code
+    got = seed_builder.read_code(" " + code[:40] + "\n" + code[40:] + " ")
+    assert got == {"seed": 654209111, "settings": {"rando_chests": 3, "rando_keys": 1, "rando_hint": "x"},
+                   "start": {"rando_start_ks": True}, "release": "v0.1.0-pre12"}, got
+    short = seed_builder.make_code(7, {"rando_chests": 3, "rando_keys": 0, "rando_seed": "7"}, {}, None, {"rando_chests": 0, "rando_keys": 0})
+    assert seed_builder.read_code(short)["settings"] == {"rando_chests": 3}, "a default and the seed's own row left out"
+    for bad, words in (("hello", "does not start"), (code[:-6], "cut short"), ("WWL1-" + "A" * 20, "cut short")):
+        try:
+            seed_builder.read_code(bad)
+        except ValueError as e:
+            assert words in str(e), (bad, e)
+        else:
+            raise AssertionError(bad)
+    with tempfile.TemporaryDirectory() as profile:
+        assert seed_builder.seed_made(profile) is None and seed_builder.spoiler_path(profile) is None
+        seed = os.path.join(profile, "mods", "willow-woods-seed")
+        os.makedirs(seed)
+        with open(os.path.join(seed, "rando_stamp.txt"), "w", encoding="utf-8") as f:
+            f.write("randomizer on, seed 42, chests all\n")
+        with open(os.path.join(seed, "spoiler.txt"), "w", encoding="utf-8") as f:
+            f.write("x")
+        assert seed_builder.seed_made(profile) == 42 and seed_builder.spoiler_path(profile).endswith("spoiler.txt")
+
 def test_ways():
     """a check's way there (check_ways.txt, Willow Woods's Tracker words) is copied with it for the Checks page"""
     import tempfile
