@@ -1,31 +1,40 @@
-// The Master Sword's pedestal gives its item on the first trip through time (25a7177d, src/pedestal.ts): with Shuffle
-// the Master Sword, the trip is a check of the shuffle.
+// The Master Sword's pedestal: a press at the sword is the way through time (src/swordpull.ts: before the Door of Time
+// quest's own step the game takes the press and does nothing; the mod switches the age), and with Shuffle the Master
+// Sword the first trip gives the seed's pedestal item (25a7177d, src/pedestal.ts). Link is put back at the sword.
 // needs: rando_master_sword=1
+// expect-log: sword: pressed at the sword with no answer from the game: adult
 // expect-log: pedestal: the Master Sword's pedestal gives \S+
 // within: 240
-// (2026-12-07, run 191350: put at the pedestal by Go there, Link was thrown back to the Market's gate a moment later
-// with a heart less, as from a fall: the pedestal's room may need the Door of Time walked through. Then a SKIP that
-// says so: the trip is the owner's to try.)
+// (2026-12-07: put at the place the seed keeps, 105.1 m up, Link fell through the temple floor and came back at the
+// Market's gate with a heart less; 1.5 m higher he stood beside the sword and A did nothing. The map's own marker for
+// the pull, Market_Child_Static's DestinationAnchor Dm_TimeTemple_Start, is west of the sword: Link stands there.)
 import { save } from "longshot/storage";
 import { state } from "longshot/game";
 import player from "longshot/player";
-import { age, give, go, has, note, press, skipIf, turn, until, wait, type Step } from "./scn_lib.ts";
+import { age, go, note, press, skipIf, turn, until, wait, type Step } from "./scn_lib.ts";
+import { PULL_SPOT, atSword } from "./src/swordpull.ts";
 
 const C = {{check:The Master Sword's pedestal: the first trip through time}} as { folder: string; at: [number, number, number]; face: [number, number, number]; pedestal: string };
-const STONES = ["Item_Stone_Forest", "Item_Stone_Fire", "Item_Stone_Water"];
-const near = (): boolean => { const p = player.state()?.position; return !!p && Math.hypot(p.x - C.at[0], p.z - C.at[2]) < 3; };
+const AT: [number, number, number] = [PULL_SPOT.x, PULL_SPOT.y, PULL_SPOT.z];
+const there = (): boolean => { const p = player.state()?.position; return !!p && atSword(state().map, p.x, p.z); };
 const steps: Step[] = [
   skipIf("this save made the trip already", () => save.get("pedestal") === true),
   age("child"),
   note("the pedestal's item", () => C.pedestal),
-  ...STONES.map((s) => (has(s) > 0 ? note(`${s} held already`, () => 1) : give(s))),
-  go("the Master Sword's pedestal", C.folder, C.at, "C"), turn(C.face),
-  wait(3),
-  skipIf("Link does not stay at the pedestal when put there (thrown back to the Market's gate): the trip is the owner's to try", () => !near()),
+  go("the Master Sword's pedestal", C.folder, AT, "C"), turn(C.face),
+  wait(2),
+  until("Link at the sword", there, 5),
   press("A"),
-  until("Link an adult (the trip)", () => state().age === "adult", 120, true),
-  until("back in play", () => state().mode === "play" && !state().loading, 120, true),
-  wait(5),
+  until("Link an adult (the trip)", () => state().age === "adult", 60, true),
+  until("back in play in the adult's Market", () => state().mode === "play" && !state().loading && !!state().map?.includes("_Adult"), 60, true),
+  wait(3),
+  until("put back at the sword", there, 10),
   until("the pedestal's item given (the mod's record)", () => save.get("pedestal") === true, 20),
+  // (and back: a press at the sword as an adult makes him a child again)
+  press("A"),
+  until("Link a child again", () => state().age === "child", 60, true),
+  until("back in play in the child's Market", () => state().mode === "play" && !state().loading && !!state().map?.includes("_Child"), 60, true),
+  wait(3),
+  until("put back at the sword", there, 10),
 ];
 export default steps;

@@ -201,6 +201,7 @@ def prepare(test_copy, saves, installed):
     if not installed:
         shutil.rmtree(os.path.join(dev, "src"))
         shutil.copytree(os.path.join(REPO, "willow-woods", "src"), os.path.join(dev, "src"))
+        use_permissions(os.path.join(dev, "mod.toml"), os.path.join(REPO, "willow-woods", "mod.toml"))
     shutil.copy2(os.path.join(SCENARIOS, LIB), dev)
     allow_turning(os.path.join(dev, "mod.toml"))
     return profile, dev
@@ -232,6 +233,22 @@ def grant_again(profile_json, grants):
             m["granted"] = sorted(set(m.get("granted", [])) | set(grants))
     with open(profile_json, "w", encoding="utf-8", newline="\n") as f:
         json.dump(data, f, indent=2)
+
+
+PERMISSIONS = re.compile(r"(?m)^permissions = \[.*\]$")
+
+
+def use_permissions(toml, repo_toml):
+    """the dev copy's mod.toml given the repository's permissions (its src may use one the installed copy lacks: the
+    sword's input.read, 2026-12-07); the game asks the player for a new one once"""
+    with open(repo_toml, encoding="utf-8") as f:
+        want = PERMISSIONS.search(f.read())
+    with open(toml, encoding="utf-8") as f:
+        text = f.read()
+    if want and PERMISSIONS.search(text):
+        text = PERMISSIONS.sub(lambda _m: want.group(0), text, count=1)
+        with open(toml, "w", encoding="utf-8", newline="\n") as f:
+            f.write(text)
 
 
 def allow_turning(toml):

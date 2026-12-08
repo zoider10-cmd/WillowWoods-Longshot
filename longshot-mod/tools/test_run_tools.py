@@ -118,6 +118,13 @@ def test_grants_kept_and_turning_allowed():
         scenario_run.allow_turning(toml)
         with open(toml, encoding="utf-8") as f:
             assert 'permissions = ["actors.write", "state.read"]' in f.read(), "added once"
+        repo = os.path.join(d, "repo.toml")
+        with open(repo, "w", encoding="utf-8") as f:
+            f.write('id = "y"\npermissions = ["state.read", "input.read"]\n')
+        scenario_run.use_permissions(toml, repo)
+        with open(toml, encoding="utf-8") as f:
+            text = f.read()
+        assert text == 'id = "x"\npermissions = ["state.read", "input.read"]\n', text
 
 
 if __name__ == "__main__":
