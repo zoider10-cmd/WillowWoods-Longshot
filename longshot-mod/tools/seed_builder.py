@@ -238,6 +238,229 @@ class Paths:
         return None
 
 
+# ---- the look: light, dark, or as Windows is set (the owner asked for a dark mode, 2026-12-07) ----
+
+# (the dark colours. "note": the grey words under a tab's name; "off": a row Chests Off greys out, dimmer on purpose.
+# tools/test_seed_tools.py test_seed_builder_looks checks each pair a player reads is clear enough)
+DARK = {"bg": "#1f1f1f", "fg": "#e6e6e6", "note": "#a8a8a8", "off": "#767676", "field": "#2d2d2d", "button": "#333333",
+        "hover": "#404040", "border": "#4a4a4a", "select": "#2f5f9e", "selfg": "#ffffff", "help": "#262626", "log": "#181818",
+        "thumb": "#555555", "box": "#383838", "boxline": "#8a8a8a"}
+LIGHT_WORDS = {"note": "#666666", "off": "#999999"}   # (the light look's grey words, as they always were)
+DARK_THEME = "willow-woods-dark"
+LOOKS = (("auto", "Like Windows"), ("light", "Light"), ("dark", "Dark"))   # (the Look list: what is kept, what is shown)
+
+
+def look_names():
+    """the Look list's entries: "Like Windows" on Windows only (elsewhere there is no setting it reads)"""
+    return [(k, n) for k, n in LOOKS if k != "auto" or os.name == "nt"]
+
+
+def look_file():
+    """where the look picked is kept: the player's own settings folder, not the package's (an update unpacks a new
+    folder) nor the profile's (it is the player's choice, whichever profile)"""
+    if os.name == "nt":
+        base = os.environ.get("APPDATA") or os.path.expanduser("~")
+    else:
+        base = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
+    return os.path.join(base, "Willow Woods", "seed-builder.json")
+
+
+def read_look(path=None):
+    """the look kept ("auto", "light" or "dark"); none kept yet: as Windows is set (light elsewhere)"""
+    try:
+        with open(path or look_file(), encoding="utf-8") as f:
+            look = json.load(f).get("look")
+    except (OSError, ValueError, AttributeError):
+        look = None
+    known = [k for k, _n in look_names()]
+    return look if look in known else known[0]
+
+
+def save_look(look, path=None):
+    """the look picked, kept for the next time (the file's other entries left as they are)"""
+    path = path or look_file()
+    kept = {}
+    try:
+        with open(path, encoding="utf-8") as f:
+            kept = json.load(f)
+    except (OSError, ValueError):
+        kept = {}
+    if not isinstance(kept, dict):
+        kept = {}
+    kept["look"] = look
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        json.dump(kept, f, indent=2)
+        f.write("\n")
+
+
+def windows_dark():
+    """Windows is set to dark for apps (Settings, Personalization, Colours: "Choose your app mode")"""
+    if os.name != "nt":
+        return False
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize") as k:
+            return winreg.QueryValueEx(k, "AppsUseLightTheme")[0] == 0
+    except (OSError, ImportError):
+        return False
+
+
+def is_dark(look, windows_is_dark):
+    return look == "dark" or (look == "auto" and windows_is_dark)
+
+
+def dark_theme(c=DARK):
+    """the dark look's ttk theme (made from "clam", the one theme whose colours can all be set on Windows too)"""
+    plain = {"background": c["button"], "foreground": c["fg"], "bordercolor": c["border"], "lightcolor": c["button"],
+             "darkcolor": c["button"]}
+    field = {"fieldbackground": c["field"], "foreground": c["fg"], "insertcolor": c["fg"], "bordercolor": c["border"],
+             "lightcolor": c["field"], "darkcolor": c["field"], "selectbackground": c["select"], "selectforeground": c["selfg"]}
+    return {
+        ".": {"configure": {"background": c["bg"], "foreground": c["fg"], "troughcolor": c["bg"], "bordercolor": c["border"],
+                            "lightcolor": c["bg"], "darkcolor": c["bg"], "focuscolor": c["border"], "selectbackground": c["select"],
+                            "selectforeground": c["selfg"], "fieldbackground": c["field"], "insertcolor": c["fg"]},
+              "map": {"foreground": [("disabled", c["off"])]}},
+        "TLabel": {"configure": {"background": c["bg"], "foreground": c["fg"]}},
+        "Note.TLabel": {"configure": {"foreground": c["note"]}},
+        "Off.TLabel": {"configure": {"foreground": c["off"]}},
+        "TButton": {"configure": dict(plain, padding=(10, 3), focuscolor=c["border"]),
+                    "map": {"background": [("disabled", c["bg"]), ("pressed", c["border"]), ("active", c["hover"])],
+                            "foreground": [("disabled", c["off"])],
+                            "lightcolor": [("active", c["hover"])], "darkcolor": [("active", c["hover"])]}},
+        "TCheckbutton": {"configure": {"background": c["bg"], "foreground": c["fg"], "indicatorbackground": c["box"],
+                                       "indicatorforeground": c["fg"], "focuscolor": c["bg"], "bordercolor": c["boxline"],
+                                       "upperbordercolor": c["boxline"], "lowerbordercolor": c["boxline"]},
+                         "map": {"background": [("active", c["bg"])],
+                                 "indicatorbackground": [("disabled", c["bg"]), ("pressed", c["hover"]), ("active", c["hover"])],
+                                 "indicatorforeground": [("disabled", c["off"])], "foreground": [("disabled", c["off"])]}},
+        "TEntry": {"configure": field, "map": {"fieldbackground": [("disabled", c["bg"])], "foreground": [("disabled", c["off"])]}},
+        "TCombobox": {"configure": dict(field, background=c["button"], arrowcolor=c["fg"]),
+                      "map": {"fieldbackground": [("disabled", c["bg"]), ("readonly", c["field"])],
+                              "foreground": [("disabled", c["off"]), ("readonly", c["fg"])],
+                              "background": [("disabled", c["bg"]), ("active", c["hover"])],
+                              "arrowcolor": [("disabled", c["off"])],
+                              "selectbackground": [("readonly", c["field"])], "selectforeground": [("readonly", c["fg"])]}},
+        "TNotebook": {"configure": {"background": c["bg"], "bordercolor": c["border"], "lightcolor": c["bg"], "darkcolor": c["bg"],
+                                    "tabmargins": (2, 4, 2, 0)}},
+        "TNotebook.Tab": {"configure": {"background": c["field"], "foreground": c["note"], "bordercolor": c["border"],
+                                        "lightcolor": c["field"], "padding": (10, 3)},
+                          "map": {"background": [("selected", c["bg"]), ("active", c["hover"])],
+                                  "foreground": [("selected", c["fg"]), ("active", c["fg"])],
+                                  "lightcolor": [("selected", c["bg"])]}},
+        "TScrollbar": {"configure": {"background": c["thumb"], "troughcolor": c["bg"], "bordercolor": c["bg"], "arrowcolor": c["fg"],
+                                     "lightcolor": c["thumb"], "darkcolor": c["thumb"], "gripcount": 0},
+                       "map": {"background": [("active", c["border"])]}},
+        "TProgressbar": {"configure": {"background": c["select"], "troughcolor": c["field"], "bordercolor": c["border"],
+                                       "lightcolor": c["select"], "darkcolor": c["select"]}},
+    }
+
+
+# (the plain Tk parts ttk's themes don't colour: what each kind takes in the dark look)
+PLAIN = {
+    "top": lambda c: {"background": c["bg"]},
+    "canvas": lambda c: {"background": c["bg"]},
+    "help": lambda c: {"background": c["help"], "foreground": c["fg"]},
+    "text": lambda c: {"background": c["log"], "foreground": c["fg"], "insertbackground": c["fg"],
+                       "selectbackground": c["select"], "selectforeground": c["selfg"]},
+    "list": lambda c: {"background": c["field"], "foreground": c["fg"], "selectbackground": c["select"],
+                       "selectforeground": c["selfg"], "highlightbackground": c["border"], "highlightcolor": c["select"]},
+}
+
+
+class TkPart:
+    """a widget Tk made itself (a combo box's list), by its name: cget and configure as a Python widget's"""
+
+    def __init__(self, near, name):
+        self.tk, self.name = near.tk, name
+        self.tk.call(name, "cget", "-background")   # (no such widget: TclError here, not later)
+
+    def cget(self, key):
+        return self.tk.call(self.name, "cget", "-" + key)
+
+    def configure(self, **kw):
+        for key, value in kw.items():
+            self.tk.call(self.name, "configure", "-" + key, value)
+
+
+class Looks:
+    """the window's look, light or dark, switched while it is open: the ttk theme, the plain Tk parts, the combo boxes'
+    lists, and the title bar (Windows 10 and 11)"""
+
+    def __init__(self, root, look):
+        from tkinter import ttk
+        self.root, self.look, self.style = root, look, ttk.Style(root)
+        self.light = self.style.theme_use()
+        self.parts = []   # ((widget, kind, its light colours))
+        self.dark = None
+        self.style.theme_create(DARK_THEME, parent="clam", settings=dark_theme())
+        self.apply()
+        self.add(root, "top")
+        root.after(3000, self.follow)
+
+    def add(self, w, kind):
+        """a plain Tk part (or a combo box: its list) to colour with the look"""
+        if kind == "combo":   # (its list is Tk's own widget, not one Python made: reached by its name)
+            try:
+                w = TkPart(w, str(w.tk.call("ttk::combobox::PopdownWindow", w)) + ".f.l")
+            except Exception:   # (a Tk without the popdown's usual names: its list left light)
+                return
+            kind = "list"
+        light = {k: w.cget(k) for k in PLAIN[kind](DARK)}
+        self.parts.append((w, kind, light))
+        if self.dark:
+            w.configure(**PLAIN[kind](DARK))
+
+    def apply(self):
+        dark = is_dark(self.look, windows_dark())
+        if dark == self.dark:
+            return
+        self.dark = dark
+        self.style.theme_use(DARK_THEME if dark else self.light)
+        if not dark:
+            for name, colour in LIGHT_WORDS.items():
+                self.style.configure("%s.TLabel" % name.capitalize(), foreground=colour)
+        for w, kind, light in self.parts:
+            try:
+                w.configure(**(PLAIN[kind](DARK) if dark else light))
+            except Exception:   # (a part already closed)
+                pass
+        self.title_bar(self.root)
+
+    def title_bar(self, win):
+        """Windows: the title bar dark too (DWMWA_USE_IMMERSIVE_DARK_MODE: 20, 19 on Windows 10 before 20H1)"""
+        if os.name != "nt":
+            return
+        try:
+            import ctypes
+            win.update_idletasks()
+            hwnd = ctypes.windll.user32.GetParent(win.winfo_id())
+            on = ctypes.c_int(1 if self.dark else 0)
+            for attribute in (20, 19):
+                if ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, attribute, ctypes.byref(on), ctypes.sizeof(on)) == 0:
+                    break
+            if win.winfo_viewable():   # (Windows draws the bar again only when the window changes: a size nudged)
+                w, h = win.winfo_width(), win.winfo_height()
+                win.geometry("%dx%d" % (w + 1, h))
+                win.after(30, lambda: win.geometry("%dx%d" % (w, h)))
+        except (OSError, AttributeError, ValueError):
+            pass
+
+    def pick(self, look):
+        self.look = look
+        try:
+            save_look(look)
+        except OSError:   # (not kept: the look still changes now)
+            pass
+        self.apply()
+
+    def follow(self):
+        """Like Windows: Windows's setting changed while the window is open"""
+        if self.look == "auto":
+            self.apply()
+        self.root.after(3000, self.follow)
+
+
 # ---- the window ----
 
 def run_window(paths):
@@ -249,6 +472,7 @@ def run_window(paths):
     root.title("Willow Woods for Longshot: seed builder")
     root.geometry("880x780")
     root.minsize(640, 480)
+    root.looks = Looks(root, read_look())
 
     if not paths.profile:
         # (none found is no stop: a portable Longshot's profiles are beside it, not in the installed one's folder, and
@@ -322,7 +546,7 @@ def run_window(paths):
     upd_b = ttk.Button(top, text="Check for updates")
     if release_now:
         upd_b.pack(side="right")
-        ttk.Label(top, text=release_now, foreground="#777").pack(side="right", padx=6)
+        ttk.Label(top, text=release_now, style="Note.TLabel").pack(side="right", padx=6)
 
     # the help line: the setting under the mouse
     help_var = tk.StringVar(value="Point at a setting to read what it does.")
@@ -330,6 +554,7 @@ def run_window(paths):
     # its last rows. The owner's second PC, 2026-12-07. Its lines wrap at the window's width)
     help_box = tk.Label(root, textvariable=help_var, height=6, anchor="nw", justify="left", padx=10, pady=4,
                         relief="groove", borderwidth=1, wraplength=820)
+    root.looks.add(help_box, "help")
     help_box.bind("<Configure>", lambda e: help_box.configure(wraplength=max(200, e.width - 24)))
 
     def explain(key):
@@ -344,6 +569,7 @@ def run_window(paths):
         """a frame that scrolls (the mouse wheel over it too)"""
         outer = ttk.Frame(parent)
         canvas = tk.Canvas(outer, highlightthickness=0)
+        root.looks.add(canvas, "canvas")
         bar = ttk.Scrollbar(outer, orient="vertical", command=canvas.yview)
         inner = ttk.Frame(canvas, padding=(10, 6))
         inner.bind("<Configure>", lambda _e: canvas.configure(scrollregion=canvas.bbox("all")))
@@ -377,6 +603,8 @@ def run_window(paths):
             var = tk.StringVar()
             w = ttk.Entry(parent, textvariable=var, width=26)
         w.grid(row=r, column=1, sticky="w", pady=2)
+        if isinstance(w, ttk.Combobox):
+            root.looks.add(w, "combo")
         for x in (label, w):
             x.bind("<Enter>", lambda _e, k=key: explain(k))
         values[key] = var
@@ -385,7 +613,7 @@ def run_window(paths):
     for title, words, rows in placed(settings):
         outer, inner = scrolled(tabs)
         tabs.add(outer, text=title)
-        ttk.Label(inner, text=words, foreground="#666").grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 6))
+        ttk.Label(inner, text=words, style="Note.TLabel").grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 6))
         r = 1
         for entry in rows:
             if entry.startswith("-"):
@@ -397,7 +625,7 @@ def run_window(paths):
         outer, inner = scrolled(tabs)
         tabs.add(outer, text="Starting items")
         ttk.Label(inner, text="A new game starts with the items ticked; they are taken out of the shuffle (a song stays in it).",
-                  foreground="#666").grid(row=0, column=0, columnspan=4, sticky="w", pady=(0, 6))
+                  style="Note.TLabel").grid(row=0, column=0, columnspan=4, sticky="w", pady=(0, 6))
         r = 1
         for heading, ids in start_groups(starts):
             ttk.Label(inner, text=heading, font=("TkDefaultFont", 10, "bold")).grid(row=r, column=0, columnspan=4, sticky="w", pady=(10, 2))
@@ -425,7 +653,16 @@ def run_window(paths):
     bar = ttk.Progressbar(bottom, mode="indeterminate", length=160)   # (shown only while the seed tool works)
     status_l = ttk.Label(bottom, textvariable=status)
     status_l.pack(side="left", padx=10)
+    # (the look: light, dark or as Windows is set, kept for the next time: Looks)
+    look_names_now = look_names()
+    look_box = ttk.Combobox(bottom, values=[n for _k, n in look_names_now], state="readonly", width=13)
+    look_box.current([k for k, _n in look_names_now].index(root.looks.look))
+    look_box.bind("<<ComboboxSelected>>", lambda _e: (look_box.selection_clear(), root.looks.pick(look_names_now[look_box.current()][0])))
+    look_box.pack(side="right")
+    ttk.Label(bottom, text="Look:").pack(side="right", padx=(0, 4))
+    root.looks.add(look_box, "combo")
     log = tk.Text(root, height=5, wrap="word", state="disabled", font=("TkFixedFont", 9))
+    root.looks.add(log, "text")
     log.pack(fill="both", padx=8, pady=(0, 8))
 
     def say(line):
@@ -440,7 +677,7 @@ def run_window(paths):
             if key in NEEDS_CHESTS:
                 state = "disabled" if off else ("readonly" if isinstance(w, ttk.Combobox) else "normal")
                 w.configure(state=state)
-                label.configure(foreground="#999" if off else "")
+                label.configure(style="Off.TLabel" if off else "TLabel")
 
     def now(decls):
         out = {}
@@ -647,6 +884,9 @@ def ask_profile(root, found):
     win = tk.Toplevel(root)
     win.title("Pick a Longshot profile")
     win.transient(root)
+    looks = getattr(root, "looks", None)
+    if looks:
+        looks.add(win, "top")
     ttk.Label(win, padding=10, wraplength=460, justify="left",
               text="Willow Woods is added to one Longshot profile: its mods, its seed and its settings. Use a profile of its "
                    "own (in Longshot's launcher: a new profile, or a copy of yours): saves of other games do not fit a "
@@ -656,6 +896,9 @@ def ask_profile(root, found):
     for name, folder in found:
         box.insert("end", "%s   (%s)" % (name, folder))
     box.pack(fill="both", expand=True, padx=10)
+    if looks:
+        looks.add(box, "list")
+        looks.title_bar(win)
     ttk.Label(win, padding=(10, 6, 10, 0), wraplength=460, justify="left",
               text=("A portable Longshot, or a profile not listed: press Browse... and pick its folder (the portable "
                     "Longshot's folder, or the profile's own)." if found else

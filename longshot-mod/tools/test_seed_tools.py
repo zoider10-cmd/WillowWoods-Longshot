@@ -543,6 +543,42 @@ def test_seed_builder():
     assert not seed_builder.seed_number_ok("2147483648") and not seed_builder.seed_number_ok("-1") and not seed_builder.seed_number_ok("x")
 
 
+def test_seed_builder_looks():
+    import seed_builder
+
+    def contrast(a, b):   # (WCAG's contrast ratio of two "#rrggbb" colours)
+        def lum(c):
+            v = [int(c[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+            v = [x / 12.92 if x <= 0.03928 else ((x + 0.055) / 1.055) ** 2.4 for x in v]
+            return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]
+        hi, lo = sorted((lum(a), lum(b)), reverse=True)
+        return (hi + 0.05) / (lo + 0.05)
+    c = seed_builder.DARK
+    for fg, bg in (("fg", "bg"), ("note", "bg"), ("fg", "field"), ("fg", "button"), ("fg", "hover"), ("fg", "help"),
+                   ("fg", "log"), ("selfg", "select"), ("note", "field"), ("fg", "box")):
+        assert contrast(c[fg], c[bg]) >= 4.5, "the dark look's %s on %s is hard to read" % (fg, bg)
+    assert contrast(c["off"], c["bg"]) >= 3, "a greyed-out row is still readable"
+    theme = seed_builder.dark_theme()
+    for style in ("TLabel", "Note.TLabel", "Off.TLabel", "TButton", "TCheckbutton", "TEntry", "TCombobox", "TNotebook.Tab",
+                  "TScrollbar", "TProgressbar"):
+        assert style in theme, "the dark look leaves %s light" % style
+    assert set(seed_builder.LIGHT_WORDS) == {"note", "off"}
+    assert seed_builder.is_dark("dark", False) and seed_builder.is_dark("auto", True)
+    assert not seed_builder.is_dark("light", True) and not seed_builder.is_dark("auto", False)
+    with tempfile.TemporaryDirectory() as tmp:
+        path = os.path.join(tmp, "Willow Woods", "seed-builder.json")
+        first = seed_builder.look_names()[0][0]
+        assert seed_builder.read_look(path) == first == ("auto" if os.name == "nt" else "light"), "none kept: like Windows"
+        seed_builder.save_look("dark", path)
+        assert seed_builder.read_look(path) == "dark", "the look picked is kept"
+        with open(path, "w", encoding="utf-8") as f:
+            f.write('{"look": "purple", "other": 1}')
+        assert seed_builder.read_look(path) == first, "an unknown look: the first"
+        seed_builder.save_look("light", path)
+        with open(path, encoding="utf-8") as f:
+            assert json.load(f) == {"look": "light", "other": 1}, "the file's other entries kept"
+
+
 def test_pots():
     import tempfile
     import seed_to_mod
