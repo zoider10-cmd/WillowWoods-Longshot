@@ -197,6 +197,28 @@ def test_seed_files():
     assert max(len(text.encode("utf-8")) for text in files.values()) < 262144, "each file is one Longshot reads"
 
 
+def test_seed_past_longshots_limits_is_refused():
+    """a seed whose data Longshot could not read is stopped as it is written, the earlier seed left as it was (the
+    owner's seed of 864 checks, 2026-12-06: a file past 262144 bytes, and the mod had no seed at all)"""
+    import seed_to_mod
+    fine = {"seed": "1", "startItems": [], "flags": {}, "checks": [], "skips": {"KokiriForest": ["a"] * 64}}
+    assert seed_to_mod.over_limits(fine) == []
+    long_skips = dict(fine, skips={"Market": ["e%d" % n for n in range(65)]})
+    assert seed_to_mod.over_limits(long_skips) == ["skips Market: 65 events, past the 64 a map's list holds"]
+    huge = dict(fine, hints=["x" * 300000])
+    over = seed_to_mod.over_limits(huge)
+    assert len(over) == 1 and over[0].startswith("seed.json: ") and "past the 262144" in over[0], over
+    with tempfile.TemporaryDirectory() as mod:
+        seed_to_mod.write_seed(mod, fine)
+        try:
+            seed_to_mod.write_seed(mod, huge)
+        except SystemExit as e:
+            assert "past Longshot's limits" in str(e), e
+        else:
+            raise AssertionError("a seed past the limits is refused")
+        assert seed_to_mod.read_mod_data(mod) == fine, "the earlier seed is left as it was"
+
+
 def test_skip_parents():
     import skip_table
     names = {"Dm_Kokiri_0070", "Dm_Kokiri_0075", "Dm_Kokiri_0000", "Dm_SY_Treasurebox", "KokiriForest_Meet_DekuTree_MeetDekuTree_01"}

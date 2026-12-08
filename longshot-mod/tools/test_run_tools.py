@@ -127,6 +127,77 @@ def test_grants_kept_and_turning_allowed():
         assert text == 'id = "x"\npermissions = ["state.read", "input.read"]\n', text
 
 
+def test_release_checks():
+    """tools/release.py's checks find what slipped into releases before (no release line, a seed, a map picture, this
+    PC's name), and pass a right package"""
+    import json
+    import tempfile
+    import zipfile
+    import release
+    tag = "v0.1.0-pre99"
+    with tempfile.TemporaryDirectory() as d:
+        pkg = os.path.join(d, "pkg")
+        site = os.path.join(pkg, "python", "Lib", "site-packages")
+        data = os.path.join(pkg, "mods", "willow-woods", "data")
+        for folder in (os.path.join(site, "zstandard"), os.path.join(site, "texture2ddecoder"), data, os.path.join(pkg, "tools")):
+            os.makedirs(folder)
+        files = {"VERSION.txt": "Willow Woods for Longshot\nrelease: %s\n" % tag, "Seed builder.bat": "x", "Play Willow Woods.bat": "x",
+                 "README.txt": "x", "LICENSE": "x", os.path.join("tools", "seed_builder.py"): "x",
+                 os.path.join("mods", "willow-woods", "data", "seed.json"): json.dumps({"seed": "none"})}
+        for rel, text in files.items():
+            with open(os.path.join(pkg, rel), "w", encoding="utf-8") as f:
+                f.write(text)
+        assert release.package_problems(pkg, tag) == [], release.package_problems(pkg, tag)
+        assert any("release: v0.1.0-pre98" in b for b in release.package_problems(pkg, "v0.1.0-pre98")), "the wrong tag"
+        with open(os.path.join(data, "seed.json"), "w", encoding="utf-8") as f:
+            json.dump({"seed": "123"}, f)
+        os.makedirs(os.path.join(pkg, "mods", "willow-woods", "maps"))
+        bad = release.package_problems(pkg, tag)
+        assert any("holds a seed" in b for b in bad) and any("maps" in b for b in bad), bad
+        with open(os.path.join(pkg, "tools", "notes.txt"), "w", encoding="utf-8") as f:
+            f.write("made in C:\\Users\\someone\\Hookshot")
+        assert release.scan_private(pkg, ["C:\\Users\\someone", "nobody"]) == [(os.path.join("tools", "notes.txt"), "C:\\Users\\someone")]
+        out = os.path.join(d, "WillowWoodsForLongshot-%s.zip" % tag)
+        names = release.zip_package(pkg, out)
+        assert all(n.startswith("WillowWoodsForLongshot/") for n in names) and release.zip_problems(out, tag) == []
+        wrong = os.path.join(d, "Willow.zip")
+        with zipfile.ZipFile(wrong, "w") as z:
+            z.writestr("pkg/README.txt", "x")
+        assert len(release.zip_problems(wrong, tag)) == 2, "a wrong name and a wrong top folder"
+    words = release.private_words(["extra"])
+    assert "extra" in words and os.path.expanduser("~") in words
+
+
+def test_ls_read_points_the_readers_at_a_profile():
+    import tempfile
+    import time
+    import types
+    import ls_read
+    with tempfile.TemporaryDirectory() as profile:
+        game = os.path.join(profile, "willow-woods-seed-maker", "romfs", "Logic")
+        seed = os.path.join(profile, "mods", "willow-woods-seed", "romfs", "Logic")
+        os.makedirs(game)
+        os.makedirs(seed)
+        for folder in (game, seed):
+            open(os.path.join(folder, "a.ainb"), "w").close()
+        open(os.path.join(game, "b.ainb"), "w").close()
+        fake = types.SimpleNamespace(path_of=lambda rel, modded=False: "the old one")
+        ls_read.point(fake, profile)
+        assert fake.ROMFS == os.path.join(profile, "willow-woods-seed-maker", "romfs")
+        assert fake.path_of("Logic/a.ainb") == os.path.join(game, "a.ainb")
+        assert fake.path_of("Logic/a.ainb", True) == os.path.join(seed, "a.ainb"), "modded: the seed's file first"
+        assert fake.path_of("Logic/b.ainb", True) == os.path.join(game, "b.ainb"), "modded: the game's when the seed has none"
+        saves = os.path.join(profile, "saves", "save", "acc")
+        for n, slot in enumerate(("slot_00", "slot_03")):
+            os.makedirs(os.path.join(saves, slot))
+            path = os.path.join(saves, slot, "progress.sav")
+            open(path, "w").close()
+            os.utime(path, (time.time() + n, time.time() + n))
+        assert ls_read.newest_save(saves).endswith(os.path.join("slot_03", "progress.sav"))
+        assert ls_read.newest_save(saves, "slot_00").endswith(os.path.join("slot_00", "progress.sav"))
+        assert ls_read.newest_save(os.path.join(profile, "none")) is None
+
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_") and callable(fn):

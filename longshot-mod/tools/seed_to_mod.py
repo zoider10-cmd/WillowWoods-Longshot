@@ -258,14 +258,38 @@ def seed_files(data):
     return files
 
 
+# (Longshot's limits a seed's data must keep: a JSON file the script reads of at most JSON_LIMIT bytes (above), and at
+# most SKIP_LIMIT events in one map's list of rules.skips (skip_table.py LIMIT, src/skips.ts). Over either, a seed's mod
+# had no seed at all or played a scene it should skip: so a seed past them is refused as it is written, and the stress
+# test (tools/rando_stress_one.py) says so for every whole seed)
+JSON_LIMIT = 262144
+SKIP_LIMIT = 64
+
+
+def over_limits(data, files=None):
+    """what of a seed's data is past Longshot's limits: ["<file>: <bytes> bytes", "skips <map>: <n> events"], [] when none"""
+    files = seed_files(data) if files is None else files
+    bad = ["%s: %d bytes, past the %d Longshot reads" % (name, len(text.encode("utf-8")), JSON_LIMIT)
+           for name, text in sorted(files.items()) if len(text.encode("utf-8")) > JSON_LIMIT]
+    skips = data.get("skips") or {}
+    bad += ["skips %s: %d events, past the %d a map's list holds" % (m, len(lst), SKIP_LIMIT)
+            for m, lst in sorted(skips.items()) if isinstance(lst, list) and len(lst) > SKIP_LIMIT]
+    return bad
+
+
 def write_seed(mod, data):
-    """the seed's data files written into the script mod's data folder, an earlier seed's parts removed; seed.json's path"""
+    """the seed's data files written into the script mod's data folder, an earlier seed's parts removed; seed.json's path.
+    A seed past Longshot's limits (over_limits) stops with its words before anything is written."""
+    files = seed_files(data)
+    bad = over_limits(data, files)
+    if bad:
+        raise SystemExit("the seed's data is past Longshot's limits, so the mod could not read it:\n- " + "\n- ".join(bad))
     folder = os.path.join(mod, "data")
     os.makedirs(folder, exist_ok=True)
     for name in os.listdir(folder):
         if re.fullmatch(r"checks-\d+\.json", name):
             os.remove(os.path.join(folder, name))
-    for name, text in seed_files(data).items():
+    for name, text in files.items():
         with open(os.path.join(folder, name), "w", encoding="utf-8", newline="\n") as f:
             f.write(text)
     return os.path.join(folder, "seed.json")

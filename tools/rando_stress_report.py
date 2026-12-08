@@ -32,6 +32,8 @@ def outcome(r):
         return "SWEEP ERROR", kind(r["sweep_error"])
     if r.get("exit") not in (0, None):
         return "STOPPED", kind(r.get("exit_message") or "(exit %s, no message)" % r.get("exit"))
+    if r.get("longshot_over"):
+        return "LONGSHOT: SEED PAST ITS LIMITS", kind(" ; ".join(r["longshot_over"]))
     if r.get("missing_gating") or r.get("never_gating"):
         return "LOGIC: GATING ITEM NOT REACHED", kind(" ".join(r.get("missing_gating") or []) + " | " + " ".join(r.get("never_gating") or []))
     if r.get("triforce_in_seed") and r.get("triforce_got", 0) < needed_pieces(r):

@@ -107,6 +107,22 @@ def watched_place(original):
     return place
 
 
+def longshot_limits(seed):
+    """a whole seed's data for the Longshot port (longshot-mod/tools/seed_to_mod.py) against Longshot's limits: its
+    largest file's bytes in REPORT["longshot_json_max"], what is past them in REPORT["longshot_over"]"""
+    try:
+        sys.path.insert(0, os.path.join(os.path.dirname(HERE), "longshot-mod", "tools"))
+        import seed_to_mod
+        data = seed_to_mod.read_seed(seed)
+        files = seed_to_mod.seed_files(data)
+        REPORT["longshot_json_max"] = max(len(t.encode("utf-8")) for t in files.values())
+        over = seed_to_mod.over_limits(data, files)
+        if over:
+            REPORT["longshot_over"] = over
+    except Exception as e:   # (no port beside this checkout, or a seed folder it cannot read: said, not a stop)
+        REPORT["longshot_error"] = "%s: %s" % (type(e).__name__, str(e)[:300])
+
+
 def main():
     start = time.time()
     R.place = watched_place(R.place)
@@ -127,6 +143,8 @@ def main():
         REPORT["crash"] = "%s: %s" % (type(e).__name__, str(e)[:400])
         REPORT["crash_trace"] = traceback.format_exc()[-3000:]
     REPORT["exit"] = code
+    if game and code == 0 and "--dry-run" not in sys.argv:
+        longshot_limits(os.path.join(game, "mods", "rando-seed"))
     REPORT["seconds"] = round(time.time() - start, 1)
     sys.stdout.flush()
     print("STRESS: " + json.dumps(REPORT, sort_keys=True))
