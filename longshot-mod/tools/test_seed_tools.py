@@ -74,6 +74,8 @@ def test_profile_window_whole():
     import seed_builder
     src = inspect.getsource(seed_builder.ask_profile)
     assert "looks.title_bar(win)" in src and src.index("looks.title_bar(win)") > src.index('text="Browse..."'),         "the title bar redrawn after the buttons are in the window"
+    grow = src[src.index("def browse"):]
+    assert grow.index('win.geometry("")') > grow.index("box.configure(height="), "the window grows with the list Browse... fills"
 
 
 def test_lines():

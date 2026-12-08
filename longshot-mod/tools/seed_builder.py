@@ -929,6 +929,7 @@ def ask_profile(root, found):
             found.append(p)
             box.insert("end", "%s   (%s)" % p)
         box.configure(height=min(12, max(3, len(found))))
+        win.geometry("")   # (its own size again, the longer list's: title_bar had set one, 2026-12-07: the buttons cut off)
         first = next(i for i, (_n, f) in enumerate(found) if (more and f == more[0][1]) or (not more and f in known))
         box.selection_clear(0, "end")
         box.selection_set(first)
