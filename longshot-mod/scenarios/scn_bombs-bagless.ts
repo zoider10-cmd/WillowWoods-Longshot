@@ -1,7 +1,7 @@
 // A bomb bundle touched with no Bomb Bag is taken (src/holders.ts bombsTakenBagless, bug 244; the owner 2026-12-08,
 // picture: a Gold Skulltula's bombs stayed on the screen once touched). A bundle is put down 2 m before Link with no
 // Bomb Bag held, Link put on it, and it is gone, with no bombs given.
-// expect-log: holders: Item_BombBundle_Small taken, nothing given (no Bomb Bag)
+// expect-log: holders: Item_BombBundle_Small taken, nothing given \(no Bomb Bag\)
 // within: 90
 import { list, spawn } from "longshot/actors";
 import { state } from "longshot/game";
