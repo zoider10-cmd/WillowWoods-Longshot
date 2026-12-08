@@ -128,6 +128,12 @@ def read_seed(folder):
         h, _, temples = line.partition("|")
         if h in by_id and temples:
             by_id[h]["after"] = [t for t in temples.split(",") if t]
+    # (how to get to a check, Willow Woods's Tracker tab's words (the Ocarina Atlas's): check_ways.txt, "<hash>|<words>",
+    # for the Gold Skulltulas, the Pieces of Heart and the like; shown with the check's row on the Checks page)
+    for line in read_lines(folder, "check_ways.txt"):
+        h, _, way = line.partition("|")
+        if h in by_id and way.strip():
+            by_id[h]["way"] = way.strip()
     # (the keys a check gives: dungeon_items.txt, "<hash>|<dungeon>|<item>"; a rule's K<n>/B<n> is every such check of
     # that dungeon done, gpu/vk/vk_menu.cpp tracker_key_held)
     for line in read_lines(folder, "dungeon_items.txt"):

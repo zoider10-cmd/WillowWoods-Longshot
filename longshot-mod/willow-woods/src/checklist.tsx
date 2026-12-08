@@ -31,6 +31,7 @@ export interface Check extends Partial<Omit<Place, "name">> {
   area: string; name: string; id: string; piece?: boolean;
   upgrade?: string;   // (Progressive items: the upgrade the seed put here, progressive.ts)
   face?: [number, number, number];   // (the check itself, where the area's map draws it: seed_to_mod.py)
+  way?: string;   // (how to get to it, Willow Woods's Tracker words: seed_to_mod.py, check_ways.txt)
   hole?: [number, number, number];   // (a grotto's check: its hole in the area, where the map draws it instead)
   rule?: string; after?: string[]; key?: { dungeon: string; boss: boolean };   // (the Tracker's logic: logic.ts)
   pot?: string; potLook?: string; potActor?: string;   // (a pot of the shuffle: what it holds, the game's pot it was, its own actor: pots.ts)
@@ -272,7 +273,7 @@ function AreaSection({ area, marks, words, hint, filter, junkMode, redraw, here,
   const rows = area.checks.map((c, i) => {
     if (!shown(marks[i], filter)) return null;
     const value = MARK_WORDS[marks[i]] ?? "-";
-    const help = why[i] || undefined;
+    const help = [why[i], c.way?.replace(/\.$/, "")].filter(Boolean).join(". ") || undefined;
     const label = `${i + 1}. ${c.name}`;
     labels.push(label);
     if (junkMode)
@@ -283,7 +284,7 @@ function AreaSection({ area, marks, words, hint, filter, junkMode, redraw, here,
     return c.folder && c.ages && c.at
       ? <Link key={c.id} label={label} value={value} focusKey={`check:${c.id}`}
           help={`${help ? help + ". " : ""}Takes Link to this check: to its map first when he is elsewhere (close the menu to go).`}
-          onPress={() => goThere({ name: c.name, folder: c.folder!, ages: c.ages!, at: c.at! })} />
+          onPress={() => goThere({ name: c.name, folder: c.folder!, ages: c.ages!, at: c.at!, face: c.face })} />
       : <Fact key={c.id} label={label} value={value} />;
   }).filter((r) => r !== null);
   const { folder, elsewhere } = mapChecks(area.checks, here, age);

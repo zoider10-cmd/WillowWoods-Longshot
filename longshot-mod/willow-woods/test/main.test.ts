@@ -5,14 +5,14 @@ import { startTier, UNREAD } from "../src/starttiers.ts";
 import { atBreak, isOwnPot, NO_POUCH, placesOf, potDone, potOf, takenOf } from "../src/pots.ts";
 import { LIMIT, skipsFor } from "../src/skips.ts";
 import { areaMarks, byArea, chestFlag, pieceWords, piecesHeld, shelfDone } from "../src/checklist.tsx";
-import { undoOf, type Life } from "../src/pieces.ts";
+import { guardLife, undoOf, type Life } from "../src/pieces.ts";
 import { doorOpens } from "../src/timedoor.ts";
 import { holderFix } from "../src/holders.ts";
 import { isTrip } from "../src/pedestal.ts";
 import { afterPress, ageMap, ANSWER, atSword, PULL_SPOT, SWORD } from "../src/swordpull.ts";
 import { gives, saleOf, shopAt, type Have as SaleHave, type ShelfCheck } from "../src/sales.ts";
 import { afterWords, inLogic, missingWords, wayHeld, type Have } from "../src/logic.ts";
-import { inFolder, mapFor, SETTLE_SAME, SETTLE_TRAVEL } from "../src/goto.ts";
+import { inFolder, mapFor, SETTLE_SAME, SETTLE_TRAVEL, yawTo } from "../src/goto.ts";
 import { startWin, WON_FLAG } from "../src/win.ts";
 import { shown } from "../src/junk.ts";
 import { bossesFoundIn, doorLine, doorsFoundIn, inBossRoom, type Door } from "../src/doors.ts";
@@ -81,6 +81,21 @@ export default {
     assert.equal(undoOf("sun", { ...was, fire: 1 }, { ...was, fire: 1 }), null, "had them already: none taken");
     assert.deepEqual(undoOf("letter", was, { ...was, letter: 1 }), { remove: "Item_Bottle_Letter" });
     assert.equal(undoOf("piece", { ...was, pieces: null }, was), null, "not known: nothing taken");
+  },
+
+  "Go there turns Link to face the check": (game, assert) => {
+    assert.equal(yawTo([0, 0, 0], [0, 5, 3]), 0, "ahead along +z: yaw 0");
+    assert.equal(yawTo([0, 0, 0], [2, 0, 0]), 90);
+    assert.equal(Math.round(yawTo([1, 0, 1], [0, 0, 0])!), -135);
+    assert.equal(yawTo([1, 2, 3], [1, 9, 3]), null, "right above: no way to face");
+  },
+
+  "a lying piece's heal is taken back for a while, a hit meanwhile stands (bug 4)": (game, assert) => {
+    assert.deepEqual(guardLife(10, 12), { set: 10, held: 10 }, "healed: put back");
+    assert.deepEqual(guardLife(10, 10), { held: 10 });
+    assert.deepEqual(guardLife(10, 6), { held: 6 }, "a hit: it stands, and the most is lower from then");
+    assert.deepEqual(guardLife(6, 8), { set: 6, held: 6 }, "and a heal after the hit is taken back to it");
+    assert.deepEqual(guardLife(10, null), { held: 10 }, "not known: nothing written");
   },
 
   "a shop's shelf bought: the rupees paid, then the item it gives; two items alike marked only when nothing else can be": (game, assert) => {

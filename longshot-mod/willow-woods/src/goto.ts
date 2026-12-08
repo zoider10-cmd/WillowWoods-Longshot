@@ -1,18 +1,30 @@
 // Go there: Link taken to a check (Willow Woods's Tracker tab's Go there, host/hos_main.c: the check's map for his
 // age, then the place the seed keeps for it, rando_seed.py's "where Link is put"). On Longshot it is the world's travel
 // (the game's own map change, as Longshot's Debug tab's Teleport makes it) and then the player's setPosition, once he
-// is in that map in play with no load for a moment.
+// is in that map in play with no load for a moment. Then he is turned to face the check (Willow Woods's Go there did:
+// a chest or a pedestal before him, not behind), by the actors' setRotation on his own actor, for half a second (the
+// game's controller may turn him back once: the scenario runner's turn, scenarios/scn_lib.ts).
 
 import { state, update } from "longshot/game";
 import player, { setPosition } from "longshot/player";
 import { destinations, travel } from "longshot/world";
+import { list, setRotation } from "longshot/actors";
 import { notify } from "longshot/ui";
 import log from "longshot/log";
 
 export interface Place {
   name: string; folder: string; ages: string;
   at: [number, number, number];
+  face?: [number, number, number];   // (the check itself, which he is turned to: seed_to_mod.py)
 }
+
+/** The yaw (degrees) that turns Link at `from` to face `to`; null when they are the same spot on the ground. */
+export function yawTo(from: readonly [number, number, number], to: readonly [number, number, number]): number | null {
+  const dx = to[0] - from[0], dz = to[2] - from[2];
+  if (Math.hypot(dx, dz) < 0.05) return null;
+  return (Math.atan2(dx, dz) * 180) / Math.PI;
+}
+const TURN = 0.5;           // (seconds he is turned again each frame after he is put)
 
 /** Whether a map (KokiriForest_Child) is one of a folder's (KokiriForest). */
 export function inFolder(map: string | null, folder: string): boolean {
@@ -41,6 +53,7 @@ const TRACE = 6;            // (seconds after he is put that the log follows him
 
 let going: { place: Place; asked: number; settled: number; travelled: boolean; trying?: boolean; arrive?: () => void } | null = null;
 let trace: { name: string; until: number; next: number } | null = null;
+let facing: { yaw: number; until: number } | null = null;
 let now = 0;                // (seconds of real time since the start, from the frames' dt)
 
 function say(text: string): void {
@@ -77,6 +90,15 @@ export function startGoThere(): void {
 
 function step(f: { dt: number }): void {
   now += f.dt;
+  if (facing) {
+    if (now > facing.until) facing = null;
+    else {
+      try {
+        const me = list({ type: "Player", limit: 1 })[0];
+        if (me) setRotation(me.actor, { yaw: facing.yaw, pitch: 0, roll: 0 });
+      } catch (e) { log.warn(`go there: not turned: ${e}`); facing = null; }
+    }
+  }
   if (trace && now >= trace.next) {
     const st = state();
     const p = player.state()?.position;
@@ -101,6 +123,8 @@ function step(f: { dt: number }): void {
   if (setPosition({ x, y, z })) {
     log.info(`go there: ${going.place.name} at ${x} ${y} ${z}`);
     trace = { name: going.place.name, until: now + TRACE, next: now + 0.5 };
+    const yaw = going.place.face ? yawTo([x, y, z], going.place.face) : null;
+    if (yaw !== null) facing = { yaw, until: now + TURN };
     going = null;
   }
 }

@@ -724,6 +724,23 @@ def test_shelves():
     assert "shelf" not in by["00000000000000a1"]
 
 
+def test_ways():
+    """a check's way there (check_ways.txt, Willow Woods's Tracker words) is copied with it for the Checks page"""
+    import tempfile
+    import seed_to_mod
+    with tempfile.TemporaryDirectory() as d:
+        def w(name, text):
+            with open(os.path.join(d, name), "w", encoding="utf-8", newline="\n") as f:
+                f.write(text)
+        w("rando_stamp.txt", "placement 63 seed 7\n")
+        w("checks.txt", "Kokiri Forest|A chest|KokiriForest|C|1 2 3|-|00000000000000a1|Item_Token_Gold\n"
+                        "Kokiri Forest|Another|KokiriForest|C|1 2 3|-|00000000000000a2|Item_Token_Gold\n")
+        w("check_ways.txt", "00000000000000a1|Behind the shop. Climb the vines.\n00000000000000ff|A check not in the seed.\n")
+        by = {c["id"]: c for c in seed_to_mod.read_seed(d)["checks"]}
+    assert by["00000000000000a1"]["way"] == "Behind the shop. Climb the vines."
+    assert "way" not in by["00000000000000a2"]
+
+
 
 def test_swaps():
     """a lying piece, a boss's heart, the sun's arrows and Ruto's Letter that the seed made another item say which

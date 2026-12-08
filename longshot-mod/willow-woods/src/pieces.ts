@@ -7,6 +7,9 @@
 // game gave is taken back (a piece, a heart of most life, the arrows, the letter) and the seed's item granted, once (by
 // its key). Seen 2026-12-07 in the test copy: Lon Lon Ranch's piece, the seed's Deku Sticks, gave a Piece of Heart.
 // With Progressive items a family's item is progressive.ts's to give (the check's scene over and the family not moved).
+// A lying piece still heals Link as it is taken (bug 4 again on Longshot): as Willow Woods's game code did (host/hos_main.c
+// oot_piece_heal), for NO_HEAL seconds after it his life is not let rise over what it was before (player.set; a hit
+// taken meanwhile stands, and a fairy or a potion in those seconds is taken back too).
 
 import { flags, state, update } from "longshot/game";
 import { checked, grant, held, remove } from "longshot/items";
@@ -19,7 +22,7 @@ export type Own = "piece" | "container" | "sun" | "letter";
 export interface Swap { id: string; name: string; swap: { own: Own; gives: string } }
 
 /** What Link has that these give: pieces of heart, most life (quarter hearts), Fire Arrows, Ruto's Letter. */
-export interface Life { pieces: number | null; maxLife: number | null; fire: number | null; letter: number | null }
+export interface Life { pieces: number | null; maxLife: number | null; fire: number | null; letter: number | null; life?: number | null }
 
 export const FIRE = "Item_Arrow_Fire";
 export const LETTER = "Item_Bottle_Letter";
@@ -45,13 +48,21 @@ export function undoOf(own: Own, before: Life, after: Life): { remove?: string; 
 function lifeNow(): Life {
   const p = player.state();
   const h = (n: string) => { try { return held(n); } catch { return null; } };
-  return { pieces: h(PIECE) ?? p?.heartPieces ?? null, maxLife: p?.maxLife ?? null, fire: h(FIRE), letter: h(LETTER) };
+  return { pieces: h(PIECE) ?? p?.heartPieces ?? null, maxLife: p?.maxLife ?? null, fire: h(FIRE), letter: h(LETTER), life: p?.life ?? null };
 }
 
 const HISTORY = 40;          // (snapshots, one each EVERY frames: about 6 s at 60 a second)
 const EVERY = 10;
 const AFTER = 45;            // (frames in play after the scene before it is put right)
 const WAIT_MAX = 60 * 90;    // (frames: a check whose scene never ends is given anyway)
+export const NO_HEAL = 15;   // (seconds after a lying piece is taken that Link's life is not let rise: Willow Woods's 15)
+
+/** The heal's guard each frame: Link's life now against the most it may be (held). `set`: the life to write back (it
+ *  rose: the piece's heal); `held`: the most from now on (a hit taken lowers it, and it stands). */
+export function guardLife(held: number, life: number | null): { set?: number; held: number } {
+  if (life === null) return { held };
+  return life > held ? { set: held, held } : { held: life };
+}
 
 let seed = "";
 let progressive = false;
@@ -60,6 +71,8 @@ const history: Life[] = [];
 let frame = 0;
 let inPlay = 0;
 const waiting: { s: Swap; before: Life; at: number }[] = [];
+let noHeal: { until: number; held: number; name: string; told: boolean } | null = null;
+let seconds = 0;
 
 function onChecked(e: { id: string }): void {
   const s = swaps.get(e.id);
@@ -67,6 +80,10 @@ function onChecked(e: { id: string }): void {
   // (the oldest of the last seconds: what Link had before the actor was taken, whatever the order of the events)
   const before = history.length ? history[0] : lifeNow();
   waiting.push({ s, before, at: frame });
+  if (s.swap.own === "piece") {   // (the life it had a moment before: the last snapshot, a sixth of a second at most)
+    const last = history.length ? history[history.length - 1] : lifeNow();
+    if (last.life !== null && last.life !== undefined) noHeal = { until: seconds + NO_HEAL, held: last.life, name: s.name, told: false };
+  }
   log.info(`pieces: ${s.name} taken: it gives ${s.swap.gives}, not the game's own (${s.swap.own})`);
 }
 
@@ -100,11 +117,26 @@ function putRight(w: { s: Swap; before: Life }, last: boolean): boolean {
   return true;
 }
 
-function step(): void {
+function step(f: { dt: number }): void {
   frame++;
+  seconds += f?.dt ?? 1 / 60;
   let mode: string | null = null;
   try { mode = state().mode; } catch { mode = null; }
   inPlay = mode === "play" ? inPlay + 1 : 0;
+  if (noHeal) {
+    if (seconds > noHeal.until) noHeal = null;
+    else if (mode === "play") {
+      let life: number | null = null;
+      try { life = player.state()?.life ?? null; } catch { life = null; }
+      const g = guardLife(noHeal.held, life);
+      noHeal.held = g.held;
+      if (g.set !== undefined) {
+        let ok = false;
+        try { ok = player.set({ life: g.set }); } catch (e) { log.warn(`pieces: the heal not taken back: ${e}`); }
+        if (ok && !noHeal.told) { noHeal.told = true; log.info(`pieces: ${noHeal.name}: its heal taken back (${life} -> ${g.set} quarters)`); }
+      }
+    }
+  }
   if (frame % EVERY === 0 && !waiting.length && player.state()) {
     history.push(lifeNow());
     if (history.length > HISTORY) history.shift();
