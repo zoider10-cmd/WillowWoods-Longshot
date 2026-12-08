@@ -40,8 +40,14 @@ function drop(key: string): void {
   try { b.shape.release(); } catch { /* (gone with its mod) */ }
 }
 
+/** Whether a bar is made for an actor hit: enemies alone (bug 134, Willow Woods's hos_oot_hit: a pot, a rock or a
+ *  cracked wall got one; in the port too, 2026-12-07: "WallCrack hit for 200"). */
+export function isFoe(type: string): boolean {
+  return /^Enemy_/.test(type);
+}
+
 function onDamaged(e: { actor: Parameters<typeof info>[0]; key: string; type: string; amount: number; life: number }): void {
-  if (!get(SETTING) || /^Player/.test(e.type)) return;   // (Link's own hits: his hearts say them)
+  if (!get(SETTING) || !isFoe(e.type)) return;   // (Link's own hits: his hearts say them; a pot or a wall: none)
   log.info(`health bars: ${e.type} hit for ${e.amount}, ${e.life} left`);
   if (e.life <= 0) { drop(e.key); return; }
   let b = bars.get(e.key);

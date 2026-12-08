@@ -7,7 +7,7 @@ import { LIMIT, skipsFor } from "../src/skips.ts";
 import { areaMarks, byArea, chestFlag, pieceWords, piecesHeld, shelfDone } from "../src/checklist.tsx";
 import { bannerWords, guardLife, undoOf, type Life } from "../src/pieces.ts";
 import { counts, played, readStats } from "../src/stats.ts";
-import { barOf } from "../src/health.ts";
+import { barOf, isFoe } from "../src/health.ts";
 import { bossName, heartsOf, shareOf } from "../src/bossbar.tsx";
 import { doorOpens } from "../src/timedoor.ts";
 import { bagNeeded, bottleCount, holderFix } from "../src/holders.ts";
@@ -62,6 +62,11 @@ export default {
     assert.ok(holderFix(have({ Item_Bottle_Milk: 1 })).bottle);
     assert.ok(!holderFix(have({})).bottle);
     assert.deepEqual(holderFix(() => null), { give: [], bombs: 0, bottle: false }, "not known");
+  },
+
+  "bug 134: health bars for enemies alone, not a pot, a rock or a cracked wall": (game, assert) => {
+    assert.ok(isFoe("Enemy_Keese") && isFoe("Enemy_DungeonBoss_Gohma") && isFoe("Enemy_MiddleBoss_DarkLink"));
+    assert.ok(!isFoe("WallCrack") && !isFoe("Obj_Pot") && !isFoe("Player"));
   },
 
   "bug 156: a bottle counts for the Tracker by its got flag or any bottle held (Longshot reads Item_Bottle as 0)": (game, assert) => {
