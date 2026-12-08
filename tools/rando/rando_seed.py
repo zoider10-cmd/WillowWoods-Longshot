@@ -1225,6 +1225,36 @@ def keyring_model_info(files, item, name, fmdb=KEYRING_FMDB):
     return ("ModelInfoRef", ("string", "?" + MODEL_INFO_FILE % name))
 
 
+# (the owner, 2026-12-08: "a unique icon for the keyring", the drawn one) A ring's icon for the pause menu: three keys on a
+# ring in its dungeon's colour, drawn by tools/rando/keyring_icon.py (our own art), written over a copy of the small key's
+# icon file and its shadow's (UI/Tex/Icon/<item>.bntx, UI/Tex/IconSh/<item>_Sh.bntx: the files the game reads an item's icon
+# from by its name; the ring is held in the pouch as itself, Item_Dungeon_SmallKey_<dungeon>). Where the game shows it is
+# not yet seen: a small key is on none of the menu's item pages (2026-12-08's probe, scn_keyring-icon-probe).
+KEYRING_ICON = ("UI/Tex/Icon/%s.bntx", "UI/Tex/IconSh/%s_Sh.bntx")
+KEYRING_ICON_SATURATION = 0.15   # (more than the model's: a flat drawing, no metal's light)
+
+
+def keyring_icons(read, dungeons):
+    """the rings' icons (dungeons: the rings' dungeons): ({a new file's path in romfs, without .zs: its bytes}, {that
+    path: the game's path whose size table entry it takes}). read(rel): a file of the game's"""
+    here = os.path.dirname(os.path.abspath(__file__))
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    import keyring_icon as K
+    made, size_as = {}, {}
+    plain = [(form % SMALL_KEY) for form in KEYRING_ICON]
+    games = [read(path + ".zs") for path in plain]
+    for d in sorted(set(dungeons)):
+        hue, sat = KEYRING_COLOURS[d][1:] if d in KEYRING_COLOURS else (KEYRING_HUE, KEYRING_SATURATION)
+        sat = min(0.95, sat + KEYRING_ICON_SATURATION)
+        name = DUNGEON_PICKUP % (SMALL_KEY, d)
+        for k, (form, game) in enumerate(zip(KEYRING_ICON, games)):
+            path = form % name
+            made[path] = K.icon_file(game, (lambda side, h=hue, s=sat: K.picture(side, h, s)) if k == 0 else K.shadow)
+            size_as[path] = plain[k]
+    return made, size_as
+
+
 def keyring_rows(data, names):
     """one of the lists of actors (SHOP_TABLES) with the rows of these key rings' actors ({name: its ring's model,
     keyring_fmdb's}) naming that model (FmdbName, where a row has one); the rest as they were"""
@@ -15932,6 +15962,10 @@ def main():
     if ring_names:   # (Key rings: the ring's model and texture, and its actors' rows naming it, KEYRING_LOOK)
         try:
             made, size_as = keyring_design(lambda rel: unpack(open(os.path.join(romfs, *rel.split("/")), "rb").read(), zs, dicts), ring_names.values())
+            icons, icons_as = keyring_icons(lambda rel: unpack(open(os.path.join(romfs, *rel.split("/")), "rb").read(), zs, dicts),
+                                            [d for d in ring_counts if DUNGEON_PICKUP % (SMALL_KEY, d) in ring_names])   # (KEYRING_ICON)
+            made.update(icons)
+            size_as.update(icons_as)
             for path, data in made.items():
                 shop_files[path + ".zs"] = data
             pot_size_as.update(size_as)
