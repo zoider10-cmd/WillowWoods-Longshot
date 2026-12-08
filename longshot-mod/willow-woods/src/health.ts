@@ -7,6 +7,7 @@
 import { damaged, died, info, removed } from "longshot/actors";
 import { update } from "longshot/game";
 import { world } from "longshot/gfx";
+import { ray } from "longshot/world";
 import { get } from "longshot/settings";
 import log from "longshot/log";
 import { bossName, dropBoss, showBoss } from "./bossbar.tsx";
@@ -15,7 +16,16 @@ export const SETTING = "health_bars";
 export const BOSS_SETTING = "boss_health";   // (0: a bar, 1: hearts: Willow Woods's Boss health row)
 export const BARS = 10;      // (the bar's length in marks)
 const KEEP = 8;              // (seconds a bar stays after the last hit: Willow Woods's OOT_HEALTH_KEEP_NS)
-const ABOVE = 1.4;           // (metres over the actor's place)
+const ABOVE = 1.4;           // (metres over the actor's place, until its top is found)
+const OVER_TOP = 0.35;       // (metres over the top of its body)
+const LOOK_FROM = 6;         // (metres over its place the ray down starts)
+
+/** The bar's height over an enemy's place, from where a ray cast down hit its body (the owner, 2026-12-08: a ReDead's bar
+ *  at 1.4 m sat in the middle of it, hard to see). null: its own body not hit (the bar stays at ABOVE). */
+export function barHeight(base: number, top: number | null): number | null {
+  if (top === null || top <= base) return null;
+  return Math.max(0.6, top - base + OVER_TOP);
+}
 const MAX_SHOWN = 8;         // (bars at once: Willow Woods's slots)
 
 /** The bar's text and colour for a life of a most: BARS marks, "|" for the life left, "." for the life lost. */
@@ -72,6 +82,16 @@ function onDamaged(e: { actor: Parameters<typeof info>[0]; key: string; type: st
       shape = world.billboard({ x: 0, y: ABOVE, z: 0 }, { text: look.text, color: look.color, background: "#000000a0", pixels: 16 });
       shape.follow(e.actor);
     } catch (err) { log.warn(`health bars: ${err}`); return; }
+    const at = a?.position, key = e.key, made = shape, type = e.type;
+    if (at) {   // (its top: a ray down through characters alone, its own body's hit)
+      try {
+        void ray({ x: at.x, y: at.y + LOOK_FROM, z: at.z }, at, { ground: false, objects: false, water: false, characters: true }).then((h) => {
+          const y = barHeight(at.y, h && h.hit && h.actorKey === key ? h.position.y : null);
+          if (y === null || bars.get(key)?.shape !== made) return;
+          try { made.moveTo({ x: 0, y, z: 0 }); log.info(`health bars: ${type}'s bar at ${y.toFixed(2)} m`); } catch { /* (gone) */ }
+        }, () => { /* (no ray: ABOVE) */ });
+      } catch { /* (no ray this frame: ABOVE) */ }
+    }
     b = { shape, name: null, most, last: now, boss: false };
     bars.set(e.key, b);
     log.info(`health bars: a bar over ${e.type} (${e.life} of ${most})`);

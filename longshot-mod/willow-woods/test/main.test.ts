@@ -7,7 +7,7 @@ import { LIMIT, skipsFor } from "../src/skips.ts";
 import { areaMarks, byArea, chestFlag, pieceWords, piecesHeld, shelfDone } from "../src/checklist.tsx";
 import { bannerWords, guardLife, undoOf, type Life } from "../src/pieces.ts";
 import { counts, played, readStats } from "../src/stats.ts";
-import { barOf, isFoe } from "../src/health.ts";
+import { barHeight, barOf, isFoe } from "../src/health.ts";
 import { bossName, heartsOf, shareOf } from "../src/bossbar.tsx";
 import { doorOpens } from "../src/timedoor.ts";
 import { bagForLying, bagNeeded, bottleCount, holderFix } from "../src/holders.ts";
@@ -93,6 +93,13 @@ export default {
     assert.deepEqual(run(B, "child", [start, start, start, wall, wall]).sends.includes("out"), false, "a child: the game's own way");
     const armed = run(F, "adult", [[20, 103, -24.5]]).s;
     assert.equal(jabuLook(armed, B, "adult", door).s.armed, false, "another map: afresh");
+  },
+
+  "a health bar sits over the top of its enemy's body, not at a fixed height (the owner, 2026-12-08: a ReDead's)": (game, assert) => {
+    assert.ok(Math.abs(barHeight(100, 102.2)! - 2.55) < 1e-9, "a ReDead 2.2 m tall: over its head");
+    assert.equal(barHeight(100, 100.1), 0.6, "a low one: not inside the ground");
+    assert.equal(barHeight(100, null), null, "its body not hit: the fixed height");
+    assert.equal(barHeight(100, 99), null, "a hit under its place");
   },
 
   "bug 87: a Deku Nut or Stick bundle lying by Link with no bag brings the bag": (game, assert) => {
