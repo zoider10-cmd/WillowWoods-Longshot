@@ -30,7 +30,7 @@ import { hasMagic, jarsFor, meterFor } from "../src/magic.ts";
 import { atWall, fresh, JABU_DOOR, look as jabuLook, type Jabu } from "../src/jabu.ts";
 import { areaHint, hintArea, HEARD_FLAG, nearestStone, type Hint } from "../src/hints.ts";
 import { counted, decide, isStale, OWN, seedOfKey, tellWords } from "../src/staleguard.ts";
-import { isFall, nextYaw, TURN } from "../src/spin.ts";
+import { isFall, isSkullDrop, nextYaw, TURN } from "../src/spin.ts";
 
 export default {
 
@@ -45,6 +45,14 @@ export default {
     assert.ok(!isFall("Obj_Token_Gold") && !isFall("Obj_Rupee_Green") && !isFall("") && !isFall(null), "the game's own");
     assert.equal(nextYaw(0, 1), TURN);
     assert.equal(nextYaw(350, 20 / TURN), 10, "kept within a turn");
+    // (a Gold Skulltula's drop: the owner 2026-12-08, "The stick from a gold skull also doesnt spin")
+    const spot = [{ at: { x: 10, y: 5, z: 0 }, ago: 30 }], link = { x: 0, y: 0, z: 0 };
+    assert.ok(isSkullDrop("Item_DekuStickBundle_Small", { x: 10, y: 4, z: 0.5 }, link, spot, true), "a new item where it was");
+    assert.ok(!isSkullDrop("Item_DekuStickBundle_Small", { x: 10, y: 4, z: 0.5 }, link, spot, false), "one there before");
+    assert.ok(!isSkullDrop("Weapon_Sword_Kokiri", { x: 0.3, y: 1, z: 0 }, link, [{ at: { x: 0, y: 1, z: 0 }, ago: 30 }], true), "at Link's hands");
+    assert.ok(!isSkullDrop("Item_DekuStickBundle_Small", { x: 20, y: 4, z: 0 }, link, spot, true), "far from it");
+    assert.ok(!isSkullDrop("Item_DekuStickBundle_Small", { x: 10, y: 4, z: 0 }, link, [{ at: spot[0].at, ago: 60 * 60 }], true), "long after");
+    assert.ok(!isSkullDrop("Obj_Token_Gold", { x: 10, y: 4, z: 0 }, link, spot, true), "the token turns of its own");
   },
 
   "another seed's grant given again (the owner 2026-12-08, Longshot's shared grant file): taken back, Link's own kept": (game, assert) => {
