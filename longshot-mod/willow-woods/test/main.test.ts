@@ -6,6 +6,7 @@ import { atBreak, isOwnPot, NO_POUCH, placesOf, potDone, potOf, takenOf } from "
 import { LIMIT, skipsFor } from "../src/skips.ts";
 import { areaMarks, byArea, chestFlag, pieceWords, piecesHeld, shelfDone } from "../src/checklist.tsx";
 import { guardLife, undoOf, type Life } from "../src/pieces.ts";
+import { counts, played, readStats } from "../src/stats.ts";
 import { doorOpens } from "../src/timedoor.ts";
 import { holderFix } from "../src/holders.ts";
 import { isTrip } from "../src/pedestal.ts";
@@ -81,6 +82,17 @@ export default {
     assert.equal(undoOf("sun", { ...was, fire: 1 }, { ...was, fire: 1 }), null, "had them already: none taken");
     assert.deepEqual(undoOf("letter", was, { ...was, letter: 1 }), { remove: "Item_Bottle_Letter" });
     assert.equal(undoOf("piece", { ...was, pieces: null }, was), null, "not known: nothing taken");
+  },
+
+  "the run's stats: time played in the world, said in words; kept stats read safely": (game, assert) => {
+    assert.ok(counts("play", false) && counts("movie", false));
+    assert.ok(!counts("paused", false) && !counts("title", false) && !counts("play", true), "a pause, the title or a load: not played");
+    assert.equal(played(40), "40 s");
+    assert.equal(played(750), "12 min 30 s");
+    assert.equal(played(3900), "1 h 05 min");
+    assert.deepEqual(readStats({ seconds: 5, deaths: 2, finished: 0 }), { seconds: 5, deaths: 2, finished: 0 });
+    assert.deepEqual(readStats(null), { seconds: 0, deaths: 0, finished: 0 });
+    assert.deepEqual(readStats({ seconds: "x", deaths: -1 }), { seconds: 0, deaths: 0, finished: 0 }, "nonsense: none");
   },
 
   "Go there turns Link to face the check": (game, assert) => {

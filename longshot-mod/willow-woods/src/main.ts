@@ -33,6 +33,7 @@ import { startTimeDoor } from "./timedoor.ts";
 import { startHolders } from "./holders.ts";
 import { startPedestal } from "./pedestal.ts";
 import { startSwordPull } from "./swordpull.ts";
+import { startStats } from "./stats.ts";
 
 export interface StartItem { item: string; ammo?: string; count?: number }
 export interface Seed {
@@ -196,6 +197,7 @@ readSeed().then((v) => {
   const pedestal = (s.checks ?? []).find((c) => c.pedestal)?.pedestal;
   if (pedestal) starts.push(() => startPedestal(s.seed, pedestal));
   starts.push(() => startSwordPull());
+  starts.push(() => startStats(s.seed));
   starts.push(() => startSales((s.checks ?? []).filter((c): c is Check & ShelfCheck => !!c.shelf && !!c.folder)));
   starts.push(() => startChecklist(s.checks ?? [], s.triforce ?? null, s.hints ?? [], s.doors ?? [], s.bosses ?? [], s.bossFlag ?? null, s.keyrings ?? {}));
   starts.push(() => mountChecklist());

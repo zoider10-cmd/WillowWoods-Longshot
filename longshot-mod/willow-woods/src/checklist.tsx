@@ -23,6 +23,7 @@ import { doorLines, doorsSays, doorsVersion, startDoors, type Door } from "./doo
 import { startWarp } from "./warp.ts";
 import { BOSS_GO, goToBoss, setBossRooms } from "./bosses.ts";
 import { startKeys } from "./keys.ts";
+import { played, runStats } from "./stats.ts";
 import { AreaMap, checkOfLabel, loadPictures, mapChecks, mapKey, type LinkPlace } from "./areamap.tsx";
 import player from "longshot/player";
 import { inLogic, LOGIC_ITEMS, STORY_TEMPLES, TEMPLE_SCENES, type Have, type Logic } from "./logic.ts";
@@ -371,7 +372,10 @@ function marksOf(a: Area, l: Map<string, Logic>): { marks: string; words: string
 }
 
 function Checks() {
-  useGame(() => version * 1000003 + junkVersion() * 1009 + hintsVersion() * 31 + doorsVersion() + linkVersion * 7919);
+  // (the run's stats by the minute: a redraw each second would cost a big seed's page its frame time)
+  const run = runStats();
+  useGame(() => version * 1000003 + junkVersion() * 1009 + hintsVersion() * 31 + doorsVersion() + linkVersion * 7919
+    + Math.floor(runStats().seconds / 60) * 104729 + runStats().deaths * 7 + (runStats().finished ? 3 : 0));
   const [, setTick] = useState(0);
   const redraw = () => setTick((n) => n + 1);
   const total = areas.reduce((n, a) => n + a.checks.length, 0);
@@ -387,6 +391,7 @@ function Checks() {
         <Fact label="Checks done" value={`${done.size} of ${total}`} />
         <Progress value={done.size} max={total} />
         <Fact label="In logic now" value={`${now}`} />
+        <Fact label="This run" value={`${played(Math.floor(run.seconds / 60) * 60)} played, ${run.deaths} ${run.deaths === 1 ? "death" : "deaths"}${run.finished ? `, Ganon beaten at ${played(run.finished)}` : ""}`} />
         {triforce ? <Fact label="Triforce Pieces" value={`${pieces} of ${triforce.need}${triforce.total > triforce.need ? ` (${triforce.total} in the seed)` : ""}`} /> : null}
         {triforce && pieces >= triforce.need ? <Note>Every piece needed is found: the seed is won.</Note> : null}
         {/* (three buttons, not a Choice: its dropdown took no click of the mouse in play, 2026-12-06, the keys' Left and
