@@ -193,6 +193,15 @@ class Game:
                            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
         return (r.stdout + r.stderr).strip()
 
+    def answers(self, *args, timeout=60):
+        """whether the game answered the bridge's call with a yes (a wait met in time)"""
+        try:
+            r = subprocess.run([self.longshot, "--profile", self.profile, "mod", *args], cwd=self.dev,
+                               capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
+        except subprocess.TimeoutExpired:
+            return False
+        return r.returncode == 0 and "no game answers" not in (r.stdout + r.stderr)
+
     def running(self):
         out = subprocess.run(["tasklist"], capture_output=True, text=True).stdout.lower()
         return "longshot-game" in out
@@ -222,14 +231,21 @@ class Game:
                              cwd=self.dev, stdout=log, stderr=subprocess.STDOUT,
                              creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
         time.sleep(10)
+        # (the title, or play at once: the test profile may skip the title and load the newest save itself, a setting
+        #  of Longshot's the owner turned on 2026-12-08; then no A is pressed, which would act in play)
+        at = None
         for _ in range(60):
-            if "no game answers" not in self.bridge("wait", "state", "--state", "menu", "--timeout", "150", timeout=170):
+            if self.answers("wait", "state", "--state", "menu", "--timeout", "10"):
+                at = "menu"
                 break
-            time.sleep(5)
+            if self.answers("wait", "in_play", "--timeout", "5"):
+                at = "play"
+                break
         self.wait_allow()
-        for _ in range(3):   # (the title: Continue, then the newest save)
-            time.sleep(3)
-            self.bridge("press", "A", "--frames", "6")
+        if at != "play":
+            for _ in range(3):   # (the title: Continue, then the newest save)
+                time.sleep(3)
+                self.bridge("press", "A", "--frames", "6")
         out = self.bridge("wait", "in_play", "--timeout", "150", timeout=170)
         time.sleep(5)
         return out
