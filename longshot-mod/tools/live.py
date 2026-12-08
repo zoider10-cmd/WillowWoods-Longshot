@@ -41,10 +41,10 @@ def game_for(a, start):
     return sr.Game(a.longshot, profile, dev, probe.log_path), True
 
 
-def run_code(game, code, name="live_do.ts"):
-    with open(os.path.join(game.dev, name), "w", encoding="utf-8", newline="\n") as f:
-        f.write(code)
-    return game.bridge("eval", "-f", name, timeout=60)
+def run_code(game, code):
+    # (sent inline, not as a file in the mod's folder: a file written there reloads the mod, which dropped a Go there
+    #  between its map change and putting Link, the owner 2026-12-07: "it ddint work")
+    return game.bridge("eval", code, timeout=60)
 
 
 def live_lines(game, n):
@@ -71,7 +71,7 @@ def main():
         if not (os.path.isfile(dst) and filecmp.cmp(src, dst, shallow=False)):   # (a changed file reloads the mod)
             shutil.copy2(src, dst)
             time.sleep(3)
-        print(run_code(game, GO, "live_go.ts") or "live lines on")
+        print(run_code(game, GO) or "live lines on")
         print("the live lines: %s (grep LIVE)" % game.log_path)
         return 0
     if a.cmd == "stop":
