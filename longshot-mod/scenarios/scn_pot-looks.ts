@@ -1,6 +1,6 @@
 // How a pot's item looks as it lies (src/spin.ts; the owner 2026-12-08 in the Market guard house: the Boomerang, the
-// Slingshot and the arrows lay flat, hard to see, and did not turn; a Boss Key small). Needs the owner's seed
-// (1344950611): its guard-house pots Pot #19 (the Boomerang), #47 (the Slingshot), #33 (arrows), #25 (a Boss Key).
+// Slingshot and the arrows lay flat, hard to see, and did not turn; a Boss Key small). Each pot is found by what it
+// holds, in the Market (any seed with them there).
 // Each pot: Link 3 m from it, the pot broken, the item's file noted, a picture from beside it twice, then that it stood
 // up (pitch and roll near 0), turned, and stayed where it lay.
 // expect-log: spin: a pot's item turns as it lies
@@ -11,10 +11,11 @@ import { state } from "longshot/game";
 import { held, remove } from "longshot/items";
 import { age, give, go, look, note, pressUntil, put, release, shot, until, wait, type Step } from "./scn_lib.ts";
 
-type Check = { id: string; name: string; folder: string; at: [number, number, number]; potActor?: string };
+type Check = { id: string; name: string; folder: string; at: [number, number, number]; potActor?: string; pot?: string };
 const ALL = {{checks}} as Check[];
-const POTS: [string, string][] = [["efb4af4bbd061f97", "arrows"], ["57816a7ea09f9900", "bosskey"],
-                                  ["ecc84b420a91e3cd", "boomerang"], ["ae9e516c6ca97ea5", "slingshot"]];
+// (each found by what it holds, in the Market: any seed with them there. Pot #33's arrows: a green rupee in the test
+//  copy whatever Link holds; the arrows' look is scn_arrows-look's)
+const POTS: [RegExp, string][] = [[/^Item_Dungeon_BossKey/, "bosskey"], [/^Item_Boomerang/, "boomerang"], [/^Item_Range_SlingShot/, "slingshot"]];
 const MID: [number, number] = [13.6, 57.5];   // (the guard house's floor, x and z)
 let newFiles = "";
 const me = () => list({ type: "Player", limit: 1 })[0];
@@ -82,6 +83,8 @@ const steps: Step[] = [
     return (held("Item_Arrow_Normal") ?? 0) === 0;
   }, within: 5 },
   note("held: bows, quiver, arrows", () => ["Item_Range_Bow", "Weapon_Range_Bow", "Item_Quiver_Small", "Item_Arrow_Normal"].map((n) => `${n}=${held(n)}`).join(" ")),
-  ...POTS.flatMap(([id, label]) => { const c = ALL.find((x) => x.id === id); return c ? onePot(c, label) : [note(`no check ${id}`, () => label)]; }),
+  ...POTS.flatMap(([holds, label]) => { const c = ALL.filter((x) => x.folder === "Market" && !!x.potActor && holds.test(x.pot ?? ""))
+      .sort((a, b) => Math.hypot(a.at[0] - MID[0], a.at[2] - MID[1]) - Math.hypot(b.at[0] - MID[0], b.at[2] - MID[1]))[0];   // (the guard house's first)
+    return c ? onePot(c, label) : [note(`no Market pot holds ${label} in this seed`, () => label)]; }),
 ];
 export default steps;
