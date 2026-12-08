@@ -74,6 +74,13 @@ def main():
     items = [w for w in said if "can be found in" in w]
     check(len(items) == len(set(items)) and not any("Hover Boots" in w for w in items),
           "an item is named twice, or an item that stays where the game has it is named")
+    # (bug 259, the owner's run 2026-12-08: "foolish to look in the Inside the Deku Tree", and a Triforce Piece was there)
+    held2 = [("InsideTheDekuTree", "Item_TriforcePiece", True), ("Graveyard", "Item_Rupee", True), ("ZoraRiver", "Item_Rupee", True)]
+    for r in range(40):
+        for _l, words in S.choose_hints(random.Random(r), held2, gating, labels):
+            check("Deku Tree" not in words, "an area with a Triforce Piece is foolish: %s" % words)
+    check(S.hint_area("InsideTheDekuTree") == "the Deku Tree" and S.hint_area("InsideGanonCastle") == "Ganon's Castle (inside)"
+          and S.hint_area("ForestTemple") == "the Forest Temple", "a dungeon's name in a hint: %s" % S.hint_area("InsideTheDekuTree"))
     # (a stone's line: its opening tags kept, the words wrapped)
     tags = b"\x0e\x00\x00\x03\x00\x02\x00\x01\x00\x0e\x03\x00\x00\x00\x03\x00\x0f\x00\x00"
     data = msbt({"GOSSIP_A_00": tags + b"Old rumor.", "GOSSIP_RumorCommon_01": b"So?"})

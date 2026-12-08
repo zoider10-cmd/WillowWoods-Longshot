@@ -107,3 +107,19 @@ export function startHints(list: readonly Hint[]): void {
   save.loaded.on(() => load());
   update.on(step);
 }
+
+/** The most characters of a heard line on one row of the Tracker's Gossip Stones list: each row is drawn whole, as
+ *  Longshot's own wrapping counted "They say that a Bomb Bag can be found in Zora's Domain." one row high while it took
+ *  two, and the next line was drawn over its second (the owner's picture, 2026-12-08, bug 259). The panel holds about 56. */
+export const HINT_ROW = 46;
+
+/** The words broken into rows of at most `width` characters (a longer word stays whole, on its own row). */
+export function hintRows(words: string, width = HINT_ROW): string[] {
+  const rows: string[] = [];
+  for (const w of words.split(/\s+/).filter(Boolean)) {
+    const last = rows.length - 1;
+    if (last >= 0 && rows[last].length + 1 + w.length <= width) rows[last] += " " + w;
+    else rows.push(w);
+  }
+  return rows;
+}

@@ -4,6 +4,7 @@ import { ammoBack, pickupAmmo, pickupExtra } from "../src/qol.ts";
 import { startTier, UNREAD } from "../src/starttiers.ts";
 import { atBreak, isOwnPot, NO_POUCH, placesOf, potDone, potOf, takenOf } from "../src/pots.ts";
 import { LIMIT, skipsFor } from "../src/skips.ts";
+import { HINT_ROW, hintRows } from "../src/hints.ts";
 import { areaMarks, byArea, chestFlag, pieceWords, piecesHeld, shelfDone, squareDown } from "../src/checklist.tsx";
 import { bannerWords, guardLife, takenByPouch, undoOf, type Life, type Swap } from "../src/pieces.ts";
 import { counts, played, readStats } from "../src/stats.ts";
@@ -272,6 +273,13 @@ export default {
     assert.equal(bannerWords("Braces {{like this}}", null, "X"), "Braces {like this}");
     assert.equal(bannerWords(null, "Deku Nuts", "Item_Nut"), "You got Deku Nuts!", "no words: its name");
     assert.equal(bannerWords("  ", null, "Item_Nut"), "You got Item_Nut!", "nothing known: its game name");
+  },
+  "a heard hint is drawn in rows of its own, none longer than HINT_ROW (bug 259: a wrapped line was drawn over)": (game, assert) => {
+    const rows = hintRows("They say that a Bomb Bag can be found in Zora's Domain.");
+    assert.deepEqual(rows, ["They say that a Bomb Bag can be found in", "Zora's Domain."]);
+    assert.ok(rows.every((r) => r.length <= HINT_ROW));
+    assert.deepEqual(hintRows("short"), ["short"]);
+    assert.deepEqual(hintRows(""), []);
   },
   "Ruto's Letter at the lake's bottom: taken when the letter comes into the pouch there (it has no placement flag, bug 258)": (game, assert) => {
     const letter: Swap = { id: "069478be843d2c62", name: "Ruto's Letter, at the bottom of Lake Hylia", folder: "HyruleField",

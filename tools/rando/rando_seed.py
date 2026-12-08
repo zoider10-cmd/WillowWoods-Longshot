@@ -10519,7 +10519,7 @@ HINT_STONES, HINT_FOOLISH, HINT_WAY = 2, 4, 5
 HINT_WIDTH = 56          # (characters a line of the stone's box holds, as its own lines: about 60)
 HINT_RANDOM = "hints:%d"
 HINTS_FILE = "rando_hints.txt"
-HINTS_VERSION = 1   # (on the stamp: a change of what the hints say writes a seed's stones again)
+HINTS_VERSION = 2   # (on the stamp: a change of what the hints say writes a seed's stones again. 2: no area with a Triforce Piece foolish, HINT_GOAL; the "Inside" dungeons by HINT_NAMES)
 HINT_WORDS = {
     "Item_Melody_ZeldaLullaby": "Zelda's Lullaby", "Item_Melody_EponaSong": "Epona's Song", "Item_Melody_SariaSong": "Saria's Song",
     "Item_Melody_SunSong": "the Sun's Song", "Item_Melody_TimeSong": "the Song of Time", "Item_Melody_StormSong": "the Song of Storms",
@@ -10577,13 +10577,22 @@ def hint_item(item):
     return "the " + spaced(item)
 
 
-HINT_THE = frozenset(("LostWood", "Market", "Graveyard", "HountedWasteland", "InsideTheDekuTree", "BottomOfTheWell", "ForestTemple",
+# (the owner's run 2026-12-08, seed 1305684517: "it is foolish to look in the Inside the Deku Tree", and the Deku Tree,
+#  entered by Jabu-Jabu's door, held a Triforce Piece, with 50 of 50 asked for. A hint names the dungeon itself, wherever
+#  Dungeon entrances put its door; the "Inside" names read as places with "the" put before them)
+HINT_NAMES = {"InsideTheDekuTree": "the Deku Tree", "InsideJabuJabuBelly": "Jabu-Jabu's Belly", "InsideGanonCastle": "Ganon's Castle (inside)"}
+# (what the game is won with: an area holding one is never foolish. Triforce Hunt's pieces are no gating item, yet the hunt
+#  may ask for every one)
+HINT_GOAL = frozenset(("Item_TriforcePiece",))
+HINT_THE = frozenset(("LostWood", "Market", "Graveyard", "HountedWasteland", "BottomOfTheWell", "ForestTemple",
                       "FireTemple", "IceCavern", "WaterTemple", "ShadowTemple", "SpiritTemple", "GerudoTrainingGround", "DesertColossus"))
 HINT_NEVER = frozenset(("DreamWorld",))   # (the boss-rematch area: nothing there is kept, the owner, 2026-11-12)
 
 
 def hint_area(area):
     """an area's name in a hint, with "the" where it is said so"""
+    if area in HINT_NAMES:
+        return HINT_NAMES[area]
     return ("the " if area in HINT_THE else "") + AREA_NAMES.get(area, spaced(area))
 
 
@@ -10601,13 +10610,14 @@ def hint_wrap(words, width=HINT_WIDTH):
 def choose_hints(rng, held, gating, labels, foolish=HINT_FOOLISH, way=HINT_WAY, each=HINT_STONES):
     """[(label, words)]: each hint said by `each` of the stones' labels. held: [(area, item, moved)] of every check of
     the seed (moved: the shuffle put the item there); gating: the items the logic gates the game with. The item hints
-    name a moved gating item, each once; way areas hold a gating item; foolish areas hold none and no token."""
+    name a moved gating item, each once; way areas hold a gating item; foolish areas hold none, no token and no Triforce
+    Piece (HINT_GOAL)."""
     labels = sorted(labels)
     count = len(labels) // each
     held = [(area, item, moved) for area, item, moved in held if area not in HINT_NEVER]
     areas = sorted({area for area, _, _ in held})
     gated = sorted({area for area, item, _ in held if item in gating})
-    empty = [area for area in areas if area not in gated and not any(a == area and item == TOKEN for a, item, _ in held)]
+    empty = [area for area in areas if area not in gated and not any(a == area and (item == TOKEN or item in HINT_GOAL) for a, item, _ in held)]
     ways = rng.sample(gated, min(way, len(gated), count))
     fools = rng.sample(empty, min(foolish, len(empty), count - len(ways)))
     items = sorted({(item, area) for area, item, moved in held if moved and item in gating})

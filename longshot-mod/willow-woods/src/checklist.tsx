@@ -19,7 +19,7 @@ import { startWin } from "./win.ts";
 import { FILTERS, isJunk, junkVersion, shown, startJunk, toggleJunk } from "./junk.ts";
 import { potDone } from "./pots.ts";
 import { pedestalDone } from "./pedestal.ts";
-import { areaHint, heardLines, hintsVersion, hintTotal, startHints, type Hint } from "./hints.ts";
+import { areaHint, heardLines, hintRows, hintsVersion, hintTotal, startHints, type Hint } from "./hints.ts";
 import { doorLines, doorsSays, doorsVersion, startDoors, type Door } from "./doors.ts";
 import { startWarp } from "./warp.ts";
 import { BOSS_GO, goToBoss, setBossRooms, startBossDoors } from "./bosses.ts";
@@ -452,7 +452,11 @@ function Checks() {
       {hintsAll > 0 ? (
         <Section title="Gossip Stones" id="hints" shut value={`${lines.length} of ${hintsAll} heard`}>
           {lines.length === 0 ? <Note tone="muted">Talk to a Gossip Stone and what it says is kept here.</Note> : null}
-          {lines.map((l, i) => <Note key={`hint:${i}`}>{l}</Note>)}
+          {lines.map((l, i) => (
+            <Box key={`hint:${i}`} style={{ flexDirection: "column", padding: { left: 14, right: 14, top: 4, bottom: 4 } }}>
+              {hintRows(l).map((row, k) => <Text key={k} style={{ textWrapMode: "noWrap" }}>{row}</Text>)}
+            </Box>
+          ))}
         </Section>
       ) : null}
       {/* (the owner, 2026-12-08: "need to add the keys and dungeons items you have to the menu": src/dungeonitems.ts) */}
