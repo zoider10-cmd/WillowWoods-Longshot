@@ -29,6 +29,7 @@ import { startQol } from "./qol.ts";
 import { startPots } from "./pots.ts";
 import { startSales, type ShelfCheck } from "./sales.ts";
 import { startPieces, type Swap } from "./pieces.ts";
+import { startGifts, type Gift } from "./gifts.ts";
 import { startTimeDoor } from "./timedoor.ts";
 import { startHolders } from "./holders.ts";
 import { startPedestal } from "./pedestal.ts";
@@ -202,6 +203,7 @@ readSeed().then((v) => {
   starts.push(() => startPots((s.checks ?? []).filter((c) => c.pot && c.folder).map((c) => ({ id: c.id, item: c.pot!, folder: c.folder!, look: c.potLook, actor: c.potActor }))));
   if (s.doorSong) starts.push(() => startTimeDoor());
   if (s.jabuAdult) starts.push(() => startJabu());
+  starts.push(() => startGifts((s.checks ?? []).filter((c): c is Check & Gift => !!c.gift), !!s.progressive));
   starts.push(() => startPieces(s.seed, (s.checks ?? []).filter((c): c is Check & Swap => !!c.swap), !!s.progressive));
   starts.push(() => startHolders(s.seed));
   starts.push(() => startStaleGuard(s.seed, s.startItems.map((it) => it.item)));

@@ -12,6 +12,7 @@ The seed's game files stay a mod of their own (its romfs); this file is all the 
 words are copied: no game file is read or written here.
 """
 import argparse
+import collections
 import json
 import os
 import re
@@ -50,6 +51,7 @@ PEDESTAL = "The Master Sword's pedestal"
 # tools/rando/rando_seed.py writes them: (the name's start, (what the game gives, its own item))
 OWN_GIVES = (("Piece of Heart", ("piece", "Obj_Heart_Piece")), ("Heart Container, ", ("container", "Obj_Heart_Container")),
              ("Fire Arrows, the sun's shot", ("sun", "Item_Arrow_Fire")), ("Ruto's Letter, at the bottom", ("letter", "Item_Bottle_Letter")))
+OWN_ITEMS = frozenset(own[1] for _, own in OWN_GIVES)
 # (bug 162 and the found Master Sword: the seed gives an ocarina a check holds as its held item (rando_seed.py OCARINA_HELD)
 # and the sword from a pot or a Skulltula as its pick-up (MASTER_PICKUP); the game's add is by that name, which Willow
 # Woods's game code made the real item (host/hos_main.c oot_pot_as), and Longshot has no room for it (the test copy,
@@ -61,6 +63,19 @@ HELD_GIVES = ("Item_Ocarina_Fairy", "Item_Ocarina_Time", "Weapon_Sword_Master")
 SMALL_KEY, BOSS_KEY = "Item_Dungeon_SmallKey", "Item_Dungeon_BossKey"   # (dungeon_items.txt's item column)
 # (and a map's and a compass's, with Maps and compasses: Anywhere: the flag each sets of its dungeon, src/keys.ts)
 DUNGEON_FLAGS = {"Item_Dungeon_Map": "IsGetMap", "Item_Dungeon_Compass": "IsGetCompass"}
+# (A character's gift, a lesson, a game's prize, a Business Scrub's sale: no actor of a map, so no flag the game sets for
+# it. Its id is a chest's hash ^ 2 (rando_seed.py GIFT_KEY), a value Willow Woods's game code set when the gift came
+# (host/hos_main.c oot_tracker_item); in Longshot nothing sets it, and no gift was ever ticked on the Checks page (the
+# owner, 2026-12-08, seed 1305684517: "i dont think the adult windmill guy check is working": their save had the
+# windmill's Farore's Wind). So a gift's line carries what it gives (willow-woods/src/gifts.ts). Every line that is not
+# one of these kinds, by its name as rando_seed.py writes it, nor a shelf, is a gift.)
+NOT_GIFTS = ("Chest", "Big chest", "Gold Skulltula", "Pot", "Piece of Heart", "Heart Container, ", "Fire Arrows, the sun's shot",
+             "Ruto's Letter, at the bottom", PEDESTAL)
+
+
+def is_gift(check):
+    """whether a check of read_seed's is a character's gift (NOT_GIFTS)"""
+    return "shelf" not in check and not check["name"].startswith(NOT_GIFTS)
 
 
 def read_lines(folder, name):
@@ -170,6 +185,16 @@ def read_seed(folder):
             if len(parts) >= 3 and parts[2].strip():
                 by_id[parts[1]]["potLook"] = parts[2].strip()   # (the game's pot it was: a collected pot is made it again)
             by_id[parts[1]]["potActor"] = parts[0].strip()      # (its own actor, by which the mod finds it in the map)
+    # (a gift: what it gives, for the Checks page's mark (src/gifts.ts); "giftOnce" when no other check and no start item
+    # gives it, so a save holding it got it there. Not what OWN_GIVES' actors give of their own before the swap: the
+    # lake's letter is taken back, but its IsGet stays)
+    counts = collections.Counter(items.values())
+    started = {s["item"] for s in start}
+    for c in checks:
+        if is_gift(c) and items.get(c["id"]):
+            c["gift"] = REAL_ITEM.get(items[c["id"]], items[c["id"]])
+            if counts[items[c["id"]]] == 1 and c["gift"] not in started and c["gift"] not in OWN_ITEMS and "upgrade" not in c:
+                c["giftOnce"] = True
     out = {"seed": m.group(1) if m else stamp, "stamp": stamp, "startItems": start, "checks": checks}
     # (Key rings: keyrings.txt, "<dungeon>|<the keys its ring is>": a dungeon's small key of the shuffle is its ring)
     rings = {}

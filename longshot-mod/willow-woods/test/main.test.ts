@@ -37,6 +37,7 @@ import { atWall, fresh, JABU_DOOR, look as jabuLook, type Jabu } from "../src/ja
 import { areaHint, hintArea, HEARD_FLAG, nearestStone, type Hint } from "../src/hints.ts";
 import { counted, decide, isStale, OWN, seedOfKey, tellWords } from "../src/staleguard.ts";
 import { isFall, isSkullDrop, nextYaw, standFor, TURN } from "../src/spin.ts";
+import { giftFor, NEAR as GIFT_NEAR, sameGive, swapOf, type Gift } from "../src/gifts.ts";
 
 export default {
 
@@ -299,6 +300,24 @@ export default {
     assert.equal(takenByPouch([letter], was, { ...was, letter: 1 }, "LostWood_Child", there), null, "another map (the letter's own new place): none");
     assert.equal(takenByPouch([letter], was, { ...was, letter: 1 }, "HyruleField_Child", { x: 0, y: 0, z: 0 }), null, "far from it: none");
     assert.equal(takenByPouch([letter, sun], was, { ...was, fire: 1 }, "HyruleField_Child", { x: -199, y: 130, z: 561 }), sun, "the sun's arrows the same way");
+  },
+  "a character's gift is ticked when its item comes near it (the windmill man's Farore's Wind, 2026-12-08)": (game, assert) => {
+    const windmill: Gift = { id: "0e4a45a510ad614a", name: "The windmill man: the Song of Storms", gift: "Item_FaroreWind", giftOnce: true,
+      folder: "KakarikoVillage", face: [1.2, 105.1, 49.5] };
+    const scrub: Gift = { id: "08c44828386468bd", name: "A Business Scrub", gift: "TBox_Rupee_Red", folder: "KakarikoVillage", face: [0, 100, 0] };
+    const scrub2: Gift = { ...scrub, id: "1111111111111111", face: [30, 100, 0] };
+    const at = { x: 2, y: 105, z: 48 }, none = new Set<string>();
+    assert.equal(giftFor([windmill, scrub], none, "Item_FaroreWind", "KakarikoVillage_Adult", at, false), windmill);
+    assert.equal(giftFor([windmill], new Set([windmill.id]), "Item_FaroreWind", "KakarikoVillage_Adult", at, false), null, "done already: none");
+    assert.equal(giftFor([windmill], none, "Item_DinFire", "KakarikoVillage_Adult", at, false), null, "another item: none");
+    assert.equal(giftFor([windmill], none, "Item_FaroreWind", "Market_Child", { x: 500, y: 0, z: 0 }, false), windmill,
+      "elsewhere, but given by nothing else: the one left");
+    assert.equal(giftFor([scrub], none, "TBox_Rupee_Red", "Market_Child", at, false), null, "a rupee elsewhere: not the scrub's");
+    assert.equal(giftFor([scrub], none, "TBox_Rupee_Red", "KakarikoVillage_Child", { x: 0, y: 100, z: GIFT_NEAR + 5 }, false), null, "too far: none");
+    assert.equal(giftFor([scrub, scrub2], none, "TBox_Rupee_Red", "KakarikoVillage_Child", { x: 28, y: 100, z: 0 }, false), scrub2, "the nearest");
+    assert.ok(sameGive("Item_Hookshot", "Item_Longshot", true) && !sameGive("Item_Hookshot", "Item_Longshot", false), "a family's next, with Progressive items");
+    assert.equal(swapOf("swap:1305684517:0e4a45a510ad614a"), "0e4a45a510ad614a");
+    assert.equal(swapOf("pedestal:1305684517"), null);
   },
   "a lying piece, a boss's heart, the sun's arrows, Ruto's Letter: what the game gave is taken back": (game, assert) => {
     const was: Life = { pieces: 1, maxLife: 12, fire: 0, letter: 0 };

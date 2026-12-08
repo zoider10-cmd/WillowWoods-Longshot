@@ -7,6 +7,7 @@
 // host/hos_main.c oot_triforce_hunt: the piece is no item the pouch keeps), on the page and on the screen at each one.
 
 import { hasMagic, MAGIC_ITEM, MPMAX } from "./magic.ts";
+import { giftDone } from "./gifts.ts";
 import { flags, state, update } from "longshot/game";
 import { checked, held } from "longshot/items";
 import { Box, Icon, mount, notify, Scroll, Text, useEffect, useGame, useState } from "longshot/ui";
@@ -42,6 +43,7 @@ export interface Check extends Partial<Omit<Place, "name">> {
   shelf?: { flag: string; item: string; price?: number };   // (a shop's shelf: its "still for sale" flag, its item and price: sales.ts)
   swap?: { own: "piece" | "container" | "sun" | "letter"; gives: string };   // (its actor gives its own item: pieces.ts)
   pedestal?: string;   // (Shuffle the Master Sword: the pedestal's item, given on the first trip through time: pedestal.ts)
+  gift?: string; giftOnce?: boolean;   // (a character's gift: what it gives, and whether nothing else does: gifts.ts)
 }
 export interface Triforce { need: number; total: number }
 export interface Area { name: string; checks: Check[] }
@@ -191,6 +193,8 @@ function isDone(c: Check): boolean {
   if (c.pedestal) return pedestalDone();
   const pot = potDone(c.id);   // (a pot comes back: done by the mod's own record, pots.ts)
   if (pot !== null) return pot;
+  const gift = giftDone(c.id);   // (a character's gift: no flag of the game's, the mod's own record, gifts.ts)
+  if (gift) return true;
   const flag = chestFlag(c);
   if (flag !== null) {
     try { if (flags.has(flag)) return flags.get(flag) === 1; } catch { /* (no game data yet) */ }

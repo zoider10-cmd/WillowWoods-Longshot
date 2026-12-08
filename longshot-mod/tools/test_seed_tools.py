@@ -842,6 +842,35 @@ def test_swaps():
     assert "swap" not in by["baec91d6ed8dd96b"] and "swap" not in by["3fd1b7093f47892e"], "their own item: nothing to put right"
 
 
+def test_gifts():
+    """a character's gift says what it gives (willow-woods/src/gifts.ts: no flag of the game's ticks it), and whether
+    nothing else gives that; a chest, a pot, a piece, the swapped actors and a shelf are no gifts"""
+    import tempfile
+    import seed_to_mod
+    with tempfile.TemporaryDirectory() as d:
+        with open(os.path.join(d, "rando_stamp.txt"), "w", encoding="utf-8") as f:
+            f.write("placement 63 seed 7\n")
+        with open(os.path.join(d, "start_items.txt"), "w", encoding="utf-8") as f:
+            f.write("Item_DinFire\n")
+        with open(os.path.join(d, "checks.txt"), "w", encoding="utf-8", newline="\n") as f:
+            f.write("Kakariko Village|The windmill man: the Song of Storms|KakarikoVillage|A|1.2 105.1 49.5|-|0e4a45a510ad614a|Item_FaroreWind\n"
+                    "Kakariko Village|The man on the roof|KakarikoVillage|CA|1 2 3|-|1e4a45a510ad614a|TBox_Rupee_Red\n"
+                    "Kakariko Village|Chest by the well|KakarikoVillage|CA|1 2 3|-|2e4a45a510ad614a|TBox_Rupee_Red\n"
+                    "Death Mountain Trail|The Great Fairy of Death Mountain Trail|DeathMountainTrail|CA|1 2 3|-|3bf55116610cd9fa|Item_DinFire\n"
+                    "Kakariko Village|Kakariko's shooting gallery|KakarikoVillage|A|1 2 3|-|4e4a45a510ad614a|Item_HeldOcarina_Time\n"
+                    "Lost Woods|The Forest Stage: the Skull Mask|LostWood|C|1 2 3|-|5e4a45a510ad614a|Item_Bottle_Letter\n"
+                    "Hyrule Field|Ruto's Letter, at the bottom of Lake Hylia|HyruleField|C|1 2 3|-|069478be843d2c62|TBox_Rupee_Red\n"
+                    "Market|Pot #3|Market|C|1 2 3|-|6e4a45a510ad614a|Item_Hammer\n")
+        by = {c["id"]: c for c in seed_to_mod.read_seed(d)["checks"]}
+    assert by["0e4a45a510ad614a"]["gift"] == "Item_FaroreWind" and by["0e4a45a510ad614a"].get("giftOnce"), "the windmill (2026-12-08)"
+    assert by["1e4a45a510ad614a"]["gift"] == "TBox_Rupee_Red" and not by["1e4a45a510ad614a"].get("giftOnce"), "a chest gives it too"
+    assert not by["3bf55116610cd9fa"].get("giftOnce"), "a start item"
+    assert by["4e4a45a510ad614a"]["gift"] == "Item_Ocarina_Time", "an ocarina's held item: the real one"
+    assert not by["5e4a45a510ad614a"].get("giftOnce"), "the lake's letter is the game's own there: its IsGet says nothing"
+    for h in ("2e4a45a510ad614a", "069478be843d2c62", "6e4a45a510ad614a"):
+        assert "gift" not in by[h], by[h]["name"]
+
+
 def test_jabu_adult():
     """bug 200 in the port: Jabu-Jabu as an adult's seed leaves jabu_adult.txt beside it (rando_seed.py JABU_ADULT_FLAG),
     and the mod's seed data says so for willow-woods/src/jabu.ts; a seed without it has no jabuAdult"""
