@@ -23,7 +23,30 @@ import { familyOf } from "./progressive.ts";
 //  Sword's pick-up (tools/seed_to_mod.py REAL_ITEM): nothing to take back, the real item given after, when Link lacks it)
 export type Own = "piece" | "container" | "sun" | "letter" | "held";
 /** A check whose actor gives its own item where the seed put another (tools/seed_to_mod.py OWN_GIVES). */
-export interface Swap { id: string; name: string; swap: { own: Own; gives: string } }
+export interface Swap { id: string; name: string; swap: { own: Own; gives: string }; folder?: string; at?: [number, number, number] }
+
+// Ruto's Letter at the bottom of Lake Hylia, and the lake's Fire Arrows, keep no placement flag of their own (the letter is
+// IsGet.Item_Bottle_Letter): items.checked never came for them, and the letter taken there stayed the letter (the owner,
+// 2026-12-08, seed 1305684517: "Took it, got letter"; their log had no "taken" line). So their item rising in the pouch
+// with Link at the check's place (its map's folder, within NEAR_SPOT metres) counts as the check taken.
+export const NEAR_SPOT = 15;
+const BY_POUCH: Partial<Record<Own, "letter" | "fire">> = { letter: "letter", sun: "fire" };
+
+/** The pouch-watched check taken now: a letter/sun swap whose item rose (before -> after) with Link in its folder's map
+ *  and within NEAR_SPOT of it. Null: none. */
+export function takenByPouch(list: readonly Swap[], before: Life, after: Life, map: string | null,
+  link: { x: number; y: number; z: number } | null): Swap | null {
+  if (!map || !link) return null;
+  const folder = map.split("_")[0];
+  for (const s of list) {
+    const k = BY_POUCH[s.swap.own];
+    if (!k || !s.at || s.folder !== folder) continue;
+    const b = before[k], a = after[k];
+    if (a === null || b === null || a <= b) continue;
+    if (Math.hypot(link.x - s.at[0], link.y - s.at[1], link.z - s.at[2]) <= NEAR_SPOT) return s;
+  }
+  return null;
+}
 
 /** What Link has that these give: pieces of heart, most life (quarter hearts), Fire Arrows, Ruto's Letter. */
 export interface Life { pieces: number | null; maxLife: number | null; fire: number | null; letter: number | null; life?: number | null }
@@ -93,6 +116,7 @@ export function guardLife(held: number, life: number | null): { set?: number; he
 let seed = "";
 let progressive = false;
 let swaps = new Map<string, Swap>();
+let pouchWatched: Swap[] = [];
 const history: Life[] = [];
 let frame = 0;
 let inPlay = 0;
@@ -168,7 +192,14 @@ function step(f: { dt: number }): void {
     }
   }
   if (frame % EVERY === 0 && !waiting.length && player.state()) {
-    history.push(lifeNow());
+    const now = lifeNow(), prev = history.length ? history[history.length - 1] : null;
+    if (prev) {
+      let map: string | null = null;
+      try { map = state().map; } catch { map = null; }
+      const s = takenByPouch(pouchWatched, prev, now, map, player.state()?.position ?? null);
+      if (s) { log.info(`pieces: ${s.name}: its item came into the pouch there (no placement flag of its own)`); onChecked({ id: s.id }); }
+    }
+    history.push(now);
     if (history.length > HISTORY) history.shift();
   }
   for (let i = waiting.length - 1; i >= 0; i--) {
@@ -185,6 +216,7 @@ export function startPieces(seedId: string, list: readonly Swap[], isProgressive
   seed = seedId;
   progressive = isProgressive;
   swaps = new Map(list.map((s) => [s.id, s]));
+  pouchWatched = list.filter((s) => BY_POUCH[s.swap.own] && s.at && s.folder);
   checked.on(onChecked);
   update.on(step);
   log.info(`pieces: ${list.length} checks give the seed's item in their own's place`);

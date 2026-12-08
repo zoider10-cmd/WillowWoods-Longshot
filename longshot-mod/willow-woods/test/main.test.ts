@@ -5,7 +5,7 @@ import { startTier, UNREAD } from "../src/starttiers.ts";
 import { atBreak, isOwnPot, NO_POUCH, placesOf, potDone, potOf, takenOf } from "../src/pots.ts";
 import { LIMIT, skipsFor } from "../src/skips.ts";
 import { areaMarks, byArea, chestFlag, pieceWords, piecesHeld, shelfDone, squareDown } from "../src/checklist.tsx";
-import { bannerWords, guardLife, undoOf, type Life } from "../src/pieces.ts";
+import { bannerWords, guardLife, takenByPouch, undoOf, type Life, type Swap } from "../src/pieces.ts";
 import { counts, played, readStats } from "../src/stats.ts";
 import { barHeight, barOf, isFoe } from "../src/health.ts";
 import { bossName, heartsOf, shareOf } from "../src/bossbar.tsx";
@@ -272,6 +272,18 @@ export default {
     assert.equal(bannerWords("Braces {{like this}}", null, "X"), "Braces {like this}");
     assert.equal(bannerWords(null, "Deku Nuts", "Item_Nut"), "You got Deku Nuts!", "no words: its name");
     assert.equal(bannerWords("  ", null, "Item_Nut"), "You got Item_Nut!", "nothing known: its game name");
+  },
+  "Ruto's Letter at the lake's bottom: taken when the letter comes into the pouch there (it has no placement flag, bug 258)": (game, assert) => {
+    const letter: Swap = { id: "069478be843d2c62", name: "Ruto's Letter, at the bottom of Lake Hylia", folder: "HyruleField",
+      at: [-151.6, 125.0, 461.0], swap: { own: "letter", gives: "Item_ScrubBusinessSeed" } };
+    const sun: Swap = { id: "1", name: "Fire Arrows, the sun's shot", folder: "HyruleField", at: [-200, 130, 560], swap: { own: "sun", gives: "Item_Nut" } };
+    const was: Life = { pieces: 0, maxLife: 12, fire: 0, letter: 0 };
+    const there = { x: -150, y: 124, z: 463 };
+    assert.equal(takenByPouch([letter, sun], was, { ...was, letter: 1 }, "HyruleField_Child", there), letter);
+    assert.equal(takenByPouch([letter, sun], was, was, "HyruleField_Child", there), null, "nothing came: none");
+    assert.equal(takenByPouch([letter], was, { ...was, letter: 1 }, "LostWood_Child", there), null, "another map (the letter's own new place): none");
+    assert.equal(takenByPouch([letter], was, { ...was, letter: 1 }, "HyruleField_Child", { x: 0, y: 0, z: 0 }), null, "far from it: none");
+    assert.equal(takenByPouch([letter, sun], was, { ...was, fire: 1 }, "HyruleField_Child", { x: -199, y: 130, z: 561 }), sun, "the sun's arrows the same way");
   },
   "a lying piece, a boss's heart, the sun's arrows, Ruto's Letter: what the game gave is taken back": (game, assert) => {
     const was: Life = { pieces: 1, maxLife: 12, fire: 0, letter: 0 };
