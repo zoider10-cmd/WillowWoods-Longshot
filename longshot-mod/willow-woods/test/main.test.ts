@@ -4,7 +4,7 @@ import { ammoBack, pickupAmmo, pickupExtra } from "../src/qol.ts";
 import { startTier, UNREAD } from "../src/starttiers.ts";
 import { atBreak, isOwnPot, NO_POUCH, placesOf, potDone, potOf, takenOf } from "../src/pots.ts";
 import { LIMIT, skipsFor } from "../src/skips.ts";
-import { areaMarks, byArea, chestFlag, pieceWords, piecesHeld, shelfDone } from "../src/checklist.tsx";
+import { areaMarks, byArea, chestFlag, pieceWords, piecesHeld, shelfDone, squareDown } from "../src/checklist.tsx";
 import { bannerWords, guardLife, undoOf, type Life } from "../src/pieces.ts";
 import { counts, played, readStats } from "../src/stats.ts";
 import { barHeight, barOf, isFoe } from "../src/health.ts";
@@ -33,6 +33,12 @@ import { counted, decide, isStale, OWN, seedOfKey, tellWords } from "../src/stal
 import { isFall, nextYaw, TURN } from "../src/spin.ts";
 
 export default {
+
+  "Square marks a check junk once a press (the owner 2026-12-08: as Willow Woods's Tracker)": (game, assert) => {
+    assert.ok(squareDown(true, false), "pressed");
+    assert.ok(!squareDown(true, true), "held: once");
+    assert.ok(!squareDown(false, true) && !squareDown(false, false), "let go");
+  },
 
   "a pot's falling pick-up turns as it lies (bug 211, the owner 2026-12-08: the skull token from a pot doesn't move)": (game, assert) => {
     assert.ok(isFall("Obj_Token_Gold_Fall") && isFall("Item_Bottle_Milk_Fall"));

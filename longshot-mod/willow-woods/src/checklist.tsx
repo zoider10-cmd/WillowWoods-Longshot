@@ -9,7 +9,8 @@
 import { hasMagic, MAGIC_ITEM, MPMAX } from "./magic.ts";
 import { flags, state, update } from "longshot/game";
 import { checked, held } from "longshot/items";
-import { Box, Icon, mount, notify, Scroll, Text, useGame, useState } from "longshot/ui";
+import { Box, Icon, mount, notify, Scroll, Text, useEffect, useGame, useState } from "longshot/ui";
+import { pad } from "longshot/input";
 import log from "longshot/log";
 import { now } from "longshot/time";
 import { Button, Checkbox, Column, Fact, Field, Link, Note, Progress, Row, Section } from "longshot/ui/kit";
@@ -287,7 +288,7 @@ function AreaSection({ area, marks, words, hint, filter, junkMode, redraw, here,
     // (a check the seed gives a place for is a row that takes Link there; one with none only says it)
     return c.folder && c.ages && c.at
       ? <Link key={c.id} label={label} value={value} focusKey={`check:${c.id}`}
-          help={`${help ? help + ". " : ""}Takes Link to this check: to its map first when he is elsewhere (close the menu to go).`}
+          help={`${help ? help + ". " : ""}Takes Link to this check: to its map first when he is elsewhere (close the menu to go). Square (Y): mark it junk.`}
           onPress={() => goThere({ name: c.name, folder: c.folder!, ages: c.ages!, at: c.at!, face: c.face })} />
       : <Fact key={c.id} label={label} value={value} />;
   }).filter((r) => r !== null);
@@ -302,6 +303,7 @@ function AreaSection({ area, marks, words, hint, filter, junkMode, redraw, here,
         const i = labels.indexOf(h.label), id = checkOfLabel(area.checks, h.label);
         if (i >= 0) setAt((was) => (was === i ? was : i));
         setFocus((was) => (was === id ? was : id));
+        focusedCheck = id;
       }} />
       <Scroll style={{ size: { width: "100%", height: Math.min(ROWS_HEIGHT, rows.length * ROW_HEIGHT) }, margin: { top: 8 } }} selected={Math.min(at, Math.max(rows.length - 1, 0))}>
         <Column>{rows}</Column>
@@ -361,6 +363,15 @@ export function areaMarks(area: Area, isDone: (id: string) => boolean, logicOf: 
 // the keys' focus moving with it, 2026-12-06)
 let filter = 0;
 let junkMode = false;
+// (the check row the player is on, for Square: Willow Woods's Tracker marked junk with Y on a row, Square on the owner's
+// PS5 controller; the owner 2026-12-08: "mark items as junk with the same button". Null on any other row, and when the
+// page is not drawn)
+let focusedCheck: string | null = null;
+
+/** Square's (the pad's Y's) press: true at the frame it goes down, given the frame before. */
+export function squareDown(now: boolean, before: boolean): boolean {
+  return now && !before;
+}
 
 // (each area's marks kept until a check is done, the logic's round ends or a junk mark changes: version and junkVersion)
 const marksKept = new Map<string, { key: string; m: { marks: string; words: string } }>();
@@ -381,6 +392,18 @@ function Checks() {
     + Math.floor(runStats().seconds / 60) * 104729 + runStats().deaths * 7 + (runStats().finished ? 3 : 0));
   const [, setTick] = useState(0);
   const redraw = () => setTick((n) => n + 1);
+  // (Square on a check's row marks it junk, or counts it again, whatever the Mark junk switch: read while the page is drawn)
+  const square = useGame(() => { try { return pad.state().buttons.y; } catch { return false; } });
+  const [squareWas, setSquareWas] = useState(false);
+  useEffect(() => {
+    if (squareDown(square, squareWas) && focusedCheck) {
+      toggleJunk(focusedCheck);
+      log.info(`checks: ${focusedCheck} ${isJunk(focusedCheck) ? "marked junk" : "counted again"} (Square)`);
+      redraw();
+    }
+    if (square !== squareWas) setSquareWas(square);
+  }, [square]);
+  useEffect(() => () => { focusedCheck = null; }, []);
   const total = areas.reduce((n, a) => n + a.checks.length, 0);
   const l = logicNow();
   const lines = heardLines(), hintsAll = hintTotal();
