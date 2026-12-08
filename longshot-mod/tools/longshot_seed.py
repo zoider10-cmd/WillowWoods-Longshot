@@ -574,9 +574,13 @@ def set_mods(profile, ageless_items, have, crawl=None, scarecrow=None, pots=None
         else:
             entry["on"] = on
     if colours is not None or COLOURS_MOD[1].split("/")[-1] not in have:
+        # (its line kept as Longshot left it, moved last: written anew at each Play, Longshot's own marks on it were lost
+        # and it listed the mod "copied", off (the owner, 2026-12-08: "cosmetics dont seem to work"). A new line only for
+        # a mod the list lacks; a mod Longshot holds off stays off, the player's to switch on in the Mods tab)
+        was = next((m for m in mods if m.get("id") == COLOURS_MOD[0]), None)
         mods = [m for m in mods if m.get("id") != COLOURS_MOD[0]]
         if colours and COLOURS_MOD[1].split("/")[-1] in have:   # (last: over every other mod's files)
-            mods.append({"id": COLOURS_MOD[0], "path": COLOURS_MOD[1], "on": True})
+            mods.append(was if was is not None else {"id": COLOURS_MOD[0], "path": COLOURS_MOD[1], "on": True})
     profile["mods"] = mods
     return profile
 

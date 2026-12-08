@@ -1021,6 +1021,12 @@ def test_colours():
     assert mods[-1] == {"id": longshot_seed.COLOURS_MOD[0], "path": longshot_seed.COLOURS_MOD[1], "on": True}, mods
     assert longshot_seed.set_mods({"mods": list(mods)}, None, {"willow-woods", folder}, colours=False)["mods"][-1]["id"] != longshot_seed.COLOURS_MOD[0]
     assert longshot_seed.set_mods({"mods": list(mods)}, None, {"willow-woods"})["mods"][-1]["id"] != longshot_seed.COLOURS_MOD[0], "its folder gone: out of the list"
+    # (the owner, 2026-12-08: Longshot's own marks on its line kept, its "off" too, moved last; not written anew)
+    marked = {"id": longshot_seed.COLOURS_MOD[0], "path": longshot_seed.COLOURS_MOD[1], "on": False, "copied": True}
+    kept = longshot_seed.set_mods({"mods": [marked, {"id": "willowwoods/willow-woods", "path": "mods/willow-woods", "on": True}]},
+                                  None, {"willow-woods", folder}, colours=True)["mods"]
+    assert kept[-1] == marked, kept
+    assert sum(m["id"] == longshot_seed.COLOURS_MOD[0] for m in kept) == 1
     assert longshot_seed.set_mods({"mods": list(mods)}, None, {"willow-woods", folder})["mods"] == mods, "None: left as it is"
     with tempfile.TemporaryDirectory() as tmp:   # (every colour the game's: no mod, nothing run)
         mods_dir = os.path.join(tmp, "mods")
