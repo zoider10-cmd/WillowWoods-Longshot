@@ -10,7 +10,7 @@ import { counts, played, readStats } from "../src/stats.ts";
 import { barHeight, barOf, isFoe } from "../src/health.ts";
 import { bossName, heartsOf, shareOf } from "../src/bossbar.tsx";
 import { doorOpens } from "../src/timedoor.ts";
-import { bagForLying, bagNeeded, bombsTakenBagless, bottleCount, holderFix } from "../src/holders.ts";
+import { bagForLying, bagNeeded, bombsTakenBagless, bottleCount, freeBag, holderFix } from "../src/holders.ts";
 import { dungeonRows } from "../src/dungeonitems.ts";
 import { isTrip } from "../src/pedestal.ts";
 import { afterPress, ageMap, ANSWER, atSword, PULL_SPOT, SWORD } from "../src/swordpull.ts";
@@ -180,6 +180,12 @@ export default {
     assert.equal(of("InsideTheDekuTree").value, "Map", "no keys asked of a dungeon that has none");
     assert.ok(!of("FireTemple").any, "nothing held, nothing found: shown as not yet");
     assert.equal(rows.length, 12);
+  },
+
+  "a chest's bombs with no bag: the Bomb Bag the game adds first is its own, taken back; a check's own bag stays": (game, assert) => {
+    assert.ok(freeBag(10.0, 10.4), "the bundle right after the bag: the game's kindness");
+    assert.ok(!freeBag(null, 10.4), "a bundle with no bag before it: Link had his bag");
+    assert.ok(!freeBag(10.0, 20.0), "a bag long before: a check's own, then bombs found later");
   },
 
   "bug 156: a bottle counts for the Tracker by its got flag or any bottle held (Longshot reads Item_Bottle as 0)": (game, assert) => {

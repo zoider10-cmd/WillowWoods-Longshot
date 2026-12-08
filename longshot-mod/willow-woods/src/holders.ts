@@ -49,7 +49,9 @@ let frame = 0;
 const asked = new Set<string>();
 
 function step(): void {
+  clock += 1 / 30;
   if (++frame % EVERY) return;
+  try { takeFreeBag(); } catch { /* (next look) */ }
   if (state().mode !== "play") return;
   let fix;
   try { fix = holderFix(held); } catch { return; }
@@ -135,8 +137,38 @@ function lookLying(): void {
 
 
 
+// (the owner, 2026-12-08, the Willow Woods profile: "getting bombs just gave me a bomb bag", "they came from a chest, and
+// the game gave me 20/20 bombs". Willow Woods's bug 42: a chest's bombs, when Link has no bag, come in three adds: the
+// game's own Bomb Bag (a kindness), 20 bombs to fill it, then the chest's bundle. Willow Woods held the first back in its
+// game code (host/hos_main.c, "the Bomb Bag the game gives with bombs is not given"); a Longshot mod cannot stop an add,
+// so the bag is taken back as soon as Link is in play again, and the bombs with it (holderFix: bombs with no bag). A
+// Bomb Bag of a check's own comes alone, with no bundle after it, and stays.)
+const FREE_BAG_WINDOW = 3;   // (seconds from the bag's add to the bundle's)
+
+/** Whether a bomb bundle the game added at `bundleAt` (seconds) follows the game's own Bomb Bag added at `bagAt`: the
+ *  bag given with a chest's bombs, not one of the seed's. */
+export function freeBag(bagAt: number | null, bundleAt: number): boolean {
+  return bagAt !== null && bundleAt >= bagAt && bundleAt - bagAt <= FREE_BAG_WINDOW;
+}
+
+let bagAddedAt: number | null = null;
+let takeBag = false;
+let clock = 0;   // (seconds, counted by frames: the adds come in one scene)
+
+function takeFreeBag(): void {
+  if (!takeBag || state().mode !== "play" || state().loading) return;
+  if (remove(BOMB_BAGS[0], { count: 1 })) {
+    takeBag = false;
+    log.info("holders: the Bomb Bag the game gave with a chest's bombs taken back (no bag of the seed's)");
+  }
+}
+
 function onGranted(e: { item: string; count: number; mod: string | null; key: string | null }): void {
-  if (!e.mod) return;   // (the game's own make room)
+  if (!e.mod) {
+    if (e.item === BOMB_BAGS[0] && e.count > 0) bagAddedAt = clock;
+    else if (/^Item_BombBundle_/.test(e.item) && freeBag(bagAddedAt, clock)) { takeBag = true; bagAddedAt = null; }
+    return;   // (the game's own make room)
+  }
   let bag: string | null;
   try { bag = bagNeeded(e.item, held); } catch { return; }
   if (!bag || bagging.has(bag)) return;
