@@ -441,7 +441,8 @@ COLOURS = (
     ("Red", 358.0, 1.0, 0.0, 1.0),
     ("Blue", 222.0, 1.0, 0.0, 1.0),
     ("Purple", 275.0, 1.0, 0.0, 1.0),
-    ("Pink", 335.0, 0.75, 0.3, 1.0),
+    # (deeper since 2026-12-08, the owner: "make the pink color look better": it was 335, 0.75, 0.3, a washed-out pastel)
+    ("Pink", 330.0, 1.0, 0.22, 1.0),
     ("Orange", 26.0, 1.0, 0.12, 1.0),
     ("Yellow", 50.0, 1.0, 0.25, 1.0),
     ("Teal", 172.0, 1.0, 0.0, 1.0),
