@@ -3503,6 +3503,28 @@ def chest_major(item):
     return item in PROGRESSION or item.startswith("Item_Melody_") or item in ("Item_MagicMeter", "Item_FairyBless_MPDouble")
 
 
+
+# ---- No bombs in a chest (the owner on Longshot, 2026-12-08: a chest's bombs "gave me a bomb bag", 20/20) ----
+# A chest's bombs opened with no Bomb Bag bring the game's own bag with them, filled (Willow Woods's bug 42, held back
+# there in its game code). Longshot cannot stop it: the game decides from the chest's own contents before a mod's reward
+# applies (the test copy, scn_bombs-chest, Gerudo Valley's chest: 20 bombs, the bag, then the reward's rupee). So no
+# chest holds bombs: each holds CHEST_BOMBS_JUNK instead. Junk for junk: no rule asks for bombs, and pots, grass, bomb
+# flowers and shops still give them.
+CHEST_BOMBS = ("Item_BombBundle_Small",)
+CHEST_BOMBS_JUNK = "TBox_Rupee_Blue"
+
+
+def bombs_out_of_chests(files, gives):
+    """gives ({hash: item}) with each chest of bombs holding CHEST_BOMBS_JUNK; files: {rel: (data, [Chest])}. The
+    hashes changed (a pot's bombs, a lying pick-up, stay)."""
+    changed = []
+    for _rel, (_data, found) in files.items():
+        for c in found:
+            if c.hash in gives and gives[c.hash] in CHEST_BOMBS and (c.gyaml or "").startswith("Obj_TBox_"):
+                gives[c.hash] = CHEST_BOMBS_JUNK
+                changed.append(c.hash)
+    return changed
+
 def chest_kinds(data, gives):
     """data (a BYML map file) with each chest of `gives` ({hash: item}) of a kind of CHEST_SIZES made big for a major item
     and small for any other: the new bytes, or None when none changes. Read back before it is returned."""
@@ -14460,6 +14482,11 @@ def main():
         skull_dungeon[key] = item
     if chest_dungeon:
         print("Chests: %d dungeon items given as their dungeon's own, their words naming it" % len(chest_dungeon))
+
+    no_bombs = bombs_out_of_chests(files, gives)   # (CHEST_BOMBS_JUNK)
+    if no_bombs:
+        print("Chests: %d chest%s of bombs hold %s instead (the game gives its own Bomb Bag with a chest's bombs)" % (
+            len(no_bombs), "" if len(no_bombs) == 1 else "s", CHEST_BOMBS_JUNK))
 
     # ---- the map files ----
     changed, sizes, fixes_done, drops_done, sized_files = collections.OrderedDict(), {}, 0, 0, 0
