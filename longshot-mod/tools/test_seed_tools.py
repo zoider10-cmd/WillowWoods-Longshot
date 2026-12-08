@@ -807,12 +807,14 @@ def test_add_pots():
         w("rando_stamp.txt", "placement 61 seed 7\n")
         w("checks.txt", "A|Pot #1|KakarikoVillage|A|1 2 3|-|c2924ed4052c6496|Item_Token_Gold\nA|A chest|KakarikoVillage|CA|1 2 3|-|00000000000000a1|Item_Bottle\n")
         w("pot_looks.txt", "Obj_PotR403|c2924ed4052c6496|Obj_Pot_A_08|\n")
+        w("check_ways.txt", "00000000000000a1|Up the ladder.\n")
         kept = {"seed": "7", "flags": {"X": 1}, "skips": {"M": ["E"]}, "checks": [{"id": "c2924ed4052c6496", "name": "Pot #1"}, {"id": "00000000000000a1", "name": "A chest"}]}
         seed_to_mod.write_seed(mod, kept)
-        assert seed_to_mod.add_pots(mod, seed) == 1
+        assert seed_to_mod.add_pots(mod, seed) == 2
         with open(os.path.join(mod, "data", "seed.json"), encoding="utf-8") as f:
             now = json.load(f)
         assert now["checks"][0]["pot"] == "Item_Token_Gold" and "pot" not in now["checks"][1]
+        assert now["checks"][1]["way"] == "Up the ladder.", "a kept seed's check gets its way (the Checks page's)"
         assert now["checks"][0]["potLook"] == "Obj_Pot_A_08" and now["checks"][0]["potActor"] == "Obj_PotR403"
         assert now["flags"] == {"X": 1} and now["skips"] == {"M": ["E"]}, "what the kept data had beside is left"
         assert seed_to_mod.add_pots(mod, seed) == 0, "marked already: nothing written"

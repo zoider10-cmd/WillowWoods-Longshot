@@ -61,6 +61,7 @@ function step(f: { dt: number }): void {
   let life: number | null = null;
   try { life = player.state()?.life ?? null; } catch { life = null; }
   if (life !== null && life > 0) deadCounted = false;
+  else if (life === 0) died();   // (a real death: the game over's pause was not always told, 2026-12-07)
   if (!stats.finished) {
     let step: string | null = null;
     try { step = flags.enumValue(GANON_QUEST); } catch { step = null; }
@@ -79,6 +80,11 @@ function onPaused(e: { game: boolean }): void {
   let life: number | null = null;
   try { life = player.state()?.life ?? null; } catch { life = null; }
   if (life !== 0) return;   // (the pause menu: no death)
+  died();
+}
+
+function died(): void {
+  if (deadCounted) return;
   deadCounted = true;
   stats.deaths++;
   version++;

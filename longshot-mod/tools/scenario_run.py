@@ -273,6 +273,11 @@ def prepare(test_copy, saves, installed):
         # (the repository's whole manifest: its src may read a setting, or use a permission, the installed copy's lacks:
         # health_bars, 2026-12-07, "declares no setting")
         shutil.copy2(os.path.join(REPO, "willow-woods", "mod.toml"), os.path.join(dev, "mod.toml"))
+        # (and the seed's data given what this code adds to a kept seed: the checks' ways, 2026-12-07)
+        seed = os.path.join(src_profile, "mods", "willow-woods-seed")
+        if os.path.isdir(seed):
+            import seed_to_mod
+            seed_to_mod.add_pots(dev, seed)
     shutil.copy2(os.path.join(SCENARIOS, LIB), dev)
     allow_turning(os.path.join(dev, "mod.toml"))
     asks = to_allow(os.path.join(dev, "mod.toml"), kept)

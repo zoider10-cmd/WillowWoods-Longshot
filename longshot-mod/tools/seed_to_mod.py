@@ -334,21 +334,22 @@ def add_flags(mod, flags):
 
 def add_pots(mod, seed):
     """A kept seed's data files (written before the pots' record, src/pots.ts) given each pot's "pot": read back from the
-    mod's data folder, the checks of the seed's folder said which are pots, written again. How many checks were marked;
-    0 writes nothing (no pots in the seed, or marked already)."""
+    mod's data folder, the checks of the seed's folder said which are pots, written again. Each check's "way" too (the
+    Checks page's how-to-get-there, check_ways.txt; a seed kept from before 2026-12-07 lacks it). How many checks were
+    marked; 0 writes nothing (no pots or ways in the seed, or marked already)."""
     data = read_mod_data(mod)
     if data is None:
         return 0
     fresh = read_seed(seed)
-    pots = {c["id"]: c for c in fresh["checks"] if "pot" in c}
+    pots = {c["id"]: c for c in fresh["checks"] if "pot" in c or "way" in c}
     marked = 0
     if "pickupTiers" in fresh and "pickupTiers" not in data:   # (and the pick-up tiers, src/progressive.ts)
         data["pickupTiers"] = fresh["pickupTiers"]
         marked += 1
     for check in data.get("checks", []):
         p = pots.get(check.get("id"))
-        if p and any(k in p and k not in check for k in ("pot", "potLook", "potActor")):
-            for k in ("pot", "potLook", "potActor"):
+        if p and any(k in p and k not in check for k in ("pot", "potLook", "potActor", "way")):
+            for k in ("pot", "potLook", "potActor", "way"):
                 if k in p:
                     check[k] = p[k]
             marked += 1
