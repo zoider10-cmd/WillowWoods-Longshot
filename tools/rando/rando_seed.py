@@ -5116,6 +5116,13 @@ def always_exp(data):
 MASK_EXPS = tuple("HappyMaskShop_HasMask_" + m for m in ("Keaton", "Skull", "Spooky", "Bunny", "Zora", "Goron", "Gerudo", "Truth"))
 MASKS_FROM = 26
 MASK_GIFTS = ("forest_stage_skull", "forest_stage_truth")
+# The dog lady's Richard (the owner on the Longshot port, 2026-12-08: at night in her house she says only "My Richard is
+# going to bed soon" or "It's dangerous at night..."): her quest, SubEvent_FindRichard, waits for the gate guard's
+# Npc_Hylia_Soldier_003_GateOpen (RSDB Challenge, its DependFlagName), as the Keaton Mask does: Kakariko's gate opened, by
+# Zelda's Letter shown or the gate Open. Before that Richard never goes missing, so her check asks for the gate too, as
+# the Forest Stage's masks do (mask_need), from DOG_GATE_FROM.
+DOG_GIFT = "dog_lady"
+DOG_GATE_FROM = 64
 
 
 def masks_open(data, names=MASK_EXPS):
@@ -13929,6 +13936,11 @@ def main():
         if a.magic:
             made = each(magic_need, made)
         return ocarina_need(made) if a.ocarina else made
+    def gate_need(made):
+        """a rule with Kakariko's gate opened: Open, or Zelda's Letter shown (the letter where it is shuffled, else the
+        meeting that gives it, a young Link's at the castle as the Market's): DOG_GIFT"""
+        gate = NONE if a.gate_open or LETTER not in PROGRESSION else frozenset((LETTER,))
+        return each(lambda w: w | gate, made)
     def mask_need(made):
         """a Forest Stage check's rule with the way to the Happy Mask Shop's masks (MASK_EXPS): a young Link in the Market,
         as the Bazaar's first shelf asks, and Kakariko's gate opened (Open, or Zelda's Letter shown: the letter where it
@@ -13957,6 +13969,8 @@ def main():
                 made = over_rule(h, s[0], ways=card_rescue_ways(over.get(CARD_CELL)))
             if gifts[h].key in MASK_GIFTS and placement >= MASKS_FROM:   # (the Forest Stage: a mask from the Happy Mask Shop, MASK_EXPS)
                 made = mask_need(made)
+            if gifts[h].key == DOG_GIFT and placement >= DOG_GATE_FROM:   # (Richard goes missing once Kakariko's gate is open)
+                made = gate_need(made if made is not None else gifts[h].need)
         else:
             made = over_rule(h, s[0])
         if made is not None:
