@@ -29,8 +29,32 @@ import { adds, away, dungeonOf, itemOf, keyFlag } from "../src/keys.ts";
 import { hasMagic, jarsFor, meterFor } from "../src/magic.ts";
 import { atWall, fresh, JABU_DOOR, look as jabuLook, type Jabu } from "../src/jabu.ts";
 import { areaHint, hintArea, HEARD_FLAG, nearestStone, type Hint } from "../src/hints.ts";
+import { counted, decide, isStale, OWN, seedOfKey, tellWords } from "../src/staleguard.ts";
 
 export default {
+
+  "another seed's grant given again (the owner 2026-12-08, Longshot's shared grant file): taken back, Link's own kept": (game, assert) => {
+    assert.equal(seedOfKey("start:588951809:Item_Hookshot"), "588951809");
+    assert.equal(seedOfKey("start:588951809:Item_NutBag_Small:ammo:bagged"), "588951809");
+    assert.equal(seedOfKey("pedestal:20261208"), "20261208");
+    assert.equal(seedOfKey("holder:1344950611:Item_NutBag_Small"), "1344950611");
+    assert.equal(seedOfKey(null), null);
+    assert.equal(seedOfKey("-"), null);
+    assert.ok(isStale({ mod: OWN, key: "start:588951809:Item_Hookshot" }, "1344950611"));
+    assert.ok(!isStale({ mod: OWN, key: "start:1344950611:Item_Hookshot" }, "1344950611"), "this seed's");
+    assert.ok(!isStale({ mod: "someone/else", key: "start:588951809:Item_Hookshot" }, "1344950611"), "another mod's");
+    assert.ok(!isStale({ mod: OWN, key: null }, "1344950611"), "no key: nothing known");
+    assert.ok(!isStale({ mod: null, key: null }, "1344950611"), "the game's own");
+    assert.ok(counted("Item_DekuNut", 20) && counted("Item_Arrow_Normal", 1) && counted("Item_Bomb", 1));
+    assert.ok(!counted("Item_NutBag_Small", 1) && !counted("Item_Hookshot", 1) && !counted("Item_Quiver_Small", 1));
+    assert.equal(decide("Item_DekuNut", 20, true, true), "take", "ammo: what was added is taken");
+    assert.equal(decide("Item_Hookshot", 1, true, null), "keep", "held as the game last saved");
+    assert.equal(decide("Item_Hookshot", 1, null, true), "keep", "held a moment ago");
+    assert.equal(decide("Item_Hookshot", 1, false, null), "take");
+    assert.equal(decide("Item_Hookshot", 1, null, false), "take");
+    assert.equal(decide("Item_Hookshot", 1, null, null), "tell", "nothing known: said, left");
+    assert.ok(tellWords("Item_NutBag_Small", "x").includes("NutBag Small"));
+  },
 
   "the pedestal's trip: a child turned adult in the Market's folder": (game, assert) => {
     assert.ok(isTrip("child", "adult", "Market_Adult_Field"));

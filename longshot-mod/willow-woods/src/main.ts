@@ -36,6 +36,7 @@ import { startSwordPull } from "./swordpull.ts";
 import { startStats } from "./stats.ts";
 import { startHealth } from "./health.ts";
 import { startJabu } from "./jabu.ts";
+import { startStaleGuard } from "./staleguard.ts";
 
 export interface StartItem { item: string; ammo?: string; count?: number }
 export interface Seed {
@@ -198,6 +199,7 @@ readSeed().then((v) => {
   if (s.jabuAdult) starts.push(() => startJabu());
   starts.push(() => startPieces(s.seed, (s.checks ?? []).filter((c): c is Check & Swap => !!c.swap), !!s.progressive));
   starts.push(() => startHolders(s.seed));
+  starts.push(() => startStaleGuard(s.seed, s.startItems.map((it) => it.item)));
   const pedestal = (s.checks ?? []).find((c) => c.pedestal)?.pedestal;
   if (pedestal) starts.push(() => startPedestal(s.seed, pedestal));
   starts.push(() => startSwordPull());
