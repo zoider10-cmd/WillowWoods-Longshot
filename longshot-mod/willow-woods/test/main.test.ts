@@ -13,6 +13,7 @@ import { doorOpens } from "../src/timedoor.ts";
 import { bagForLying, bagNeeded, bombsTakenBagless, bombsHeldBack, bottleCount, holderFix } from "../src/holders.ts";
 import { dungeonRows } from "../src/dungeonitems.ts";
 import { dueAgain, goneHow, WAIT } from "../src/keep.ts";
+import { locationOf } from "../src/visited.ts";
 import { isTrip } from "../src/pedestal.ts";
 import { afterPress, ageMap, ANSWER, atSword, PULL_SPOT, SWORD } from "../src/swordpull.ts";
 import { gives, saleOf, shopAt, type Have as SaleHave, type ShelfCheck } from "../src/sales.ts";
@@ -186,6 +187,17 @@ export default {
   "a chest's bombs with no bag give no bombs (the game would add its own Bomb Bag with them); with a bag, bombs": (game, assert) => {
     assert.ok(bombsHeldBack(0), "no bag: the rule on");
     assert.ok(!bombsHeldBack(1), "a bag: bombs as the game gives them");
+  },
+
+  "the area Link is in is the one marked visited, for its minimap (bug 251)": (game, assert) => {
+    assert.equal(locationOf("Graveyard_Child", 0, 0), "Graveyard");
+    assert.equal(locationOf("HyruleField_Child", 50, 50), "HyruleField", "the field itself");
+    assert.equal(locationOf("HyruleField_Adult", -205, 560), "LakeHylia", "the lake, in the field's map");
+    assert.equal(locationOf("HyruleField_Child", -80, 230), "LonLonRanch", "the ranch, inside its walls");
+    assert.equal(locationOf("GanonCastle_Adult", 0, 0), "HyruleCastle", "Ganon's Castle's grounds are Hyrule Castle's");
+    assert.equal(locationOf("InsideJabuJabuBelly", 0, 0), "InsideJabuJabuBelly", "a dungeon");
+    assert.equal(locationOf("ChamberOfSages", 0, 0), null, "no visited flag");
+    assert.equal(locationOf(null, 0, 0), null);
   },
 
   "a pot's item the game takes away from the ground is made again; one Link picked up or caught is not (bug 249)": (game, assert) => {
