@@ -9,6 +9,7 @@ import { state, update } from "longshot/game";
 import { grant } from "longshot/items";
 import { save } from "longshot/storage";
 import log from "longshot/log";
+import { banner } from "./pieces.ts";
 
 const KEY = "pedestal";      // (the save's record: the pedestal's item given)
 const AFTER = 45;            // (frames in play as an adult after the trip before it is given)
@@ -47,7 +48,8 @@ function step(): void {
   given = true;
   try { save.set(KEY, true); } catch (e) { log.warn(`pedestal: the record not kept: ${e}`); }
   void grant(item, { key: `pedestal:${seed}` })
-    .then((r) => log.info(`pedestal: the Master Sword's pedestal gives ${item}: ${r}`), (e) => log.warn(`pedestal: ${item} not granted: ${e}`));
+    .then((r) => { log.info(`pedestal: the Master Sword's pedestal gives ${item}: ${r}`); return banner(item); },   // (bug 186: Willow Woods's oot_pedestal_notice said it)
+      (e) => log.warn(`pedestal: ${item} not granted: ${e}`));
 }
 
 /** Starts it for a seed whose pedestal is a check (Shuffle the Master Sword); its item. */

@@ -63,7 +63,7 @@ export function bannerWords(getMessage: string | null, name: string | null, item
 const WORDS_FILE = "ActorMsg/PouchContent.msbt";
 const BANNER_SECONDS = 6;
 
-async function banner(item: string): Promise<void> {
+export async function banner(item: string): Promise<void> {
   const safely = async <T>(p: () => Promise<T>): Promise<T | null> => { try { return await p(); } catch { return null; } };
   const words = bannerWords(await safely(() => read.text(WORDS_FILE, `${item}_GetMessage`)), await safely(() => read.actorName(item)), item);
   try { notify(words, { key: "willow-woods:swap-item", seconds: BANNER_SECONDS }); } catch { /* (no HUD now) */ }
