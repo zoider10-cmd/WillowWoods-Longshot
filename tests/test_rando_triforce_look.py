@@ -50,6 +50,12 @@ def main():
         scale = [struct.unpack("<f", info["DebugModelScale"][1][a][1])[0] for a in "XYZ"]
         want = [S.TRIFORCE_SCALE, S.TRIFORCE_SCALE, S.TRIFORCE_SCALE * S.TRIFORCE_DEPTH]   # (the owner, 2026-12-04: thicker)
         check(all(abs(v - w) < 1e-6 for v, w in zip(scale, want)) and S.TRIFORCE_DEPTH > 1, "the piece's size is %r, not %r" % (scale, want))
+    # (bug 219, 2026-12-08: the item's own pack, held up in the get scene, is made TRIFORCE_HELD_DEPTH deep, not the spike)
+    held = S.byml_parse(S.sarc_read(S.triforce_pack(pack, S.TRIFORCE_HELD_DEPTH)[0])[own])[0][1]
+    depth = struct.unpack("<f", held["DebugModelScale"][1]["Z"][1])[0]
+    check(abs(depth - S.TRIFORCE_SCALE * S.TRIFORCE_HELD_DEPTH) < 1e-6 and S.TRIFORCE_HELD_DEPTH <= 1.5, "the held piece's depth is %r" % depth)
+    source = open(S.__file__, encoding="utf-8").read()
+    check("triforce_pack(pack(TRIFORCE_PARENT), TRIFORCE_HELD_DEPTH)" in source, "the item's own pack is not made at TRIFORCE_HELD_DEPTH: a chest's piece is a spike")
     check(len(S.TRIFORCE_GOLD_FMDB) == len(S.TRIFORCE_LOOK[0]) and len(S.TRIFORCE_TEX_TO) == len(S.TRIFORCE_TEX_FROM), "the gold copy's names are not as long as the relief's")
     gold = S.triforce_gold((200, 200, 200))
     check(gold[0] > gold[1] > gold[2] and abs(max(gold) - 200) < 1, "a grey is not turned gold of its brightness: %r" % (gold,))

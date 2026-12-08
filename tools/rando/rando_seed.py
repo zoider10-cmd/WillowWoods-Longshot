@@ -5804,6 +5804,10 @@ TRIFORCE_DEPTH = 8.0   # (seen 2026-12-04: the game scales the depth too; at 4 i
 #  as a chest's piece does at the same TRIFORCE_DEPTH, and turns flat and whole at 1. The falling pick-up has a ModelInfo
 #  of its own, at this depth: pot_fall_pack)
 TRIFORCE_FALL_DEPTH = 1.0
+# (bug 219 again, the owner 2026-12-08 on the Longshot port: a CHEST's piece, held up in the "You got" scene, was the same
+#  long spike. The item's own model (the chest's, the get scene's) is made TRIFORCE_HELD_DEPTH deep, as the falling
+#  pick-up's that showed flat and whole; TRIFORCE_DEPTH is kept for a piece standing on a shop's shelf, seen from the front)
+TRIFORCE_HELD_DEPTH = 1.0
 TRIFORCE_GOLD_FMDB = "Obj_TimeTemple_TriforceRelief_A_P1"
 TRIFORCE_TEX_FROM, TRIFORCE_TEX_TO = b"toki_try_01_", b"toki_try_P1_"
 TRIFORCE_GOLD_HUE, TRIFORCE_GOLD_SATURATION = 44.0, 0.9
@@ -5872,9 +5876,9 @@ def triforce_design(read):
     return files, size_as
 
 
-def triforce_pack(parent_pack):
-    """custom_pack for Triforce Hunt's piece, with its own look (TRIFORCE_LOOK): (its bytes, the files no other pack has).
-    ValueError: its parent's pack has no ModelInfo to make it from."""
+def triforce_pack(parent_pack, depth=TRIFORCE_DEPTH):
+    """custom_pack for Triforce Hunt's piece, with its own look (TRIFORCE_LOOK), `depth` times as deep as it is scaled
+    across: (its bytes, the files no other pack has). ValueError: its parent's pack has no ModelInfo to make it from."""
     own = MODEL_INFO_FILE % TRIFORCE_ITEM
     data, parts = custom_pack(TRIFORCE_ITEM, TRIFORCE_PARENT, parent_pack, {"ModelInfoRef": "?" + own})
     files = collections.OrderedDict(sarc_read(data))
@@ -5885,7 +5889,7 @@ def triforce_pack(parent_pack):
     tree, version = byml_parse(files[ref_file(ref)])
     rows = collections.OrderedDict(tree[1])
     rows["FmdbName"], rows["ModelProjectName"] = ("string", TRIFORCE_GOLD_FMDB), ("string", TRIFORCE_LOOK[1])   # (its gold copy: triforce_design)
-    rows["DebugModelScale"] = ("dict", collections.OrderedDict((axis, (0xD2, struct.pack("<f", TRIFORCE_SCALE * (TRIFORCE_DEPTH if axis == "Z" else 1.0))))
+    rows["DebugModelScale"] = ("dict", collections.OrderedDict((axis, (0xD2, struct.pack("<f", TRIFORCE_SCALE * (depth if axis == "Z" else 1.0))))
                                                                for axis in "XYZ"))
     files[own] = byml_build(("dict", collections.OrderedDict(sorted(rows.items()))), version)
     return sarc_write(files), parts + [own]
@@ -14430,7 +14434,7 @@ def main():
             if name == MASTER_PICKUP:   # (no pack of the game's: made from the Biggoron's item, master_item_pack)
                 return master_item_pack(pack(MASTER_PICKUP_FROM))
             if name == TRIFORCE_ITEM:   # (an item of our own: its parent's pack with its actor, custom_pack)
-                return triforce_pack(pack(TRIFORCE_PARENT))[0]
+                return triforce_pack(pack(TRIFORCE_PARENT), TRIFORCE_HELD_DEPTH)[0]   # (held up: no spike, bug 219)
             if name == AP_ITEM:   # (another player's item: the same, ap_pack)
                 return ap_pack(pack(AP_PARENT))[0]
             return unpack(open(os.path.join(romfs, "Pack", "Actor", name + ".pack.zs"), "rb").read(), zs, dicts)
