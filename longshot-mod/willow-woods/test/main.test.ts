@@ -25,7 +25,7 @@ import { chestOpened, dropFix, FAMILIES, familyOf, level, netGives, nextOf, rule
 import { mapOfFile, parsePlan, planText, shelfActor } from "../src/shelfplan.ts";
 import { planFor, swapsFor } from "../src/shelves.ts";
 import { BOSS_GO, bossPlace, roomOf, sentHere } from "../src/bosses.ts";
-import { adds, away, dungeonOf, itemOf, keyFlag } from "../src/keys.ts";
+import { adds, away, awayWords, dungeonOf, itemOf, keyFlag } from "../src/keys.ts";
 import { hasMagic, jarsFor, meterFor } from "../src/magic.ts";
 import { areaHint, hintArea, HEARD_FLAG, nearestStone, type Hint } from "../src/hints.ts";
 
@@ -75,6 +75,17 @@ export default {
     assert.equal(bagForLying(["Item_DekuStickBundle_Small"], have({})), "Item_StickBag_Small");
     assert.equal(bagForLying(["TBox_DekuNutBundle"], have({ Item_NutBag_Small: 1 })), null, "a bag held");
     assert.equal(bagForLying(["Obj_DekuNut", "Item_NutBag_Small"], have({})), null, "no bundle");
+  },
+
+  "bug 141: a dungeon item found away from its dungeon says whose, a pot's not (its own words)": (game, assert) => {
+    assert.equal(awayWords({ id: "a", folder: "KokiriForest", name: "Chest (blue rupee)", key: { dungeon: "WaterTemple", boss: false } }),
+      "You found a small key for the Water Temple!");
+    assert.equal(awayWords({ id: "b", folder: "Kakariko", name: "Big chest", key: { dungeon: "InsideGanonCastle", boss: true } }),
+      "You found the boss key of Ganon's Castle!");
+    assert.equal(awayWords({ id: "c", folder: "Kakariko", name: "Chest", dungeonItem: { dungeon: "FireTemple", flag: "IsGetMap" } }),
+      "You found the map of the Fire Temple!");
+    assert.equal(awayWords({ id: "d", folder: "Kakariko", name: "Pot #4", key: { dungeon: "WaterTemple", boss: false } }), null, "a pot's");
+    assert.equal(awayWords({ id: "e", folder: "WaterTemple", name: "Chest", key: { dungeon: "WaterTemple", boss: false } }), null, "in its own");
   },
 
   "bug 156: a bottle counts for the Tracker by its got flag or any bottle held (Longshot reads Item_Bottle as 0)": (game, assert) => {
