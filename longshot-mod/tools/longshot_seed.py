@@ -574,10 +574,11 @@ def set_mods(profile, ageless_items, have, crawl=None, scarecrow=None, pots=None
         else:
             entry["on"] = on
     if colours is not None or COLOURS_MOD[1].split("/")[-1] not in have:
-        # (its line kept as Longshot left it, moved last: written anew at each Play, Longshot's own marks on it were lost
-        # and it listed the mod "copied", off (the owner, 2026-12-08: "cosmetics dont seem to work"). A new line only for
-        # a mod the list lacks; a mod Longshot holds off stays off, the player's to switch on in the Mods tab)
+        # (its line kept as Longshot left it, moved last: a player's "off" in the Mods tab stays. A line Longshot marked
+        # "copied" is one it found unlisted (list_mods took it out at each Play before 2026-12-08): on again, as picked)
         was = next((m for m in mods if m.get("id") == COLOURS_MOD[0]), None)
+        if was is not None and was.get("copied"):
+            was = None
         mods = [m for m in mods if m.get("id") != COLOURS_MOD[0]]
         if colours and COLOURS_MOD[1].split("/")[-1] in have:   # (last: over every other mod's files)
             mods.append(was if was is not None else {"id": COLOURS_MOD[0], "path": COLOURS_MOD[1], "on": True})
@@ -590,7 +591,10 @@ def list_mods(profile_path, mods_dir, ageless_items, crawl=None, scarecrow=None,
     ageless_items None: no seed is made yet, so the seed's mod is not listed and the boots' is left as it is."""
     with open(profile_path, encoding="utf-8") as f:
         profile = json.load(f)
-    have = {folder for _id, folder in MODS + (COLOURS_MOD,) if os.path.isdir(os.path.join(mods_dir, folder.split("/")[-1]))}
+    # (the folders' names alone: COLOURS_MOD's is "mods/willow-woods-colours", and set_mods looks for its last part. Before
+    # 2026-12-08 its whole path went in, so every Play took the colours' line out, and Longshot, finding the folder
+    # unlisted at the next start, put it back "copied" and off: the owner's "it starts off on every launch")
+    have = {folder.split("/")[-1] for _id, folder in MODS + (COLOURS_MOD,) if os.path.isdir(os.path.join(mods_dir, folder.split("/")[-1]))}
     before = json.dumps(profile, sort_keys=True)
     profile = set_mods(profile, ageless_items, have, crawl, scarecrow, pots, steps, tunics, colours)
     if json.dumps(profile, sort_keys=True) == before:

@@ -1025,8 +1025,21 @@ def test_colours():
     marked = {"id": longshot_seed.COLOURS_MOD[0], "path": longshot_seed.COLOURS_MOD[1], "on": False, "copied": True}
     kept = longshot_seed.set_mods({"mods": [marked, {"id": "willowwoods/willow-woods", "path": "mods/willow-woods", "on": True}]},
                                   None, {"willow-woods", folder}, colours=True)["mods"]
-    assert kept[-1] == marked, kept
+    assert kept[-1] == {"id": longshot_seed.COLOURS_MOD[0], "path": longshot_seed.COLOURS_MOD[1], "on": True}, kept
     assert sum(m["id"] == longshot_seed.COLOURS_MOD[0] for m in kept) == 1
+    off = {"id": longshot_seed.COLOURS_MOD[0], "path": longshot_seed.COLOURS_MOD[1], "on": False}   # (the player's off)
+    assert longshot_seed.set_mods({"mods": [off]}, None, {"willow-woods", folder}, colours=True)["mods"][-1] == off
+    with tempfile.TemporaryDirectory() as tmp:   # (list_mods sees the colours' folder: its line stays at each Play)
+        os.makedirs(os.path.join(tmp, "mods", folder))
+        os.makedirs(os.path.join(tmp, "mods", "willow-woods"))
+        path = os.path.join(tmp, "profile.json")
+        line = {"id": longshot_seed.COLOURS_MOD[0], "path": longshot_seed.COLOURS_MOD[1], "on": True}
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"mods": [{"id": "willowwoods/willow-woods", "path": "mods/willow-woods", "on": True}, line]}, f)
+        for colours in (None, True):
+            longshot_seed.list_mods(path, os.path.join(tmp, "mods"), None, colours=colours)
+            with open(path, encoding="utf-8") as f:
+                assert json.load(f)["mods"][-1] == line, "the colours' line taken out (colours %s)" % colours
     assert longshot_seed.set_mods({"mods": list(mods)}, None, {"willow-woods", folder})["mods"] == mods, "None: left as it is"
     with tempfile.TemporaryDirectory() as tmp:   # (every colour the game's: no mod, nothing run)
         mods_dir = os.path.join(tmp, "mods")
