@@ -79,10 +79,22 @@ def main():
               "the container's actor of its own is not the container's with the item's model")
     except (ValueError, KeyError, struct.error) as e:
         check(False, "a made-up container and token: %s" % e)
+    # (the Lens of Truth lying as a piece's look: its actor 0.67 m lower, as its shelf's, or it floats out of reach)
+    f = lambda v: (0xD2, struct.pack("<f", v))
+    one = lambda h: ("dict", collections.OrderedDict([("Gyaml", ("string", S.HEART)), ("Hash", (0xD5, struct.pack("<Q", h))),
+                                                      ("Translate", ("array", [f(1.0), f(10.0), f(2.0)]))]))
+    m = S.byml_build(("dict", collections.OrderedDict(Actors=("array", [one(7), one(8)]))), 7)
+    try:
+        out, k = S.piece_named(m, {7: "Obj_Heart_Piece_R00", 8: "Obj_Heart_Piece_R01"}, None, {7: S.PIECE_LIFT["Item_GlassTruth"]})
+        ys = [struct.unpack("<f", a[1]["Translate"][1][1][1])[0] for a in S.byml_parse(out)[0][1]["Actors"][1]]
+        check(k == 2 and abs(ys[0] - 9.33) < 0.001 and ys[1] == 10.0 and S.PIECE_LIFT["Item_GlassTruth"] == S.SHELF_LIFT["Item_GlassTruth"],
+              "a piece holding the Lens of Truth is not 0.67 m lower (its shelf's lift), the others where they were: %r" % ys)
+    except (ValueError, KeyError, struct.error, TypeError, IndexError) as e:
+        check(False, "a made-up map with two pieces: %s" % e)
     src = open(S.__file__, encoding="utf-8").read()
     main_src = src[src.index("\ndef main():"):]
     check("new, own_parts = piece_variant_pack(item, actor_pack(base), actor_pack(item), name, base)" in main_src and
-          "piece_rows_many(table, kind, " in main_src and "new, k = piece_named(data, {h: renamed[h]}, base)" in main_src and
+          "piece_rows_many(table, kind, " in main_src and "new, k = piece_named(data, {h: renamed[h]}, base, {h: PIECE_LIFT[heart_drops[h]]} if heart_drops[h] in PIECE_LIFT else None)" in main_src and
           "for base, look, of_boss in ((HEART, PIECE_LOOK, False), (CONTAINER, CONTAINER_LOOK, True)):" in main_src and
           main_src.index("piece_variant_pack(item") < main_src.index("    def shop_table(tbl):"),
           "the seed does not make the pieces' looks before the size table")

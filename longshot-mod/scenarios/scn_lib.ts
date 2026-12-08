@@ -13,6 +13,8 @@ import log from "longshot/log";
 import camera from "longshot/camera";
 import type { CameraOverride } from "longshot";
 import { goThere } from "./src/goto.ts";
+import { checkDone } from "./src/checklist.tsx";
+import { FAMILIES, familyOf, level } from "./src/progressive.ts";
 
 export interface Step {
   say: string;
@@ -23,6 +25,8 @@ export interface Step {
   /** seconds it may take (20) */
   within?: number;
   anyMode?: boolean;
+  /** a miss is noted (NOTE MISS) and the scenario goes on; it fails at its end, naming every miss */
+  soft?: boolean;
 }
 
 let RUN = "";
@@ -45,6 +49,14 @@ export function until(words: string, test: () => boolean | string, within = 20, 
 
 /** whether Link holds any of these */
 export const hasAny = (names: readonly string[]): boolean => names.some((n) => has(n) > 0);
+
+/** a step whose failure is a miss (noted, the scenario goes on; it fails at the end) */
+export function soft(s: Step): Step { return { ...s, soft: true }; }
+
+/** a check now that is a miss, not the end, when false: `test` says true, or a string (what was seen instead) */
+export function judge(words: string, test: () => boolean | string): Step {
+  return { say: `judge ${words}`, done: () => { const r = safe(test, "threw" as boolean | string); return r === true ? true : `${words}: ${r === false ? "no" : r}`; }, within: 1, soft: true };
+}
 
 /** a check now: failed with `words` when false */
 export function expect(words: string, test: () => boolean): Step {
@@ -182,6 +194,29 @@ export function pressUntil(words: string, buttons: readonly string[], test: () =
   };
 }
 
+/** Link really in the player's hands: A pressed through every message, movie and talk (a new game shows its start
+ *  items' messages after play first begins) until play has held, not loading, for `steady` seconds */
+export function control(steady = 3, within = 90): Step {
+  let since = -1, next = 0;
+  return {
+    say: `Link in control (play held ${steady} s)`,
+    done: () => {
+      const st = state();
+      if (st.mode === "play" && !st.loading) { if (since < 0) since = now; return now - since >= steady; }
+      since = -1;
+      if (!st.loading && now >= next) { say(`PRESS A 6`); next = now + 1.5; }
+      return false;
+    },
+    within, anyMode: true,
+  };
+}
+
+/** a new game's scenes that would stop a test as Link travels: Saria's goodbye on the bridge (Dm_Kokiri_0155, her
+ *  gift: it plays at every way into Kokiri Forest until done; then Dm_Kokiri_0150, as played.ts marks it) set played */
+export function quiet(): Step[] {
+  return [setFlag("HavePlayedEvent.Dm_Kokiri_0155", 1), setFlag("HavePlayedEvent.Dm_Kokiri_0150", 1)];
+}
+
 /** the camera put `back` metres from a thing (and `up` above it), on Link's side, looking at it, until release():
  *  a picture of something Link's own camera does not face (camera.write: the runner gives it to the test copy only) */
 let view: CameraOverride | null = null;
@@ -230,8 +265,16 @@ export function run(id: string, steps: readonly Step[]): void {
   RUN = id;
   let i = -1, started = false, deadline = 0, beat = 0;
   say(`START ${steps.length} steps`);
-  const fail = (why: string): void => { if (!ended) { ended = true; say(`FAIL step ${i + 1} (${steps[i]?.say}): ${why}`); } };
-  const next = (): void => { i++; started = false; if (i >= steps.length && !ended) { ended = true; say("PASS"); } };
+  const misses: string[] = [];
+  const fail = (why: string): void => {
+    if (ended) return;
+    if (steps[i]?.soft) { misses.push(`${steps[i].say}: ${why}`); say(`NOTE MISS step ${i + 1} (${steps[i].say}): ${JSON.stringify(why)}`); next(); return; }
+    ended = true; say(`FAIL step ${i + 1} (${steps[i]?.say}): ${why}`);
+  };
+  const next = (): void => {
+    i++; started = false;
+    if (i >= steps.length && !ended) { ended = true; say(misses.length ? `FAIL ${misses.length} missed: ${misses.join(" | ")}` : "PASS"); }
+  };
   next();
   update.on((f: { dt: number }) => {
     if (ended) return;
@@ -259,4 +302,74 @@ export function run(id: string, steps: readonly Step[]): void {
     else if (r) next();
     else if (now > deadline) fail(`not done in ${s.within ?? 20} s`);
   });
+}
+
+// ---- The item tests (2026-12-08, the owner: every item from a Gold Skulltula, a pot, a chest, a lying Piece of Heart
+// and a gift, how it looks and what it does): what Link holds before and after a check, and what each item should do ----
+
+/** what Link holds that an item of the tests may change */
+export interface Holdings { n: Record<string, number>; mp: number | null; skulls: number | null; maxLife: number | null; levels: number[] }
+const WATCHED = ["Item_FairyBless_MPDouble", "Item_Hookshot", "Weapon_Range_Hookshot", "Item_Longshot", "Weapon_Range_Longshot",
+  "Item_DekuNut", "Item_NutBag_Small", "Item_NutBag_Medium", "Item_DekuStick", "Item_StickBag_Small", "Item_StickBag_Medium",
+  "Item_Bomb", "Item_BombBag_Small", "Item_BombBag_Medium", "Item_Melody_SunSong", "Item_Boomerang", "Item_Token_Gold",
+  "Item_Wallet_Medium", "Item_Wallet_Large", "Item_Range_Bow", "Weapon_Range_Bow", "Item_Quiver_Small", "Item_Quiver_Medium",
+  "Item_Arrow_Normal", "Item_Arrow_Fire", "Item_Bottle", "Item_GlassTruth", "Item_TriforcePiece", "Obj_Heart_Piece"];
+export function holdings(): Holdings {
+  const n: Record<string, number> = {};
+  for (const w of WATCHED) n[w] = has(w);
+  const p = safe(() => player.state(), null);
+  return { n, mp: flag("PlayerStatus.MPMax"), skulls: p?.skulltulas ?? null, maxLife: p?.maxLife ?? null,
+    levels: FAMILIES.map((_, i) => level(i, (x) => has(x))) };
+}
+
+const fam = (name: string): number => familyOf(name);
+const up = (b: Holdings, a: Holdings, ...names: string[]): boolean => names.some((x) => (a.n[x] ?? 0) > (b.n[x] ?? 0));
+const any = (h: Holdings, ...names: string[]): boolean => names.some((x) => (h.n[x] ?? 0) > 0);
+
+/** what an item should have done, from before (b) to after (a): true, or what was seen instead */
+export function didWhat(item: string, b: Holdings, a: Holdings): boolean | string {
+  const seen = (s: string): string => s;
+  switch (item) {
+    case "Item_FairyBless_MPDouble": {
+      const want = (b.n[item] ?? 0) === 0 ? 240 : 480;
+      return a.mp === want ? true : seen(`the meter is ${a.mp}, ${want} wanted (Doubled Magic held ${b.n[item]} -> ${a.n[item]})`);
+    }
+    case "Item_Hookshot": case "Item_Longshot": case "Item_Wallet_Medium": case "Item_Range_Bow": {
+      const f = fam(item);
+      if (a.levels[f] !== b.levels[f] + 1) return seen(`its family went ${b.levels[f]} -> ${a.levels[f]}, one more wanted (progressive)`);
+      if (item === "Item_Range_Bow" && !any(a, "Item_Quiver_Small", "Item_Quiver_Medium")) return seen("a bow with no quiver");
+      return true;
+    }
+    case "TBox_DekuNutBundle":
+      return any(a, "Item_NutBag_Small", "Item_NutBag_Medium") && (a.n.Item_DekuNut ?? 0) > (b.n.Item_DekuNut ?? 0) ? true
+        : seen(`nut bag ${a.n.Item_NutBag_Small}, nuts ${b.n.Item_DekuNut} -> ${a.n.Item_DekuNut}`);
+    case "Item_DekuStickBundle_Small":
+      return any(a, "Item_StickBag_Small", "Item_StickBag_Medium") && (a.n.Item_DekuStick ?? 0) > (b.n.Item_DekuStick ?? 0) ? true
+        : seen(`stick bag ${a.n.Item_StickBag_Small}, sticks ${b.n.Item_DekuStick} -> ${a.n.Item_DekuStick}`);
+    case "Item_BombBundle_Small":
+      if (any(b, "Item_BombBag_Small", "Item_BombBag_Medium")) return up(b, a, "Item_Bomb") ? true : seen(`with a bag, bombs ${b.n.Item_Bomb} -> ${a.n.Item_Bomb}`);
+      return !any(a, "Item_BombBag_Small", "Item_BombBag_Medium") && (a.n.Item_Bomb ?? 0) === 0 ? true
+        : seen(`no bag before: bag ${a.n.Item_BombBag_Small}, bombs ${a.n.Item_Bomb} after (none of either wanted)`);
+    case "Item_Token_Gold":
+      return (a.skulls ?? 0) > (b.skulls ?? 0) || up(b, a, item) ? true : seen(`tokens ${b.skulls} -> ${a.skulls}`);
+    case "Item_TriforcePiece":
+      return true;   // (no pouch count: the Checks page's mark is the piece, judged with it)
+    default:
+      return up(b, a, item) ? true : seen(`${item} held ${b.n[item]} -> ${a.n[item]}`);
+  }
+}
+
+/** the judges of one check: what its item did, the Checks page's mark, and (a lying piece) no piece nor heart of its own */
+export function judges(label: string, item: string, id: string, before: () => Holdings | null, isPiece = false): Step[] {
+  let after: Holdings | null = null;
+  const out: Step[] = [
+    { say: `${label}: what Link holds after`, done: () => { after = holdings(); say(`NOTE ${label} after: ${JSON.stringify(after)}`); return true; } },
+    judge(`${label}: ${item} did what it should`, () => { const b = before(); return b && after ? didWhat(item, b, after) : "no holdings read"; }),
+    judge(`${label}: ticked on the Checks page`, () => { const d = checkDone(id); return d === true ? true : `the Checks page says ${d}`; }),
+  ];
+  if (isPiece) out.push(judge(`${label}: no piece or heart of its own`, () => {
+    const b = before(); if (!b || !after) return "no holdings read";
+    return !up(b, after, "Obj_Heart_Piece") && after.maxLife === b.maxLife ? true : `pieces ${b.n.Obj_Heart_Piece} -> ${after.n.Obj_Heart_Piece}, most life ${b.maxLife} -> ${after.maxLife}`;
+  }));
+  return out;
 }

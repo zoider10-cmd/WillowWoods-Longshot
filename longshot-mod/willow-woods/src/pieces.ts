@@ -191,7 +191,10 @@ function step(f: { dt: number }): void {
       }
     }
   }
-  if (frame % EVERY === 0 && !waiting.length && player.state()) {
+  // (snapshots in play only: the get scene's message may stay up longer than HISTORY's seconds, and the check's event come
+  //  after it; snapshots taken under it pushed the one before the piece out, and the game's piece was never seen given,
+  //  so never taken back: the item test 2026-12-08, Gerudo Valley's piece, the seed's bombs: "You got a Piece of Heart!")
+  if (frame % EVERY === 0 && mode === "play" && !waiting.length && player.state()) {
     const now = lifeNow(), prev = history.length ? history[history.length - 1] : null;
     if (prev) {
       let map: string | null = null;

@@ -202,6 +202,12 @@ function isDone(c: Check): boolean {
   try { return flags.placement(c.id) === true; } catch { return false; }
 }
 
+/** Whether the Checks page counts a check done now (the scenario runner's item tests); null: no such check. */
+export function checkDone(id: string): boolean | null {
+  const c = all.find((x) => x.id === id);
+  return c ? isDone(c) : null;
+}
+
 function look(c: Check): void {
   const now = isDone(c);
   if (now === done.has(c.id)) return;
