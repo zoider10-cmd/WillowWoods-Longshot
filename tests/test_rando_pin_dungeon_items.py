@@ -120,7 +120,7 @@ def main():
           "a pick-up's own actor is not made from its item with its parts and the dropped items' death: %r" % list(own_comps))
     check('parts, own = [("PhysicsRef", ("string", "?" + POT_FALL_PHYSICS))], []' in script and
           'drop_actor(files, item, name, parts, death=body[POT_FALL_DEATH])' in script and
-          'drop_actor(files, item, name, [("PouchContentRef", ("string", "?" + OWN_POUCH % name))], death=death)' in script and
+          'drop_actor(files, item, name, [("PouchContentRef", ("string", "?" + OWN_POUCH % name))] + parts, death=death)' in script and
           script.count('("DeathRef", ("string", "?" + POT_FALL_DEATH))') == 1,
           "a falling pick-up or a dungeon's own writes its actor, or its death, in a place of its own again")
     check('} else if (oot_dungeon_pickup(name, oot_pickup_folder, sizeof oot_pickup_folder)) {' in host,

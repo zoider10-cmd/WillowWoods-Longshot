@@ -1,6 +1,6 @@
 // How a pot's item looks as it lies (src/spin.ts; the owner 2026-12-08 in the Market guard house: the Boomerang, the
 // Slingshot and the arrows lay flat, hard to see, and did not turn; a Boss Key small). Each pot is found by what it
-// holds, in the Market (any seed with them there).
+// holds, in the Market (any seed with them there). A key ring (the owner's choice 2026-12-08) is pictured the same way.
 // Each pot: Link 3 m from it, the pot broken, the item's file noted, a picture from beside it twice, then that it stood
 // up (pitch and roll near 0), turned, and stayed where it lay.
 // expect-log: spin: a pot's item turns as it lies
@@ -15,7 +15,8 @@ type Check = { id: string; name: string; folder: string; at: [number, number, nu
 const ALL = {{checks}} as Check[];
 // (each found by what it holds, in the Market: any seed with them there. Pot #33's arrows: a green rupee in the test
 //  copy whatever Link holds; the arrows' look is scn_arrows-look's)
-const POTS: [RegExp, string][] = [[/^Item_Dungeon_BossKey/, "bosskey"], [/^Item_Boomerang/, "boomerang"], [/^Item_Range_SlingShot/, "slingshot"]];
+const POTS: [RegExp, string][] = [[/^Item_Dungeon_BossKey/, "bosskey"], [/^Item_Boomerang/, "boomerang"], [/^Item_Range_SlingShot/, "slingshot"],
+  [/^Item_Dungeon_SmallKey/, "keyring"]];   // (with Key rings on, a pot's small key is its dungeon's ring: silver-blue, 1.5x, KEYRING_LOOK)
 const MID: [number, number] = [13.6, 57.5];   // (the guard house's floor, x and z)
 let newFiles = "";
 const me = () => list({ type: "Player", limit: 1 })[0];
