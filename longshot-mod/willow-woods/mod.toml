@@ -18,8 +18,16 @@ builds = ["*"]
 id = "health_bars"
 type = "toggle"
 label = "Health bars"
-help = "A slim bar over each enemy you hit, showing the life it has left, for a few seconds after the hit (a boss's while it lives)."
+help = "A slim bar over each enemy you hit, showing the life it has left, for a few seconds after the hit. A boss's shows at the bottom of the screen with its name, while it lives."
 default = true
+
+[[settings]]
+id = "boss_health"
+type = "choice"
+label = "Boss health"
+help = "How a boss's health shows at the bottom of the screen with Health bars on: a wide bar, or hearts like Link's (a heart each 4 points of its life)."
+options = ["Bar", "Hearts"]
+default = 0
 
 [[settings]]
 id = "shelf_plan"

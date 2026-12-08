@@ -8,6 +8,7 @@ import { areaMarks, byArea, chestFlag, pieceWords, piecesHeld, shelfDone } from 
 import { guardLife, undoOf, type Life } from "../src/pieces.ts";
 import { counts, played, readStats } from "../src/stats.ts";
 import { barOf } from "../src/health.ts";
+import { bossName, heartsOf, shareOf } from "../src/bossbar.tsx";
 import { doorOpens } from "../src/timedoor.ts";
 import { holderFix } from "../src/holders.ts";
 import { isTrip } from "../src/pedestal.ts";
@@ -101,6 +102,17 @@ export default {
     assert.deepEqual(barOf(8, 20), { text: "||||......", color: "#ffcc00" });
     assert.deepEqual(barOf(1, 20), { text: "|.........", color: "#ff3b30" }, "a little life left: one mark still");
     assert.equal(barOf(0, 20).text, "..........");
+  },
+
+  "a boss's health at the foot of the screen: its name, its bar or its hearts": (game, assert) => {
+    assert.equal(bossName("Enemy_DungeonBoss_Gohma"), "Queen Gohma");
+    assert.equal(bossName("Enemy_Dekubaba"), null, "no boss: the small bar over it");
+    assert.equal(bossName("toString"), null);
+    assert.deepEqual(heartsOf(10, 12), [4, 4, 2], "a heart each 4 points, its quarters left");
+    assert.deepEqual(heartsOf(0, 8), [0, 0]);
+    assert.equal(heartsOf(3, 2).length, 1, "at least one heart");
+    assert.equal(shareOf(5, 20), 25);
+    assert.equal(shareOf(30, 20), 100);
   },
 
   "Go there turns Link to face the check": (game, assert) => {

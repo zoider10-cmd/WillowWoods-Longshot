@@ -9,8 +9,10 @@ import { update } from "longshot/game";
 import { world } from "longshot/gfx";
 import { get } from "longshot/settings";
 import log from "longshot/log";
+import { bossName, dropBoss, showBoss } from "./bossbar.tsx";
 
 export const SETTING = "health_bars";
+export const BOSS_SETTING = "boss_health";   // (0: a bar, 1: hearts: Willow Woods's Boss health row)
 export const BARS = 10;      // (the bar's length in marks)
 const KEEP = 8;              // (seconds a bar stays after the last hit: Willow Woods's OOT_HEALTH_KEEP_NS)
 const ABOVE = 1.4;           // (metres over the actor's place)
@@ -25,18 +27,22 @@ export function barOf(life: number, most: number): { text: string; color: string
 }
 
 type Shape = ReturnType<typeof world.billboard>;
-const bars = new Map<string, { shape: Shape; most: number; last: number; boss: boolean }>();
+// (a boss's has no shape: its row at the foot of the screen, bossbar.tsx)
+const bars = new Map<string, { shape: Shape | null; name: string | null; most: number; last: number; boss: boolean }>();
+const hearts = (): boolean => { try { return get(BOSS_SETTING) === 1; } catch { return false; } };
 let now = 0;
 
 function drop(key: string): void {
   const b = bars.get(key);
   if (!b) return;
   bars.delete(key);
+  if (!b.shape) { dropBoss(key); return; }
   try { b.shape.release(); } catch { /* (gone with its mod) */ }
 }
 
 function onDamaged(e: { actor: Parameters<typeof info>[0]; key: string; type: string; amount: number; life: number }): void {
   if (!get(SETTING) || /^Player/.test(e.type)) return;   // (Link's own hits: his hearts say them)
+  log.info(`health bars: ${e.type} hit for ${e.amount}, ${e.life} left`);
   if (e.life <= 0) { drop(e.key); return; }
   let b = bars.get(e.key);
   if (!b) {
@@ -47,18 +53,26 @@ function onDamaged(e: { actor: Parameters<typeof info>[0]; key: string; type: st
     }
     const a = info(e.actor);
     const most = Math.max(a?.maxLife ?? 0, e.life + e.amount);
+    const name = bossName(e.type);
+    if (name) {
+      bars.set(e.key, { shape: null, name, most, last: now, boss: true });
+      showBoss(e.key, { name, life: e.life, most }, hearts());
+      log.info(`health bars: ${name}'s bar (${e.life} of ${most})`);
+      return;
+    }
     const look = barOf(e.life, most);
     let shape: Shape;
     try {
       shape = world.billboard({ x: 0, y: ABOVE, z: 0 }, { text: look.text, color: look.color, background: "#000000a0", pixels: 16 });
       shape.follow(e.actor);
     } catch (err) { log.warn(`health bars: ${err}`); return; }
-    b = { shape, most, last: now, boss: /^Boss|^Enemy_Boss|_Boss/.test(e.type) };
+    b = { shape, name: null, most, last: now, boss: false };
     bars.set(e.key, b);
     log.info(`health bars: a bar over ${e.type} (${e.life} of ${most})`);
   }
   b.last = now;
   b.most = Math.max(b.most, e.life);
+  if (!b.shape) { showBoss(e.key, { name: b.name ?? "", life: e.life, most: b.most }, hearts()); return; }
   const look = barOf(e.life, b.most);
   try { b.shape.setText(look.text); b.shape.setStyle({ color: look.color }); } catch { drop(e.key); }
 }
