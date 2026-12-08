@@ -2083,6 +2083,13 @@ SHELF_FIT_SHOP["medicine"].update({"Item_Sword_Kokiri": (0.15, 1.3), "TBox_Shiel
 #  others' shelves are no wider)
 SHELF_TURN["Item_Hookshot"] = (0.0, 3.14, 0.0)
 SHELF_SCALE["Item_Hookshot"] = 0.8
+# (the owner's picture 2026-12-08, the Kokiri shop with Shuffle the ocarinas: the Ocarina of Time on its shelf was hard to
+#  see, a small blue shape at its price board. Either ocarina's model is 0.25 m long and 0.16 m high (ActorInfo's box), at
+#  0.05 m up: mostly behind the board. 1.8 times as large (0.44 m, a Piece of Heart's width) and 0.2 m up, over the board,
+#  as high as a red rupee stands. NOT SEEN YET)
+for _ocarina in ("Item_Ocarina_Time", "Item_Ocarina_Fairy"):
+    SHELF_SCALE[_ocarina] = 1.8
+    SHELF_LIFT[_ocarina] = 0.2
 # (bug 80, test pictures 2026-11-19 in "Child Goron Shop ...": the Goron shop's shelves are long boxes; the smallest
 #  arrow bundle turned the other way and 0.25 m up lies on its spot, its usual turn ran off the shelf's left edge)
 SHELF_TURN_SHOP["goron"] = {"TBox_ArrowBundle_Small": (0.0, -1.57, 0.0)}

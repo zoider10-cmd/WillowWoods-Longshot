@@ -68,6 +68,10 @@ def main():
           "row[1].update((k, v) for k, v in by[SHELF_MODEL_AS[item]][1].items() if k in SHELF_MODEL_FIELDS)" in src and
           "pack(SHELF_MODEL_AS[item]) if item in SHELF_MODEL_AS else None)" in src,
           "the gauntlets' shelves do not show their own pair a third its size, or the shields lost their shelf models (bug 55)")
+    # (the owner's picture 2026-12-08: the Ocarina of Time small behind the Kokiri shop's price board)
+    oca = ((-0.13, -0.048, -0.039), (0.114, 0.109, 0.043))
+    check(R.shelf_fit("Item_Ocarina_Time", oca) == (0.2, 1.8) and R.shelf_fit("Item_Ocarina_Fairy", oca) == (0.2, 1.8),
+          "an ocarina on a shelf is not made larger and lifted over its price board")
     print("PASS: the bottle and Kakariko's Potion Shop's shelves")
 
 
