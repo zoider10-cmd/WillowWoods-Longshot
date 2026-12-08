@@ -14,6 +14,7 @@ import { bagForLying, bagNeeded, bombsTakenBagless, bombsHeldBack, bottleCount, 
 import { dungeonRows } from "../src/dungeonitems.ts";
 import { dueAgain, goneHow, WAIT } from "../src/keep.ts";
 import { locationOf } from "../src/visited.ts";
+import { dueMarks } from "../src/played.ts";
 import { isTrip } from "../src/pedestal.ts";
 import { afterPress, ageMap, ANSWER, atSword, PULL_SPOT, SWORD } from "../src/swordpull.ts";
 import { gives, saleOf, shopAt, type Have as SaleHave, type ShelfCheck } from "../src/sales.ts";
@@ -187,6 +188,14 @@ export default {
   "a chest's bombs with no bag give no bombs (the game would add its own Bomb Bag with them); with a bag, bombs": (game, assert) => {
     assert.ok(bombsHeldBack(0), "no bag: the rule on");
     assert.ok(!bombsHeldBack(1), "a bag: bombs as the game gives them");
+  },
+
+  "Saria's goodbye, passed over, is marked played once her gift's scene is (bug 253)": (game, assert) => {
+    const save = (m: Record<string, boolean>) => (s: string) => (s in m ? m[s] : null);
+    assert.deepEqual(dueMarks(save({ Dm_Kokiri_0150: false, Dm_Kokiri_0155: true })), ["Dm_Kokiri_0150"], "the gift played: the goodbye too");
+    assert.deepEqual(dueMarks(save({ Dm_Kokiri_0150: false, Dm_Kokiri_0155: false })), [], "not yet at the bridge");
+    assert.deepEqual(dueMarks(save({ Dm_Kokiri_0150: true, Dm_Kokiri_0155: true })), [], "already marked");
+    assert.deepEqual(dueMarks(save({})), [], "no such flags");
   },
 
   "the area Link is in is the one marked visited, for its minimap (bug 251)": (game, assert) => {
