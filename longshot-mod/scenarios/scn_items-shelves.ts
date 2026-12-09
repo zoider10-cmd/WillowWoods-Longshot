@@ -25,7 +25,12 @@ const counter = (): [number, number, number] | null => {
   return [keeper[0] + (dx / n) * 2, SHOP[1] - 0.5, keeper[2] + (dz / n) * 2];
 };
 
-const MOVES = ["LEFT", "LEFT", "LEFT", "UP", "RIGHT", "RIGHT", "RIGHT", "DOWN"];   // (a snake over the 2 rows of 4)
+// (the cursor starts on a shelf of the bottom row, the third from the left with this seed: so it is first taken to the
+// bottom-left corner, LEFT 3 and DOWN, which reach it from any shelf since a press at an edge does nothing (no wrap,
+// 2026-12-08: the old snake, LEFT 3 from there, visited the bottom-left twice); then each shelf once, a snake over
+// the 2 rows of 4)
+const HOME = ["DOWN", "LEFT", "LEFT", "LEFT"];
+const MOVES = ["RIGHT", "RIGHT", "RIGHT", "UP", "LEFT", "LEFT", "LEFT"];
 let start: Holdings | null = null, sales = 0;
 const rose = (b: Holdings, a: Holdings) => Object.keys(a.n).filter((k) => (a.n[k] ?? 0) !== (b.n[k] ?? 0)).map((k) => `${k} ${b.n[k]}->${a.n[k]}`)
   .concat(a.maxLife !== b.maxLife ? [`most life ${b.maxLife}->${a.maxLife}`] : [], a.mp !== b.mp ? [`magic ${b.mp}->${a.mp}`] : [],
@@ -36,16 +41,21 @@ function visit(n: number): Step[] {
   const paid = () => (player.state()?.rupees ?? rupees) !== rupees;
   return [
     { say: `shelf ${n}: before`, done: () => { before = holdings(); rupees = player.state()?.rupees ?? null; return true; }, anyMode: true },
-    soft(pressUntil(`shelf ${n}: bought`, ["A"], paid, 2, 9)),
-    wait(1.5), shot(`shelf${n}-get`),
+    // (the sale's presses, exactly: A, "That'll cost N rupees" and its choices; A, "I'll buy!": bought, or the owner's
+    // "Sorry, but your bag's full" (a rupee with the wallet full); A below closes either. Pressing A until paid went
+    // round the same shelf again and again, and a move made with the "bag's full" line still up was lost, so the
+    // cursor stayed on one shelf: the owner saw both, 2026-12-08)
+    press("A"), wait(1.5), shot(`shelf${n}-price`),
+    press("A"), wait(2.5), shot(`shelf${n}-get`),
     { say: `shelf ${n}: what came`, done: () => {
       if (paid()) { sales++; say2(`sale ${sales} at visit ${n}: paid ${(rupees ?? 0) - (player.state()?.rupees ?? 0)}, ${before ? rose(before, holdings()).join(", ") || "nothing watched rose" : "?"}`); }
+      else say2(`visit ${n}: couldn't buy (rupees ${player.state()?.rupees} of ${player.state()?.maxRupees}): left`);
       return true; }, anyMode: true },
-    press("A"), wait(2), shot(`shelf${n}-closed`),   // (the "Thank you" or "sold out" closed)
-    press(MOVES[(n - 1) % MOVES.length]), wait(1.2),
+    press("A"), wait(2), shot(`shelf${n}-closed`),   // (the "Thank you" or the "bag's full" closed)
+    ...(n <= MOVES.length ? [press(MOVES[n - 1]), wait(1.2)] : []),
   ];
 }
-const say2 = (w: string): void => { try { notes.push(w); } catch { /* */ } };
+const say2 = (w: string): void =>{ try { notes.push(w); } catch { /* */ } };
 const notes: string[] = [];
 
 const steps: Step[] = SHOP ? [
@@ -61,9 +71,12 @@ const steps: Step[] = SHOP ? [
   turn(() => keeper, "the shopkeeper"),
   wait(1),
   press("A"), wait(3), shot("talk"),     // (the talk)
-  press("A"), wait(3), shot("browse"),   // ("I'd like to browse")
+  press("A"), wait(3), shot("browse"),   // (the line that brings up the choices)
+  press("A"), wait(3), shot("browsing"),   // ("I'd like to browse" chosen: the old route's first A did it, by luck; the
+                                           // corner moves below, first now, moved the choice to "Let's chat", 2026-12-08)
   { say: "Link's holdings at the start", done: () => { start = holdings(); return true; }, anyMode: true },
-  ...Array.from({ length: 16 }, (_, i) => visit(i + 1)).flat(),
+  ...HOME.flatMap((b) => [press(b), wait(0.6)]),
+  ...Array.from({ length: 8 }, (_, i) => visit(i + 1)).flat(),
   note("the sales", () => notes),
   pressUntil("back in play", ["B", "A"], () => state().mode === "play" && !state().loading, 2.5, 60),
   wait(2),
