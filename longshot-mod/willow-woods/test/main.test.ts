@@ -32,7 +32,7 @@ import { mapOfFile, parsePlan, planText, shelfActor } from "../src/shelfplan.ts"
 import { planFor, swapsFor } from "../src/shelves.ts";
 import { BOSS_GO, bossPlace, roomOf, sentHere } from "../src/bosses.ts";
 import { adds, away, dungeonOf, itemOf, keyFlag } from "../src/keys.ts";
-import { hasMagic, jarsFor, meterFor } from "../src/magic.ts";
+import { giftsNow, hasMagic, jarsFor, meterFor } from "../src/magic.ts";
 import { atWall, fresh, JABU_DOOR, look as jabuLook, type Jabu } from "../src/jabu.ts";
 import { areaHint, hintArea, HEARD_FLAG, nearestStone, type Hint } from "../src/hints.ts";
 import { counted, decide, isStale, OWN, seedOfKey, tellWords } from "../src/staleguard.ts";
@@ -465,6 +465,11 @@ export default {
     assert.equal(meterFor(480, 1), 240, "the first gift: the game made it doubled, cut to the first meter");
     assert.equal(meterFor(240, 2), 480, "a second the game did not raise it for");
     assert.equal(meterFor(480, 2), null, "two: doubled, kept");
+    // (bug 276: the pouch holds one gift; the second is known by its check done)
+    assert.equal(giftsNow(1, 2), 2, "two checks done, the pouch says one: two");
+    assert.equal(meterFor(240, giftsNow(1, 2)), 480);
+    assert.equal(giftsNow(1, 0), 1, "one held, no check known done (an older save): one");
+    assert.equal(giftsNow(1, 1), 1); assert.equal(giftsNow(0, 0), 0); assert.equal(giftsNow(null, 0), null); assert.equal(giftsNow(null, 1), 1);
     assert.equal(meterFor(480, 1), 240, "bug 254: one gift and the meter worked out again to 480 (another item's add, a load): cut back");
     assert.equal(meterFor(240, 1), null);
     assert.equal(meterFor(0, 0), null, "none held: left");

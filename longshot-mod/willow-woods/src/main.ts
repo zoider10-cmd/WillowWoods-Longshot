@@ -17,7 +17,7 @@ import { json } from "longshot/files";
 import log from "longshot/log";
 import { skips } from "longshot/rules";
 import { skipsFor } from "./skips.ts";
-import { mountChecklist, startChecklist, type Check, type Triforce } from "./checklist.tsx";
+import { checkDone, mountChecklist, startChecklist, type Check, type Triforce } from "./checklist.tsx";
 import type { Hint } from "./hints.ts";
 import type { Door } from "./doors.ts";
 import { familyOf, level, startProgressive } from "./progressive.ts";
@@ -199,7 +199,9 @@ readSeed().then((v) => {
     startProgressive((s.checks ?? []).filter((c) => c.upgrade).map((c) => ({ id: c.id, item: c.upgrade!, name: c.name, folder: c.folder,
       kind: c.pot ? "pot" as const : /^Gold Skulltula/.test(c.name) ? "skull" as const : undefined })), s.pickupTiers ?? []));
   if (s.progressive) starts.push(() => startShelves(s.seed, s.shelves ?? []));
-  if (s.magic) starts.push(() => startMagic());
+  // (the gifts got: the Doubled Magic checks done, and one the seed starts with; the pouch holds only one, bug 276)
+  if (s.magic) starts.push(() => startMagic(() => (s.checks ?? []).filter((c) => c.magic && checkDone(c.id) === true).length
+    + s.startItems.filter((it) => it.item === "Item_FairyBless_MPDouble").length));
   starts.push(() => startPots((s.checks ?? []).filter((c) => c.pot && c.folder).map((c) => ({ id: c.id, item: c.pot!, folder: c.folder!, look: c.potLook, actor: c.potActor }))));
   if (s.doorSong) starts.push(() => startTimeDoor());
   if (s.jabuAdult) starts.push(() => startJabu());

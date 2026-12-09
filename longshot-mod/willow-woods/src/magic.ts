@@ -46,6 +46,16 @@ export function hasMagic(most: number | null): boolean {
 
 let jars = 0;
 let frame = 0;
+let done: () => number = () => 0;
+
+// (bug 276, 2026-12-09: two Gifts of Doubled Magic got from a chest and a pot, the pouch's count stayed 1 and the game's
+//  doubled meter was cut back to the first for good: the pouch holds one of it. The gifts got are the seed's Doubled
+//  Magic checks done; the pouch's count still says one is held when no check is known done, a save's own.)
+/** How many Gifts of Doubled Magic Link has got: the most of the pouch's count (null: unknown) and the checks done. */
+export function giftsNow(pouch: number | null, checksDone: number): number | null {
+  if (pouch === null && checksDone <= 0) return null;
+  return Math.max(pouch ?? 0, checksDone);
+}
 
 function read(name: string): number | null {
   try { return flags.has(name) ? flags.get(name) : null; } catch { return null; }
@@ -63,7 +73,7 @@ function step(): void {
   const now = read(MPMAX);
   if (now === null) return;
   let gifts: number | null = null;
-  try { gifts = held(MAGIC_DOUBLE); } catch { gifts = null; }
+  try { gifts = giftsNow(held(MAGIC_DOUBLE), done()); } catch { gifts = null; }
   const want = meterFor(now, gifts);
   if (want !== null && want !== now) {
     const ok = flags.set(MPMAX, want);
@@ -74,8 +84,10 @@ function step(): void {
   }
 }
 
-/** Starts it for a seed made with Magic and the fairies' gifts. */
-export function startMagic(): void {
+/** Starts it for a seed made with Magic and the fairies' gifts. giftsDone: how many of the seed's Doubled Magic checks
+ *  are done (and start items): the pouch holds only one. */
+export function startMagic(giftsDone: () => number = () => 0): void {
+  done = giftsDone;
   update.on(step);
   log.info("magic: on (the first Doubled Magic found is the first meter)");
 }

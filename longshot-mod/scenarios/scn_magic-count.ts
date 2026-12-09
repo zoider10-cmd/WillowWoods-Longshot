@@ -1,6 +1,7 @@
 // The magic meter follows the count of Gifts of Doubled Magic held (src/magic.ts meterFor, bug 254: double magic with
 // one gift, the game having worked the meter out again at another item's add). One gift held, the meter set to the
 // doubled 480 by hand: cut back to 240. A second gift granted: 480.
+// skip: the pouch holds one Gift of Doubled Magic, so a second grant is never counted (bug 276, 2026-12-09): scn_magic-two gets two from checks
 // within: 120
 import { flags, state } from "longshot/game";
 import { grant, held } from "longshot/items";

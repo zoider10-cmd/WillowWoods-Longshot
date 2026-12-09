@@ -35,6 +35,7 @@ import { inLogic, LOGIC_ITEMS, STORY_TEMPLES, TEMPLE_SCENES, type Have, type Log
 
 export interface Check extends Partial<Omit<Place, "name">> {
   area: string; name: string; id: string; piece?: boolean;
+  magic?: boolean;   // (a Gift of Doubled Magic is here: magic.ts counts the ones done)
   upgrade?: string;   // (Progressive items: the upgrade the seed put here, progressive.ts)
   face?: [number, number, number];   // (the check itself, where the area's map draws it: seed_to_mod.py)
   way?: string;   // (how to get to it, Willow Woods's Tracker words: seed_to_mod.py, check_ways.txt)

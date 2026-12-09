@@ -60,6 +60,7 @@ REAL_ITEM = {"Item_Sword_Master": "Weapon_Sword_Master", "Item_HeldOcarina_Fairy
              "Item_HeldOcarina_Time": "Item_Ocarina_Time"}
 # (and a check that holds one of these says so: willow-woods/src/pieces.ts gives it after the check when Link lacks it)
 HELD_GIVES = ("Item_Ocarina_Fairy", "Item_Ocarina_Time", "Weapon_Sword_Master")
+MAGIC_DOUBLE = "Item_FairyBless_MPDouble"
 SMALL_KEY, BOSS_KEY = "Item_Dungeon_SmallKey", "Item_Dungeon_BossKey"   # (dungeon_items.txt's item column)
 # (and a map's and a compass's, with Maps and compasses: Anywhere: the flag each sets of its dungeon, src/keys.ts)
 DUNGEON_FLAGS = {"Item_Dungeon_Map": "IsGetMap", "Item_Dungeon_Compass": "IsGetCompass"}
@@ -136,6 +137,8 @@ def read_seed(folder):
                     check["hole"] = hole   # (a grotto's check: the hole in the area that leads down to it, where its map draws it)
                 if len(parts) > 7 and parts[7] == TRIFORCE_ITEM:
                     check["piece"] = True
+                if len(parts) > 7 and parts[7] == MAGIC_DOUBLE:
+                    check["magic"] = True   # (a Gift of Doubled Magic: the meter is by how many of these are done, src/magic.ts)
                 item = REAL_ITEM.get(parts[7], parts[7]) if len(parts) > 7 else ""
                 own = next((it for start, it in OWN_GIVES if parts[1].startswith(start)), None)
                 if own and item and item != own[1]:

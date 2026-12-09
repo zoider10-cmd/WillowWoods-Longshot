@@ -174,9 +174,9 @@ note = "a bundle or bomb with no holder taken, nothing given; the soil bottle"
 
 [[row]]
 items = ["oot_drop_check_near", "bug 136"]
-status = "todo"
-where = []
-note = "check: a check's pick-up got with a full bag (it stayed lifted and thrown)"
+status = "ported"
+where = ["longshot-mod/willow-woods/src/holders.ts"]
+note = "a Gold Skulltula's bundle with its bag full is taken by the mod, its check done (seen 2026-12-09, scn_skull-bombs-full); a pot's lying bundle with the bag full is not done"
 
 [[row]]
 items = ["oot_is_piece", "oot_is_sun", "oot_is_ruto", "oot_is_container", "oot_piece_heal", "oot_piece_gives",
@@ -213,9 +213,9 @@ note = "keys and key rings found away from their dungeon count for it"
 
 [[row]]
 items = ["oot_dungeon_pickup", "bug 141"]
-status = "todo"
-where = []
-note = "check: a pot's dungeon item as its dungeon's pick-up, and \"You found <whose> small key\""
+status = "ported"
+where = ["longshot-mod/willow-woods/src/keys.ts"]
+note = "a pot's, chest's and Gold Skulltula's dungeon item is its dungeon's own pick-up, worded and counted for it (seen 2026-12-09, scn_dungeon-items); keys.ts counts it by the check"
 
 [[row]]
 items = ["bug 162"]
@@ -414,9 +414,9 @@ note = "check: the Song of Time lesson's and Gerudo Valley grotto chest's ticks 
 
 [[row]]
 items = ["bug 156"]
-status = "todo"
-where = []
-note = "check: bottles counted by the Checks page's logic (a bottle is a slot of its own)"
+status = "ported"
+where = ["longshot-mod/willow-woods/src/checklist.tsx"]
+note = "the Checks page counts a bottle by holders.ts bottleCount (held() reads an empty bottle as 0); not seen in the game"
 
 [[row]]
 items = ["oot_stone_heard", "rando_hints"]
