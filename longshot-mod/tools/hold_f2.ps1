@@ -6,6 +6,7 @@ function Show-Game { $g = Get-Process -Name 'longshot-game*' -ErrorAction Silent
 function Test-GameInFront { $p = 0; [W.K]::GetWindowThreadProcessId([W.K]::GetForegroundWindow(), [ref]$p) | Out-Null; $n = (Get-Process -Id $p -ErrorAction SilentlyContinue).ProcessName; return ($n -like 'longshot-game*') }
 $VK = 0x71; $held = $false; $pos = 0
 function Set-F2([bool]$down) { [W.K]::keybd_event($VK, 0x3C, $(if ($down) {0} else {2}), [System.UIntPtr]::Zero); $script:held = $down; Write-Output "$(Get-Date -f HH:mm:ss) F2 $(if ($down) {'held'} else {'let go'})" }
+$want = $false; $told = $false
 try {
   while (-not (Test-Path $Log)) { Start-Sleep -Milliseconds 500 }
   if ($FromEnd) { $pos = (Get-Item $Log).Length }
@@ -13,11 +14,17 @@ try {
     $fs = [IO.File]::Open($Log, 'Open', 'Read', 'ReadWrite,Delete'); if ($fs.Length -lt $pos) { $pos = 0 }; $fs.Seek($pos, 'Begin') | Out-Null
     $sr = New-Object IO.StreamReader($fs); $text = $sr.ReadToEnd(); $pos = $fs.Position; $sr.Close()
     foreach ($line in $text -split "`n") {
-      if ($line -match 'leak-test: FF-ON' -and -not $held) { if (-not (Test-GameInFront)) { Show-Game }; if (Test-GameInFront) { Set-F2 $true } else { Write-Output "$(Get-Date -f HH:mm:ss) FF-ON skipped: the game is not in front" } }
-      elseif ($line -match 'leak-test: FF-OFF' -and $held) { Set-F2 $false }
+      if ($line -match 'leak-test: FF-ON') { $want = $true }
+      elseif ($line -match 'leak-test: FF-OFF') { $want = $false; if ($held) { Set-F2 $false } }
       elseif ($line -match 'leak-test: end|SCN .* (PASS|FAIL)') { throw 'done' }
     }
-    if ($held) { if (-not (Test-GameInFront)) { Show-Game }; if (Test-GameInFront) { [W.K]::keybd_event($VK, 0x3C, 0, [System.UIntPtr]::Zero) } else { Set-F2 $false; Write-Output "  (the game left the front)" } }
+    # (wanted and not in front: try to bring it forward, and hold F2 again once it is; a skip is said once)
+    if ($want) {
+      if (-not (Test-GameInFront)) { Show-Game }
+      if (Test-GameInFront) { if ($held) { [W.K]::keybd_event($VK, 0x3C, 0, [System.UIntPtr]::Zero) } else { Set-F2 $true; $told = $false } }
+      elseif ($held) { Set-F2 $false; Write-Output "  (the game left the front: F2 held again when it is back)" }
+      elseif (-not $told) { Write-Output "$(Get-Date -f HH:mm:ss) waiting for the game to be in front"; $told = $true }
+    }
     Start-Sleep -Milliseconds 200
   }
 } catch { Write-Output "stop: $_" } finally { [W.K]::keybd_event($VK, 0x3C, 2, [System.UIntPtr]::Zero); Write-Output "F2 released" }
