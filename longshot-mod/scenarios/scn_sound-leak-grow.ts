@@ -1,17 +1,20 @@
 // Make the fast-forward voice leak grow (the owner, 2026-12-08: "lets make that leak grow"): young Link goes back and
 // forth between Goron City and Death Mountain Trail, the move that leaked in scn_sound-leak-ff, fast forward (the test
 // profile's F2, held by tools/hold_f2.ps1 from each "leak-test: FF-ON" to the next "FF-OFF") held from before each
-// move until 8 s after it, 12 times each way. Run with HOS_AUDIO_STATS=1 HOS_FPS_LOG=1 (and --keep to listen after):
+// move until 8 s after it, 6 rounds of the four areas (Kakariko and the Lost Woods added). Run with HOS_AUDIO_STATS=1 HOS_FPS_LOG=1 (and --keep to listen after):
 // "audio: N voices started (M with buffers" lines, N - M stuck, against each "leak-test: in <area>" line.
 // Longshot and its mod API are by the MagicBeanDev team and Longshot's contributors.
 // within: 1500
 import log from "longshot/log";
 import { age, control, go, wait, type Step } from "./scn_lib.ts";
 
-const ROUNDS = 12;
+const ROUNDS = 10;
+// (the owner, 2026-12-08, after the two areas alone stalled at 5 stuck for 8 rounds: "Add the other areas to the mix")
 const PLACES: [string, string, [number, number, number]][] = [
   ["Goron City", "GoronCity", [-50.9, 94.8, 32.0]],
   ["Death Mountain Trail", "DeathMountainTrail", [-29.4, 120.3, 44.4]],
+  ["Kakariko", "KakarikoVillage", [-40.5, 79.7, 11.8]],
+  ["the Lost Woods", "LostWood", [-48.2, 104.5, 71.5]],
 ];
 const mark = (words: string): Step => ({ say: words, done: () => { log.info(`leak-test: ${words}`); return true; }, anyMode: true });
 
