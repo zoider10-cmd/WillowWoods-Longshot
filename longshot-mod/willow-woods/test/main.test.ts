@@ -11,7 +11,7 @@ import { counts, played, readStats } from "../src/stats.ts";
 import { barHeight, barOf, isFoe } from "../src/health.ts";
 import { bossName, heartsOf, shareOf } from "../src/bossbar.tsx";
 import { doorOpens } from "../src/timedoor.ts";
-import { bottleBySave, bagForLying, bagNeeded, bombsTakenBagless, bombsHeldBack, bottleCount, holderFix } from "../src/holders.ts";
+import { bottleBySave, bagForLying, bagNeeded, bombsTakenBagless, bombsHeldBack, bottleCount, holderFix, skullAt, SKULL_NEAR } from "../src/holders.ts";
 import { dungeonRows } from "../src/dungeonitems.ts";
 import { dueAgain, goneHow, WAIT } from "../src/keep.ts";
 import { locationOf } from "../src/visited.ts";
@@ -174,6 +174,16 @@ export default {
     assert.ok(!bombsTakenBagless("Item_BombBundle_Small", 0.5, -3.0, have({})), "far under him");
     assert.ok(!bombsTakenBagless("Item_BombBundle_Small", 0.6, 0.2, have({ Item_BombBag_Small: 1 })), "a bag: the game takes it");
     assert.ok(!bombsTakenBagless("Obj_Bomb", 0.3, 0, have({})) && !bombsTakenBagless("Shop_BombBundle_Small", 0.3, 0, have({})), "a live bomb, a shelf");
+  },
+
+  "a Gold Skulltula's bombs taken with no bag: its check found by where they hang (bug 267)": (game, assert) => {
+    const list = [{ id: "a", folder: "LostWood", at: [14.5, 105.9, -56.4] as const }, { id: "b", folder: "LostWood", at: [17.0, 105.9, -56.4] as const },
+      { id: "c", folder: "KokiriForest", at: [14.5, 105.9, -56.4] as const }];
+    assert.equal(skullAt(list, "LostWood_Child", { x: 14.8, y: 105.5, z: -56.0 }), "a", "the nearest of the map's");
+    assert.equal(skullAt(list, "LostWood_Child", { x: 16.8, y: 105.9, z: -56.4 }), "b");
+    assert.equal(skullAt(list, "KokiriForest", { x: 14.5, y: 105.9, z: -56.4 }), "c", "another map's is never it");
+    assert.equal(skullAt(list, "LostWood_Child", { x: 14.5, y: 105.9 - SKULL_NEAR - 1, z: -56.4 }), null, "too far: a bundle of something else");
+    assert.equal(skullAt(list, null, { x: 14.5, y: 105.9, z: -56.4 }), null);
   },
 
   "the Checks page's dungeon items: keys held and found, the Boss Key, Map and Compass held": (game, assert) => {

@@ -16,6 +16,8 @@ import log from "longshot/log";
 import { despawn, list } from "longshot/actors";
 import { rewards } from "longshot/rules";
 import player from "longshot/player";
+import { save } from "longshot/storage";
+import { inFolder } from "./goto.ts";
 
 export const BOWS = ["Item_Range_Bow", "Weapon_Range_Bow"];
 export const QUIVERS = ["Item_Quiver_Small", "Item_Quiver_Medium", "Item_Quiver_Large"];
@@ -139,7 +141,10 @@ function lookLying(): void {
   for (const a of near) {
     const p = a.position;
     const across = p ? Math.hypot(p.x - me.x, p.z - me.z) : Infinity, up = p ? p.y - me.y : Infinity;
-    if (bombsTakenBagless(a.file ?? "", across, up, held) && despawn(a.actor)) log.info(`holders: ${a.file} taken, nothing given (no Bomb Bag)`);
+    if (bombsTakenBagless(a.file ?? "", across, up, held) && despawn(a.actor)) {
+      log.info(`holders: ${a.file} taken, nothing given (no Bomb Bag)`);
+      if (p) skullBombsTaken(p);
+    }
   }
   const files = near.filter((a) => { const p = a.position; return !!p && Math.hypot(p.x - me.x, p.y - me.y, p.z - me.z) <= LYING_NEAR; })
     .map((a) => a.file ?? "");
@@ -202,8 +207,55 @@ function onGranted(e: { item: string; count: number; mod: string | null; key: st
 }
 
 /** Starts it for a seed. */
-export function startHolders(seedId: string): void {
+// (bug 267, the item tests 2026-12-08, the Lost Woods' bean soil: a Gold Skulltula's bombs taken here with no Bomb Bag
+// never reach the game, so its check, the game's flag for that pick-up, was never done: open on the Checks page for good.
+// The game's placement flags are read only to a mod, so the check is kept done in the mod's own record, with the save, as
+// gifts.ts keeps a gift's: the Skulltula whose spot the bombs hang at (they hang where it died))
+export type Skull = { id: string; folder: string; at: readonly [number, number, number] };
+export const SKULL_NEAR = 4;   // (metres from a Gold Skulltula's check to its hanging bombs)
+const SKULL_KEY = "skull-bombs";
+let skulls: Skull[] = [];
+let skullIds = new Set<string>();
+const skullsDone = new Set<string>();
+
+/** The Gold Skulltula check of the map whose drop hangs at `at`: the nearest within SKULL_NEAR; null when none is. */
+export function skullAt(list: readonly Skull[], map: string | null, at: { x: number; y: number; z: number }): string | null {
+  let best: string | null = null, d = SKULL_NEAR;
+  for (const c of list) {
+    if (!inFolder(map, c.folder)) continue;
+    const e = Math.hypot(c.at[0] - at.x, c.at[1] - at.y, c.at[2] - at.z);
+    if (e <= d) { d = e; best = c.id; }
+  }
+  return best;
+}
+
+/** Whether the mod's record has a Gold Skulltula's check done by its bombs taken with no bag (null: not in it). */
+export function skullBombsDone(id: string): boolean | null { return skullIds.has(id) ? skullsDone.has(id) : null; }
+
+function skullBombsTaken(at: { x: number; y: number; z: number }): void {
+  let map: string | null = null;
+  try { map = state().map; } catch { map = null; }
+  const id = skullAt(skulls, map, at);
+  if (!id || skullsDone.has(id)) return;
+  skullsDone.add(id);
+  try { save.set(SKULL_KEY, [...skullsDone]); } catch (e) { log.warn(`holders: the Skulltulas' record not kept: ${e}`); }
+  log.info(`holders: Gold Skulltula ${id}: its bombs taken with no Bomb Bag, its check done`);
+}
+
+function loadSkulls(): void {
+  skullsDone.clear();
+  try {
+    const v = save.get(SKULL_KEY);
+    if (Array.isArray(v)) for (const id of v) if (typeof id === "string" && skullIds.has(id)) skullsDone.add(id);
+  } catch (e) { log.warn(`holders: the Skulltulas' record could not be read: ${e}`); }
+}
+
+export function startHolders(seedId: string, skullChecks: readonly Skull[] = []): void {
   seed = seedId;
+  skulls = [...skullChecks];
+  skullIds = new Set(skulls.map((c) => c.id));
+  loadSkulls();
+  save.loaded.on(() => loadSkulls());
   update.on(step);
   granted.on(onGranted);
   log.info("holders: a bow or Slingshot comes with its holder, a mod's nuts or sticks with their first bag, bombs wait for the Bomb Bag, a filled bottle counts as a bottle");

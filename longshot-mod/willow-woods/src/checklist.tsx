@@ -8,6 +8,7 @@
 
 import { hasMagic, MAGIC_ITEM, MPMAX } from "./magic.ts";
 import { giftDone } from "./gifts.ts";
+import { skullBombsDone } from "./holders.ts";
 import { flags, state, update } from "longshot/game";
 import { checked, held } from "longshot/items";
 import { Box, Icon, mount, notify, Scroll, Text, useEffect, useGame, useState } from "longshot/ui";
@@ -195,6 +196,7 @@ function isDone(c: Check): boolean {
   if (pot !== null) return pot;
   const gift = giftDone(c.id);   // (a character's gift: no flag of the game's, the mod's own record, gifts.ts)
   if (gift) return true;
+  if (skullBombsDone(c.id)) return true;   // (a Gold Skulltula's bombs taken with no bag: the mod's own record, holders.ts)
   const flag = chestFlag(c);
   if (flag !== null) {
     try { if (flags.has(flag)) return flags.get(flag) === 1; } catch { /* (no game data yet) */ }
