@@ -579,29 +579,48 @@ class Game:
             time.sleep(3)
         print("  not allowed in %d s: the run goes on without the mod" % ALLOW_WAIT, flush=True)
 
+    def state_now(self, states=("play", "menu", "intro", "loading")):
+        """the first of `states` the game is in now (a wait of a second for each), or None (booting, or no answer)"""
+        for st in states:
+            if st == "play":
+                if self.answers("wait", "in_play", "--timeout", "1", timeout=15):
+                    return "play"
+            elif self.answers("wait", "state", "--state", st, "--timeout", "1", timeout=15):
+                return st
+        return None
+
     def start(self):
+        """the game started and brought into play; the time each phase took is printed (the owner, 2026-12-08: about
+        10 s were lost at the intro): no fixed waits, the screen's state read instead (Longshot's `mod wait state`:
+        boot, intro, menu, loading, play); the intro is pressed through, and at the title A is pressed again only while
+        the title is still up"""
+        t0 = time.time()
+        said = lambda what: print("    %5.1f s  %s" % (time.time() - t0, what), flush=True)
         with open(self.log_path, "w", encoding="utf-8") as log:
             subprocess.Popen([self.longshot, "--profile", self.profile, "--output", "text", "mod", "run", ".", "--eval"],
                              cwd=self.dev, stdout=log, stderr=subprocess.STDOUT,
                              creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
-        time.sleep(10)
-        # (the title, or play at once: the test profile may skip the title and load the newest save itself, a setting
-        #  of Longshot's the owner turned on 2026-12-08; then no A is pressed, which would act in play)
-        at = None
-        for _ in range(60):
-            if self.answers("wait", "state", "--state", "menu", "--timeout", "10"):
-                at = "menu"
+        # (the test profile may skip the title and load the newest save itself, a setting of Longshot's the owner
+        #  turned on 2026-12-08; then no A is pressed, which would act in play)
+        at, seen, allowed = None, set(), False
+        while time.time() - t0 < 600:
+            at = self.state_now()
+            if at and at not in seen:
+                seen.add(at)
+                said("the game: %s" % at)
+            if at and not allowed:
+                self.wait_allow()
+                allowed = True
+            if at == "play":
                 break
-            if self.answers("wait", "in_play", "--timeout", "5"):
-                at = "play"
-                break
-        self.wait_allow()
-        if at != "play":
-            for _ in range(3):   # (the title: Continue, then the newest save)
-                time.sleep(3)
-                self.bridge("press", "A", "--frames", "6")
+            if at in ("intro", "menu"):
+                self.bridge("press", "A", "--frames", "6")   # (the intro skipped, or the title's Continue and save)
+                time.sleep(0.8)
+            elif at is None:
+                time.sleep(1)
         out = self.bridge("wait", "in_play", "--timeout", "150", timeout=170)
-        time.sleep(5)
+        said("in play")
+        time.sleep(2)   # (the map's first frames: the mod's scripts settle)
         return out
 
     def stop(self):
