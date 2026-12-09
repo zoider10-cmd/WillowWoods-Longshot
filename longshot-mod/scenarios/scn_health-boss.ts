@@ -3,6 +3,7 @@
 // and it stays (a boss's). Left running after (--keep) for the owner to fight her.
 // expect-log: health bars: Queen Gohma's bar
 // within: 200
+// skip: it has never passed: the trip to Gohma stops at the boss door, which a script can't walk through (the owner walks in: scn_gohma-look.ts, --keep)
 import { damage, list } from "longshot/actors";
 import { state } from "longshot/game";
 import { BOSS_GO, goToBoss } from "./src/bosses.ts";

@@ -13,13 +13,22 @@ What it does, in a folder of its own for each run (<test copy>/scenario-runs/<ti
      outside play for 30 s (a hang) or its time is up.
   4. The run's whole log through tools/log_scan.py: a mod's warnings and faults are in the report, passed or not.
   5. The game closed (--keep: left running, and the next run uses it).
-A scenario's head says what it needs: "// needs: rando_x=1" (the seed's settings: else SKIP), "// expect-log: <regex>"
-(a line of the game's log while it ran: else FAIL), "// within: <s>" (the whole scenario's time, 180).
+A scenario's head says what it needs: "// needs: rando_x=1" (the seed's settings: else SKIP), "// pins: <check> = <item>"
+(an item the seed must put at a check: else SKIP), "// expect-log: <regex>" (a line of the game's log while it ran: else
+FAIL), "// expect-text: <words>" (the same, plain words: no regex), "// within: <s>" (the whole scenario's time, 180),
+"// skip: <why>" (not run: SKIP with the reason).
 "{{check:<the Checks page's name>}}" in a scenario is that check's record from the seed (JSON).
+--make-seed: a scenario whose needs or pins the test profile's seed does not meet gets a seed of its own, made in the
+runner's own folder (<test copy>/scenario-seeds/<key>: the test profile's settings with the needs put in, the pins as
+test_pins.txt), and is run in a game started on it; scenarios that want the same share one seed, kept for later runs.
+--plan: what --make-seed would do, said, and nothing done.
+Around every run: Longshot's grant record (%APPDATA%/Longshot/longshot_mod_items.txt, every profile's, bug 235) backed
+up and put back, the lines the run added said; the owner's profiles' files hashed before and after, a change said.
 The exit code is 0 only when every scenario passed or was skipped and the scan found no fault.
 """
 import argparse
 import datetime
+import hashlib
 import json
 import os
 import re
@@ -92,19 +101,39 @@ GAME_OVERS = 3       # (Try Again pressed at most this many times in a scenario)
 
 
 def heads(text):
-    """a scenario's head: {"needs": [(key, value)], "expect-log": [regex], "within": seconds}"""
-    out = {"needs": [], "expect-log": [], "within": 180}
+    """a scenario's head: {"needs": [(key, value)], "pins": [(check, item)], "expect-log": [regex], "expect-text":
+    [words], "within": seconds, "skip": why or None}"""
+    out = {"needs": [], "pins": [], "expect-log": [], "expect-text": [], "within": 180, "skip": None}
     for line in text.splitlines():
-        m = re.match(r"//\s*(needs|expect-log|within):\s*(.+?)\s*$", line)
+        m = re.match(r"//\s*(needs|pins|expect-log|expect-text|within|skip):\s*(.+?)\s*$", line)
         if not m:
             continue
-        if m.group(1) == "needs":
-            out["needs"] += [tuple(x.split("=", 1)) for x in m.group(2).split() if "=" in x]
-        elif m.group(1) == "expect-log":
-            out["expect-log"].append(m.group(2))
+        kind, words = m.groups()
+        if kind == "needs":
+            out["needs"] += [tuple(x.split("=", 1)) for x in words.split() if "=" in x]
+        elif kind == "pins":   # (one a line: a check's name may hold spaces and commas; its item is after the last "=")
+            check, eq, item = words.rpartition("=")
+            if eq and check.strip() and item.strip():
+                out["pins"].append((check.strip(), item.strip()))
+        elif kind in ("expect-log", "expect-text"):
+            out[kind].append(words)
+        elif kind == "skip":
+            out["skip"] = words
         else:
-            out["within"] = float(m.group(2))
+            out["within"] = float(words)
     return out
+
+
+def missed(head, lines):
+    """what the log's lines lack of the head's expect-log (a regex) and expect-text (plain words: brackets as they are,
+    f4d8c1ad: a regex's "[bombs]" matched nothing and a passed run was failed), as words; "" when all were said"""
+    for want in head["expect-log"]:
+        if not any(re.search(want, ln) for ln in lines):
+            return "the log never said /%s/" % want
+    for want in head.get("expect-text", []):
+        if not any(want in ln for ln in lines):
+            return "the log never said %r" % want
+    return ""
 
 
 def unmet(needs, ini):
@@ -141,6 +170,328 @@ def seed_data(mod_dir):
     """the seed's data from the mod's folder (seed.json, its checks' parts joined)"""
     import seed_to_mod
     return seed_to_mod.read_mod_data(mod_dir) or {}
+
+
+# ---- A seed made for a scenario (--make-seed, --plan): the owner, 2026-12-08, "creating a new seed that fits our need
+# will be better then trying to find what we need in an exisiting seed". Made in the runner's own folder alone, never
+# the test profile's or the owner's ----
+SEEDS = "scenario-seeds"            # (<test copy>/scenario-seeds/<key>: a profile folder for each made seed, kept)
+SEED_MOD = os.path.join("mods", "willow-woods-seed")
+SEED_INI = os.path.join("willow-woods-seed-maker", "hookshot_options.ini")
+MADE = "made.json"                  # (written once the seed is whole: a folder without it is made again)
+PIN_FILE = "test_pins.txt"          # (tools/rando/rando_seed.py reads it beside itself: read_pins)
+
+
+def seed_checks(seed_dir):
+    """a seed's checks from its mod's checks.txt: {name: {"folder", "place": [x, y, z], "item"}}, each also under
+    "<area>: <name>"; a name two areas share is under that form alone (a pin must say which)"""
+    found = {}
+    path = os.path.join(seed_dir, "checks.txt")
+    if not os.path.isfile(path):
+        return {}
+    with open(path, encoding="utf-8", errors="replace") as f:
+        for line in f:
+            parts = line.rstrip("\r\n").split("|")
+            if line.startswith("#") or len(parts) < 5:
+                continue
+            try:
+                place = [float(v) for v in parts[4].split()]
+            except ValueError:
+                continue
+            rec = {"folder": parts[2], "place": place, "item": parts[7] if len(parts) > 7 else ""}
+            found.setdefault(parts[1], []).append((parts[0], rec))
+    out = {}
+    for name, recs in found.items():
+        for area, rec in recs:
+            out["%s: %s" % (area, name)] = rec
+        if len(recs) == 1:
+            out[name] = recs[0][1]
+    return out
+
+
+def spot_of(rec):
+    """a check's spot as a test pin names it: "<its map's folder>|<its place as the seed's spoiler writes it>" """
+    return "%s|(%s)" % (rec["folder"], ", ".join(str(round(v, 1)) for v in rec["place"]))
+
+
+def pin_line(check, item, checks):
+    """one line of test_pins.txt for a pin head: the check by its name (or "<area>: <name>"), or a spot written as the
+    pin file has it ("<folder>|<place, or its start>"); a name the seed lacks: ValueError"""
+    if "|" in check:
+        return "%s|%s" % (check, item)
+    if check not in checks:
+        raise ValueError("pins: no check named %r in the test profile's seed (a name two areas share: \"<area>: <name>\")" % check)
+    return "%s|%s" % (spot_of(checks[check]), item)
+
+
+def pins_unmet(pins, checks):
+    """the pins the seed's checks don't hold, as words ("" when all are met)"""
+    out = []
+    for check, item in pins:
+        if "|" in check:
+            rec = next((r for r in checks.values() if spot_of(r).startswith(check)), None)
+        else:
+            rec = checks.get(check)
+        has = rec["item"] if rec else None
+        if has is None or has.partition("@")[0] != item.partition("@")[0]:
+            out.append("%s = %s (the seed has %s)" % (check, item, has or "no such check"))
+    return ", ".join(out)
+
+
+def seed_key(base_ini, needs, pins):
+    """a made seed's name: the settings it is made with (the test profile's, the needs put in; not the seed number) and
+    its pins, hashed: the same wants on the same settings share one seed, and new settings make a new one"""
+    settings = dict(base_ini)
+    settings.pop("rando_seed", None)
+    settings.update(needs)
+    words = json.dumps([sorted(settings.items()), sorted(pins)])
+    return hashlib.sha256(words.encode("utf-8")).hexdigest()[:12]
+
+
+def seed_number(key):
+    """a made seed's number, from its key: the same wants, the same seed"""
+    return int(key[:8], 16) % 2 ** 31
+
+
+def plan(head_of, base_ini, checks, make_seed):
+    """the run in groups, each a game: ([{"key": None (the test profile's seed) or a made seed's, "needs", "pins",
+    "names"}], [the names whose head says skip]). The test profile's seed first; without make_seed every scenario is
+    in it (one whose needs it lacks is a SKIP, as before). A pin naming a check the seed lacks: ValueError."""
+    base, made, skipped = [], {}, []
+    for name, head in head_of.items():
+        if head["skip"]:
+            skipped.append(name)
+            continue
+        for check, item in head["pins"]:
+            pin_line(check, item, checks)   # (a wrong name said now, before any game)
+        if not make_seed or (not unmet(head["needs"], base_ini) and not pins_unmet(head["pins"], checks)):
+            base.append(name)
+            continue
+        needs, pins = tuple(sorted(head["needs"])), tuple(sorted(head["pins"]))
+        key = seed_key(base_ini, needs, pins)
+        made.setdefault(key, {"key": key, "needs": list(needs), "pins": list(pins), "names": []})["names"].append(name)
+    groups = ([{"key": None, "needs": [], "pins": [], "names": base}] if base else []) + list(made.values())
+    return groups, skipped
+
+
+def plan_words(groups, skipped, base_ini, checks, test_copy):
+    """the plan, a line or more a group (--plan)"""
+    out = []
+    for g in groups:
+        if not g["key"]:
+            out.append("the test profile's seed %s: %s" % (base_ini.get("rando_seed", "?"), ", ".join(g["names"])))
+            continue
+        home = os.path.join(test_copy, SEEDS, g["key"])
+        out.append("seed %d (%s, %s): %s" % (seed_number(g["key"]), home,
+                                             "made before, kept" if os.path.isfile(os.path.join(home, MADE)) else "to be made",
+                                             ", ".join(g["names"])))
+        out.append("  settings: the test profile's, with %s" % (" ".join("%s=%s" % kv for kv in g["needs"]) or "nothing changed"))
+        for check, item in g["pins"]:
+            out.append("  pin: %s" % pin_line(check, item, checks))
+    if skipped:
+        out.append("skipped by their heads: %s" % ", ".join(skipped))
+    return "\n".join(out) or "nothing to run"
+
+
+def runner_own(path, test_copy):
+    """path, when it is in the runner's own seeds folder; anything else (the test profile, the owner's) stops the run"""
+    own = os.path.normcase(os.path.abspath(os.path.join(test_copy, SEEDS)))
+    here = os.path.normcase(os.path.abspath(path))
+    if not here.startswith(own + os.sep):
+        raise SystemExit("refused: %s is not in the runner's own %s" % (path, own))
+    return path
+
+
+def seed_options(base_text, needs, number):
+    """the made seed's options file: the test profile's lines, the needs and its number put in"""
+    import longshot_seed
+    return longshot_seed.merged(base_text, dict(needs, rando_seed=str(number)))
+
+
+def make_seed(test_copy, group, run=subprocess.run, rando=None):
+    """the group's seed made in the runner's own folder (<test copy>/scenario-seeds/<key>, kept: made once); the folder.
+    The way the test profile's own is made (tools/longshot_seed.py), from the game's files the test profile's seed maker
+    extracted already (no Longshot, no game): the test profile is read, never written"""
+    import longshot_seed
+    home = runner_own(os.path.join(test_copy, SEEDS, group["key"]), test_copy)
+    if os.path.isfile(os.path.join(home, MADE)):
+        return home
+    src = os.path.join(test_copy, "profile")
+    romfs = os.path.join(src, "willow-woods-seed-maker", "romfs")
+    if not longshot_seed.romfs_ready(romfs):
+        raise SystemExit("--make-seed: the test profile's seed maker has no game files ready (%s): make one seed for the "
+                         "test profile first" % romfs)
+    shutil.rmtree(home, ignore_errors=True)
+    os.makedirs(home)
+    for name in ("profile.json", "trust.json"):
+        if os.path.isfile(os.path.join(src, name)):
+            shutil.copy2(os.path.join(src, name), home)
+    for name in ("settings", "mods"):   # (the seed's own mod is made anew: the test profile's not copied)
+        if os.path.isdir(os.path.join(src, name)):
+            shutil.copytree(os.path.join(src, name), os.path.join(home, name),
+                            ignore=shutil.ignore_patterns("willow-woods-seed") if name == "mods" else None)
+    # (the seed maker copied, its pins beside it: the repository's own copy is never given a pin file)
+    pins_at = runner_own(os.path.join(test_copy, SEEDS, "rando"), test_copy)
+    shutil.rmtree(pins_at, ignore_errors=True)
+    shutil.copytree(rando or longshot_seed.RANDO, pins_at, ignore=shutil.ignore_patterns("__pycache__", PIN_FILE))
+    checks = seed_checks(os.path.join(src, SEED_MOD))
+    if group["pins"]:
+        with open(os.path.join(pins_at, PIN_FILE), "w", encoding="utf-8", newline="\n") as f:
+            f.write("# Made by tools/scenario_run.py --make-seed for %s\n" % ", ".join(group["names"]))
+            f.write("".join(pin_line(c, i, checks) + "\n" for c, i in group["pins"]))
+    with open(os.path.join(src, SEED_INI), encoding="utf-8-sig", errors="replace") as f:
+        base_text = f.read()
+    ini = os.path.join(home, "options.ini")
+    number = seed_number(group["key"])
+    with open(ini, "w", encoding="utf-8", newline="\n") as f:
+        f.write(seed_options(base_text, group["needs"], number))
+    ran = run([sys.executable, "-I", os.path.join(HERE, "longshot_seed.py"), "--profile", home, "--options", ini,
+               "--seed", str(number), "--romfs", romfs, "--rando", pins_at],
+              capture_output=True, text=True, encoding="utf-8", errors="replace")
+    said = (ran.stdout or "") + (ran.stderr or "")
+    with open(os.path.join(home, "seed.log"), "w", encoding="utf-8") as f:
+        f.write(said)
+    if ran.returncode or not os.path.isfile(os.path.join(home, SEED_MOD, "rando_stamp.txt")):
+        raise SystemExit("--make-seed: the seed for %s was not made (all it said: %s):\n%s"
+                         % (", ".join(group["names"]), os.path.join(home, "seed.log"), said[-900:]))
+    with open(os.path.join(home, MADE), "w", encoding="utf-8", newline="\n") as f:
+        json.dump({"seed": number, "needs": group["needs"], "pins": group["pins"], "for": group["names"]}, f, indent=2)
+    return home
+
+
+# ---- Longshot's grant record, every profile's (bug 235: the test copy's slot-4 grants reached the owner's new game in
+# slot 4): backed up before a run, put back after it, and what the run added said ----
+GRANTS = os.path.expandvars("%APPDATA%/Longshot/longshot_mod_items.txt")
+GRANTS_BACKUP = "longshot_mod_items.before-run.txt"   # (in <test copy>/scenario-runs while a test game is open)
+ABSENT = ".absent"   # (beside the backup: there was no grant record before the run)
+
+
+def keep_grants(path, backup):
+    """the grant record backed up (or its absence noted); whether a backup was made now. One already there is kept: it
+    is the record from before a game a run left open (--keep, live.py), and that is the one to put back"""
+    if os.path.exists(backup) or os.path.exists(backup + ABSENT):
+        return False
+    os.makedirs(os.path.dirname(os.path.abspath(backup)), exist_ok=True)
+    if os.path.isfile(path):
+        shutil.copy2(path, backup)
+    else:
+        open(backup + ABSENT, "w").close()
+    return True
+
+
+def _lines(path):
+    if not os.path.isfile(path):
+        return []
+    with open(path, encoding="utf-8", errors="replace") as f:
+        return [ln.rstrip("\r\n") for ln in f if ln.strip()]
+
+
+def grants_added(path, backup):
+    """the record's lines now that the backup lacks (a line there twice now and once before: once)"""
+    import collections
+    left = collections.Counter(_lines(backup))
+    out = []
+    for ln in _lines(path):
+        if left[ln]:
+            left[ln] -= 1
+        else:
+            out.append(ln)
+    return out
+
+
+def put_grants_back(path, backup, keep_after=None):
+    """the record as it was before the run, its backup gone; the lines the run had added. keep_after: a file the record
+    as the run left it is copied to first, when it added any (nothing lost if the owner's own game wrote meanwhile)"""
+    if os.path.exists(backup + ABSENT):
+        added = _lines(path)
+        if added and keep_after:
+            shutil.copy2(path, keep_after)
+        if os.path.isfile(path):
+            os.remove(path)
+        os.remove(backup + ABSENT)
+        return added
+    if not os.path.isfile(backup):
+        return []
+    added = grants_added(path, backup)
+    if added and keep_after and os.path.isfile(path):
+        shutil.copy2(path, keep_after)
+    shutil.copy2(backup, path)
+    os.remove(backup)
+    return added
+
+
+def grant_words(added, put_back):
+    """the report's words of the grant record"""
+    state = "put back as it was before the run" if put_back else \
+        "NOT put back yet: the game is still open (a run without --keep, or live.py stop, puts it back)"
+    if not added:
+        return "grant record (%s): the run added no lines; %s" % (GRANTS, state)
+    return "grant record (%s): the run added %d line%s; %s\n%s" % (GRANTS, len(added), "s" * (len(added) != 1), state,
+                                                               "\n".join("  + " + ln for ln in added))
+
+
+# ---- The owner's own profiles: hashed before and after a run (read only), so a run that reached them is said ----
+PROFILES = os.path.expandvars("%LOCALAPPDATA%/Longshot/data/profiles")
+
+
+def owner_profiles(root=PROFILES):
+    """the profiles under Longshot's own folder (the owner's: the test copy's are elsewhere)"""
+    if not os.path.isdir(root):
+        return []
+    return [os.path.join(root, n) for n in sorted(os.listdir(root)) if os.path.isfile(os.path.join(root, n, "profile.json"))]
+
+
+def profile_hashes(profiles):
+    """{"<profile>/<file>": sha256} of each profile's profile.json, trust.json and mod list (the mods folder's files:
+    their names, sizes and times); None for a file that is not there"""
+    out = {}
+    for p in profiles:
+        name = os.path.basename(p)
+        for f in ("profile.json", "trust.json"):
+            path = os.path.join(p, f)
+            out["%s/%s" % (name, f)] = hashlib.sha256(open(path, "rb").read()).hexdigest() if os.path.isfile(path) else None
+        listing = []
+        for dirpath, dirs, files in os.walk(os.path.join(p, "mods")):
+            dirs.sort()
+            for fn in sorted(files):
+                st = os.stat(os.path.join(dirpath, fn))
+                listing.append("%s %d %d" % (os.path.relpath(os.path.join(dirpath, fn), p).replace("\\", "/"), st.st_size, st.st_mtime_ns))
+        out["%s/mods" % name] = hashlib.sha256("\n".join(listing).encode("utf-8")).hexdigest()
+    return out
+
+
+def owner_words(before, after):
+    """"owner's profile unchanged", or what changed"""
+    changed = sorted(k for k in set(before) | set(after) if before.get(k) != after.get(k))
+    if not changed:
+        return "owner's profile unchanged (%d files and mod lists hashed before and after)" % len(before)
+    return "OWNER'S PROFILE CHANGED during the run: %s" % ", ".join(changed)
+
+
+# ---- The permissions the run will ask for, said before the game starts (the owner, 2026-12-07: a prompt stalled a run) ----
+def allow_words(asks):
+    """one line for the owner: every permission the game will ask for, to press Allow on at the start"""
+    if not asks:
+        return "ALLOW AT START: none (the scenario profile has granted every permission the run asks for)"
+    return ("ALLOW AT START: %s: when the game opens, press Allow for Willow Woods in Longshot's menu, Mods tab "
+            "(%d to allow)" % (", ".join(asks), len(asks)))
+
+
+def asks_up_front(test_copy, installed):
+    """the permissions the run's game will ask for: the dev copy's mod.toml as prepare makes it, less what the scenario
+    profile and the test profile have granted"""
+    import tempfile
+    src = os.path.join(test_copy, "profile", "mods", "willow-woods", "mod.toml") if installed else \
+        os.path.join(REPO, "willow-woods", "mod.toml")
+    if not os.path.isfile(src):
+        return []
+    kept = set(granted(os.path.join(test_copy, "scenario-profile", "profile.json")) or []) | \
+        set(granted(os.path.join(test_copy, "profile", "profile.json")) or [])
+    with tempfile.TemporaryDirectory() as d:
+        toml = os.path.join(d, "mod.toml")
+        shutil.copy2(src, toml)
+        allow_turning(toml)
+        return to_allow(toml, kept)
 
 
 class Verdict:
@@ -263,9 +614,11 @@ class Game:
             return f.read().splitlines()
 
 
-def prepare(test_copy, saves, installed):
-    """the scenario profile and the dev mod made from the test profile; their paths"""
-    src_profile = os.path.join(test_copy, "profile")
+def prepare(test_copy, saves, installed, source=None):
+    """the scenario profile and the dev mod made from the test profile (source: a seed made for the run, its folder in
+    scenario-seeds: its mods, settings and list in place of the test profile's; the saves are still the test
+    profile's); their paths"""
+    src_profile = source or os.path.join(test_copy, "profile")
     profile = os.path.join(test_copy, "scenario-profile")
     dev = os.path.join(test_copy, "dev-scenario")
     kept = granted(os.path.join(profile, "profile.json"))
@@ -280,7 +633,7 @@ def prepare(test_copy, saves, installed):
         if os.path.isdir(os.path.join(src_profile, name)):
             shutil.copytree(os.path.join(src_profile, name), os.path.join(profile, name),
                             ignore=shutil.ignore_patterns("willow-woods") if name == "mods" else None)
-    shutil.copytree(saves or os.path.join(src_profile, "saves"), os.path.join(profile, "saves"))
+    shutil.copytree(saves or os.path.join(test_copy, "profile", "saves"), os.path.join(profile, "saves"))
     shutil.rmtree(dev, ignore_errors=True)
     shutil.copytree(os.path.join(src_profile, "mods", "willow-woods"), dev)
     if not installed:
@@ -296,7 +649,7 @@ def prepare(test_copy, saves, installed):
             seed_to_mod.add_pots(dev, seed)
     shutil.copy2(os.path.join(SCENARIOS, LIB), dev)
     allow_turning(os.path.join(dev, "mod.toml"))
-    asks = to_allow(os.path.join(dev, "mod.toml"), kept)
+    asks = to_allow(os.path.join(dev, "mod.toml"), granted(os.path.join(profile, "profile.json")) or kept)
     if asks:
         print("NEEDS ALLOW: the game will ask the player to allow %s for Willow Woods (Longshot's menu, Mods tab)"
               % ", ".join(asks), flush=True)
@@ -366,15 +719,21 @@ def allow_turning(toml):
         f.write(text)
 
 
-def run_one(game, name, ini, checks, out_dir, seed=None):
+def run_one(game, name, ini, checks, out_dir, seed=None, items=None):
     """one scenario: (result, why, steps, notes)"""
     path = os.path.join(SCENARIOS, "scn_%s.ts" % name)
     with open(path, encoding="utf-8") as f:
         text = f.read()
     head = heads(text)
+    if head["skip"]:
+        return "SKIP", "its head says skip: " + head["skip"], [], []
     missing = unmet(head["needs"], ini)
     if missing:
         return "SKIP", "the seed lacks " + missing, [], []
+    if head["pins"] and items is not None:
+        lack = pins_unmet(head["pins"], items)
+        if lack:
+            return "SKIP", "the seed lacks the pins " + lack + " (--make-seed makes one)", [], []
     try:
         text = fill(text, checks, seed)
     except ValueError as e:
@@ -412,13 +771,49 @@ def run_one(game, name, ini, checks, out_dir, seed=None):
         if time.time() - t0 > head["within"] and v.result is None:
             v.result, v.why = "FAIL", "not over in %d s (the last step: %s)" % (head["within"], v.steps[-1] if v.steps else "none")
     if v.result == "PASS":
-        said_lines = game.lines()[start:]
-        for want in head["expect-log"]:
-            if not any(re.search(want, ln) for ln in said_lines):
-                v.result, v.why = "FAIL", "the log never said /%s/" % want
+        lack = missed(head, game.lines()[start:])
+        if lack:
+            v.result, v.why = "FAIL", lack
     if v.result == "FAIL":
         game.bridge("shot", os.path.join(out_dir, "%s.png" % name).replace("\\", "/"), timeout=60)
     return v.result, v.why, v.steps, v.notes
+
+
+GAME_SEED = "game-seed.txt"   # (in scenario-runs while a run's game is open: the seed it was started on, "test profile" or a key)
+
+
+def scenario_head(name):
+    with open(os.path.join(SCENARIOS, "scn_%s.ts" % name), encoding="utf-8") as f:
+        return heads(f.read())
+
+
+def open_seed(test_copy):
+    """the seed the game a run left open was started on ("test profile", a made seed's key, or None)"""
+    path = os.path.join(test_copy, "scenario-runs", GAME_SEED)
+    if not os.path.isfile(path):
+        return None
+    with open(path, encoding="utf-8") as f:
+        return f.read().strip() or None
+
+
+def mark_seed(test_copy, key):
+    path = os.path.join(test_copy, "scenario-runs", GAME_SEED)
+    if key is None:
+        if os.path.isfile(path):
+            os.remove(path)
+        return
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(key + "\n")
+
+
+def close(game, test_copy):
+    """the run's game closed, its live log gone, the build user folder it made set aside"""
+    game.stop()
+    if os.path.isfile(game.log_path):
+        os.remove(game.log_path)
+    mark_seed(test_copy, None)
+    for m in set_users_aside():
+        print("moved this run's build user folder aside: %s" % m, flush=True)
 
 
 def main():
@@ -429,56 +824,109 @@ def main():
     p.add_argument("--saves", help="the saves to start from (a profile's saves folder); the test profile's when none")
     p.add_argument("--installed", action="store_true", help="the profile's own mod code, not this repository's")
     p.add_argument("--keep", action="store_true", help="the game left running after")
+    p.add_argument("--make-seed", action="store_true", help="a seed made for scenarios whose needs or pins the test profile's seed lacks")
+    p.add_argument("--plan", action="store_true", help="say which seeds the run would use or make (--make-seed), and stop")
+    p.add_argument("--slow-ms", type=float, default=log_scan.SLOW_MS, help="a frame of our mods' over this is SLOW (%(default)s)")
     p.add_argument("--list", action="store_true")
     a = p.parse_args()
     every = sorted(f[4:-3] for f in os.listdir(SCENARIOS) if f.startswith("scn_") and f.endswith(".ts") and f != LIB)
     if a.list:
-        print("\n".join(every))
+        for n in every:
+            why = scenario_head(n)["skip"]
+            print(n + ("  (skipped: %s)" % why if why else ""))
         return 0
     names = a.names or every
     for n in names:
         if n not in every:
             raise SystemExit("no scenario %s (there are: %s)" % (n, ", ".join(every)))
-    out_dir = os.path.join(a.test_copy, "scenario-runs", datetime.datetime.now().strftime("%Y%m%d-%H%M%S"))
+    src_profile = os.path.join(a.test_copy, "profile")
+    base_ini = options(os.path.join(src_profile, SEED_INI))
+    base_checks = seed_checks(os.path.join(src_profile, SEED_MOD))
+    try:
+        groups, skipped = plan({n: scenario_head(n) for n in names}, base_ini, base_checks, a.make_seed or a.plan)
+    except ValueError as e:
+        raise SystemExit(str(e))
+    if a.plan:
+        print(plan_words(groups, skipped, base_ini, base_checks, a.test_copy))
+        return 0
+    runs = os.path.join(a.test_copy, "scenario-runs")
+    out_dir = os.path.join(runs, datetime.datetime.now().strftime("%Y%m%d-%H%M%S"))
     os.makedirs(out_dir)
     probe = Game(a.longshot, os.path.join(a.test_copy, "scenario-profile"), os.path.join(a.test_copy, "dev-scenario"),
-                 os.path.join(a.test_copy, "scenario-runs", "game.log"))
+                 os.path.join(runs, "game.log"))
     kept = probe.running()
     if kept and not os.path.isfile(probe.log_path):
         raise SystemExit("a Longshot game is running that this script did not start: close it first")
-    if kept:
-        print("the game left running by the last run (--keep) is used")
-        game = probe
-    else:
-        for m in set_users_aside():
-            print("moved a driven run's build user folder aside: %s" % m, flush=True)
-        profile, dev = prepare(a.test_copy, a.saves, a.installed)
-        game = Game(a.longshot, profile, dev, probe.log_path)
-        t0 = time.time()
-        print("starting the game ...", flush=True)
-        said = game.start()
-        print("  in play after %d s (%s)" % (time.time() - t0, said.splitlines()[-1] if said else "?"), flush=True)
-    log_start = 0 if not kept else len(game.lines())
-    ini = options(os.path.join(a.test_copy, "profile", "willow-woods-seed-maker", "hookshot_options.ini"))
-    seed = seed_data(game.dev)
-    checks = seed.get("checks", [])
-    results = []
-    for name in names:
-        t0 = time.time()
-        r = run_one(game, name, ini, checks, out_dir, seed)
-        results.append((name,) + r)
-        print("%-5s %s  (%d s)%s" % (r[0], name, time.time() - t0, ": " + r[1] if r[1] else ""), flush=True)
-        for n in r[3]:
-            print("        note: " + n)
-    found = log_scan.scan(game.lines(), log_start)
-    scan_words = log_scan.report(found)
-    print(scan_words)
-    shutil.copy2(game.log_path, os.path.join(out_dir, "game.log"))
-    if not a.keep:
-        game.stop()
-        os.remove(game.log_path)
-        for m in set_users_aside():
-            print("moved this run's build user folder aside: %s" % m, flush=True)
+    if not kept and groups:
+        print(allow_words(asks_up_front(a.test_copy, a.installed)), flush=True)
+    results = [(n, "SKIP", "its head says skip: " + scenario_head(n)["skip"], [], []) for n in skipped]
+    for n, _, why, _, _ in results:
+        print("SKIP  %s: %s" % (n, why))
+    backup = os.path.join(runs, GRANTS_BACKUP)
+    keep_grants(GRANTS, backup)
+    owner_before = profile_hashes(owner_profiles())
+    scans, found_all, done = [], [], False
+    try:
+        for n_group, group in enumerate(groups):
+            want = group["key"] or "test profile"
+            source = None
+            if group["key"]:
+                print("seed %d for %s ..." % (seed_number(group["key"]), ", ".join(group["names"])), flush=True)
+                source = make_seed(a.test_copy, group)
+                print("  made: %s" % source, flush=True)
+            if kept and (open_seed(a.test_copy) or "test profile") == want:   # (a game kept before the mark: the test profile's)
+                print("the game left running by the last run (--keep) is used")
+                game, log_start = probe, len(probe.lines())
+            else:
+                if probe.running():
+                    print("the open game is on another seed: closed", flush=True)
+                    close(probe, a.test_copy)
+                for m in set_users_aside():
+                    print("moved a driven run's build user folder aside: %s" % m, flush=True)
+                profile, dev = prepare(a.test_copy, a.saves, a.installed, source)
+                game, log_start = Game(a.longshot, profile, dev, probe.log_path), 0
+                t0 = time.time()
+                print("starting the game ...", flush=True)
+                said = game.start()
+                mark_seed(a.test_copy, want)
+                print("  in play after %d s (%s)" % (time.time() - t0, said.splitlines()[-1] if said else "?"), flush=True)
+            kept = False   # (a later group starts a game of its own)
+            home = source or src_profile
+            ini = options(os.path.join(home, SEED_INI))
+            seed = seed_data(game.dev)
+            checks = seed.get("checks", [])
+            items = seed_checks(os.path.join(home, SEED_MOD))
+            for name in group["names"]:
+                t0 = time.time()
+                r = run_one(game, name, ini, checks, out_dir, seed, items)
+                results.append((name,) + r)
+                print("%-5s %s  (%d s)%s" % (r[0], name, time.time() - t0, ": " + r[1] if r[1] else ""), flush=True)
+                for n in r[3]:
+                    print("        note: " + n)
+            found = log_scan.scan(game.lines(), log_start, a.slow_ms)
+            found_all += found
+            words = log_scan.report(found)
+            if len(groups) > 1:
+                words = "(%s) %s" % ("the test profile's seed" if not group["key"] else "seed %d" % seed_number(group["key"]), words)
+            scans.append(words)
+            print(words)
+            shutil.copy2(game.log_path, os.path.join(out_dir, "game.log" if n_group == 0 else "game-%d.log" % (n_group + 1)))
+            if not (a.keep and n_group == len(groups) - 1):
+                close(game, a.test_copy)
+        done = True
+    finally:
+        if not done and not a.keep and probe.running() and os.path.isfile(probe.log_path):
+            print("the run broke off: its game closed", flush=True)   # (so the grant record can be put back)
+            close(probe, a.test_copy)
+        open_now = probe.running()
+        if open_now:
+            added = grants_added(GRANTS, backup)
+        else:
+            added = put_grants_back(GRANTS, backup, os.path.join(out_dir, "longshot_mod_items.after-run.txt"))
+        grants = grant_words(added, not open_now)
+        owner = owner_words(owner_before, profile_hashes(owner_profiles()))
+        print(grants)
+        print(owner)
     with open(os.path.join(out_dir, "report.md"), "w", encoding="utf-8", newline="\n") as f:
         f.write("# Scenario run %s\n\n" % os.path.basename(out_dir))
         for name, result, why, steps, notes in results:
@@ -487,9 +935,13 @@ def main():
                 f.write("  - note: %s\n" % n)
             if result == "FAIL" and steps:
                 f.write("  - steps reached: %s\n" % " / ".join(steps))
-        f.write("\n```\n%s\n```\n" % scan_words)
+        for g in groups:
+            if g["key"]:
+                f.write("\nSeed %d made for %s: %s\n" % (seed_number(g["key"]), ", ".join(g["names"]), os.path.join(a.test_copy, SEEDS, g["key"])))
+        f.write("\n%s\n\n%s\n" % (owner, grants))
+        f.write("\n```\n%s\n```\n" % ("\n".join(scans) or "no game: nothing scanned"))
     print("report: %s" % os.path.join(out_dir, "report.md"))
-    bad = any(r[1] == "FAIL" for r in results) or any(f[0] == "FAULT" for f in found)
+    bad = any(r[1] == "FAIL" for r in results) or any(f[0] == "FAULT" for f in found_all)
     return 1 if bad else 0
 
 

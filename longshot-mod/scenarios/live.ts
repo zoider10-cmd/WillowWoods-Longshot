@@ -8,6 +8,7 @@ import { mapLoaded, paused, songPlayed, state, update } from "longshot/game";
 import { checked, granted } from "longshot/items";
 import log from "longshot/log";
 import player from "longshot/player";
+import { watchSlowest } from "./scn_lib.ts";
 
 const say = (s: string): void => log.info(`LIVE ${s}`);
 const here = (): string => {
@@ -42,6 +43,7 @@ export function startLive(): void {
   if ((globalThis as Record<string, unknown>).__live) return;
   (globalThis as Record<string, unknown>).__live = true;
   update.on(step);
+  watchSlowest();   // (PERF lines: tools/log_scan.py's slow-PC limit)
   mapLoaded.on((e) => say(`map ${e.map}${e.from ? ` (from ${e.from})` : ""}, ${state().age}, Link at ${here()}`));
   damaged.on((e) => {
     if (/^Player/.test(e.type)) return;   // (his own: "Link hurt")
