@@ -1,0 +1,22 @@
+# Holds F2 (the test copy's fast-forward key) while the scenario's log says "leak-test: FF-ON", lets go at "FF-OFF";
+# always lets go at the end. Only while the test game's window is in front (Longshot ignores F2 otherwise).
+param([string]$Log)
+Add-Type -Namespace W -Name K -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, System.UIntPtr extra); [DllImport("user32.dll")] public static extern System.IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(System.IntPtr h, out uint pid);'
+function Show-Game { $g = Get-Process -Name 'longshot-game*' -ErrorAction SilentlyContinue | Select-Object -First 1; if ($g) { (New-Object -ComObject WScript.Shell).AppActivate($g.Id) | Out-Null; Start-Sleep -Milliseconds 400; Write-Output "$(Get-Date -f HH:mm:ss) brought the test game to the front" } }
+function Test-GameInFront { $p = 0; [W.K]::GetWindowThreadProcessId([W.K]::GetForegroundWindow(), [ref]$p) | Out-Null; $n = (Get-Process -Id $p -ErrorAction SilentlyContinue).ProcessName; return ($n -like 'longshot-game*') }
+$VK = 0x71; $held = $false; $pos = 0
+function Set-F2([bool]$down) { [W.K]::keybd_event($VK, 0x3C, $(if ($down) {0} else {2}), [System.UIntPtr]::Zero); $script:held = $down; Write-Output "$(Get-Date -f HH:mm:ss) F2 $(if ($down) {'held'} else {'let go'})" }
+try {
+  while (-not (Test-Path $Log)) { Start-Sleep -Milliseconds 500 }
+  while ($true) {
+    $fs = [IO.File]::Open($Log, 'Open', 'Read', 'ReadWrite,Delete'); $fs.Seek($pos, 'Begin') | Out-Null
+    $sr = New-Object IO.StreamReader($fs); $text = $sr.ReadToEnd(); $pos = $fs.Position; $sr.Close()
+    foreach ($line in $text -split "`n") {
+      if ($line -match 'leak-test: FF-ON' -and -not $held) { if (-not (Test-GameInFront)) { Show-Game }; if (Test-GameInFront) { Set-F2 $true } else { Write-Output "$(Get-Date -f HH:mm:ss) FF-ON skipped: the game is not in front" } }
+      elseif ($line -match 'leak-test: FF-OFF' -and $held) { Set-F2 $false }
+      elseif ($line -match 'leak-test: end|SCN .* (PASS|FAIL)') { throw 'done' }
+    }
+    if ($held) { if (-not (Test-GameInFront)) { Show-Game }; if (Test-GameInFront) { [W.K]::keybd_event($VK, 0x3C, 0, [System.UIntPtr]::Zero) } else { Set-F2 $false; Write-Output "  (the game left the front)" } }
+    Start-Sleep -Milliseconds 200
+  }
+} catch { Write-Output "stop: $_" } finally { [W.K]::keybd_event($VK, 0x3C, 2, [System.UIntPtr]::Zero); Write-Output "F2 released" }
