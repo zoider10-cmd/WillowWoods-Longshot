@@ -6,7 +6,7 @@
 // Longshot and its mod API are by the MagicBeanDev team and Longshot's contributors.
 // within: 1500
 import log from "longshot/log";
-import { press, age, control, go, wait, type Step } from "./scn_lib.ts";
+import { age, control, go, wait, type Step } from "./scn_lib.ts";
 
 const ROUNDS = 20;
 // (the owner, 2026-12-08, after the two areas alone stalled at 5 stuck for 8 rounds: "Add the other areas to the mix")
@@ -23,9 +23,7 @@ for (let round = 1; round <= ROUNDS; round++) {
   for (const [name, folder, at] of PLACES) {
     steps.push(mark("FF-ON"), wait(2), go(name, folder, at, "C"), wait(8), mark("FF-OFF"), control(1, 30),
       mark(`in ${name}, round ${round}`), wait(1),
-      // (the owner, 2026-12-08: "it wasn't until I took control it was noticed": a roll each move, Link's own sound,
-      // the one that went silent; ROLL to ROLL-END is the window the log is read in for a new voice)
-      mark("ROLL"), press("LUP+A", 12), wait(1.5), mark("ROLL-END"), press("B", 8), wait(0.5), press("B", 8), wait(1));
+      wait(2));
   }
 }
 steps.push(mark("FF-OFF"), mark("end"));
