@@ -9,7 +9,7 @@
 // Longshot and its mod API are by the MagicBeanDev team and Longshot's contributors.
 // within: 1200
 import log from "longshot/log";
-import { age, control, go, wait, type Step } from "./scn_lib.ts";
+import { age, control, give, go, press, wait, type Step } from "./scn_lib.ts";
 
 const PLACES: [string, string, [number, number, number]][] = [
   ["Goron City", "GoronCity", [-50.9, 94.8, 32.0]],
@@ -17,13 +17,17 @@ const PLACES: [string, string, [number, number, number]][] = [
   ["Kakariko", "KakarikoVillage", [-40.5, 79.7, 11.8]],
   ["the Lost Woods", "LostWood", [-48.2, 104.5, 71.5]],
 ];
+const ROUNDS = 5;   // (5 rounds: enough stuck voices to hear the difference; 3 left 6)
 const mark = (words: string): Step => ({ say: words, done: () => { log.info(`leak-test: ${words}`); return true; }, anyMode: true });
 
-const steps: Step[] = [control(), age("child"), control()];
-for (let round = 1; round <= 3; round++) {
+// (the owner, 2026-12-08: "swing the sword at every load": a sound the player starts, after each move; "leak-test:
+// SWING" marks it in the log, and the audio line after it says whether a voice started)
+const swing = (): Step[] => [mark("SWING"), press("B", 8), wait(1.5), press("B", 8), wait(1.5)];
+const steps: Step[] = [control(), age("child"), control(), give("Weapon_Sword_Kokiri"), wait(1), ...swing()];
+for (let round = 1; round <= ROUNDS; round++) {
   for (const [name, folder, at] of PLACES) {
     steps.push(mark("FF-ON"), wait(2), go(name, folder, at, "C"), wait(10), mark("FF-OFF"), control(1, 30),
-      mark(`in ${name}, round ${round}`), wait(10));
+      mark(`in ${name}, round ${round}`), ...swing(), wait(7));
   }
 }
 steps.push(mark("FF-OFF"), mark("end"));
