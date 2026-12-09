@@ -1,7 +1,7 @@
 // Rechecks a report for Longshot's makers (share/longshot-bug-report-2026-12-08.md part 2): on 4.0 a reward by
 // placement (rules.rewards, where.location) did not change a chest's item. Here the location is the id items.checked
 // names (the docs' form), set before the chest's map is loaded again: a Kokiri Forest chest of the item test seed
-// (TBox_DekuNutBundle) is to give an empty bottle. Link is taken to Kakariko first, so the forest loads after the rule.
+// (TBox_DekuNutBundle) is to give the Boomerang. Link is taken to Kakariko first, so the forest loads after the rule.
 // within: 300
 import { rewards } from "longshot/rules";
 import { held } from "longshot/items";
@@ -13,9 +13,9 @@ const near = (folder: string, p: [number, number, number]) =>
   ALL.find((c) => c.folder === folder && c.face && Math.hypot(c.face[0] - p[0], c.face[1] - p[1], c.face[2] - p[2]) < 0.3);
 const c = near("KokiriForest", [-49.3, 112.3, -40.9])!;
 const k = near("KakarikoVillage", [-41.7, 79.7, 11.4])!;
-const GIVE = "Item_Bottle_Empty";
+const GIVE = "Item_Boomerang";   // (a real actor: Item_Bottle_Empty is no actor of this game)
 let made: unknown = null;
-const what = () => ({ bottle: held(GIVE), nuts: held("Item_DekuNut"), nutBag: held("Item_NutBag_Small") });
+const what = () => ({ boomerang: held(GIVE), nuts: held("Item_DekuNut"), nutBag: held("Item_NutBag_Small") });
 
 const steps: Step[] = [
   control(), ...quiet(), age("child"), control(),
