@@ -208,13 +208,19 @@ function onTaken(e: { item: string; count: number; reason: string; mod: string |
   log.info(`progressive: a drop's ${e.item} taken, ${FAMILIES[f][0][0]} family at ${before}: ${fix.take ? `${fix.take} taken back, ` : ""}${fix.give ?? "nothing"} given`);
   // (taken back once it is in the pouch: the pick-up is told as its scene starts, and a remove then found nothing, the
   // test copy 2026-12-07: the Golden Scale's pot gave both scales)
-  if (fix.take) takeBack.push({ item: fix.take, at: frame });
+  if (fix.take) takeBack.push({ item: fix.take, at: frame, give: fix.give ?? undefined });
   if (fix.give) void grant(fix.give).catch((err) => log.warn(`progressive: ${fix.give} not granted: ${err}`));
 }
 
 /** A tier given ahead of its turn, to take out of the pouch once the game has put it there. */
-const takeBack: { item: string; at: number }[] = [];
+// (after it is taken back it is watched for SETTLE frames: the item tests 2026-12-08, a pot's Longshot with no Hookshot
+// held: "Item_Longshot taken back", the Hookshot given, and the game's own write of the Longshot came after both, the
+// Longshot back in the slot and the Hookshot gone. So one seen again is taken again, and the tier given again if it is
+// not held, at most REGIVES times)
+const takeBack: { item: string; at: number; give?: string; done?: number; regiven?: number }[] = [];
 const TAKE_WAIT = 60 * 60;   // (frames: a tier not seen in the pouch by then is given up)
+const SETTLE = 180;
+const REGIVES = 2;
 
 function takeBackNow(): void {
   if (!takeBack.length) return;
@@ -228,8 +234,22 @@ function takeBackNow(): void {
     if (n > 0) {
       let ok = false;
       try { ok = remove(t.item); } catch (err) { log.warn(`progressive: ${t.item} not taken back: ${err}`); }
-      log.info(`progressive: ${t.item} taken back${ok ? "" : ": the game refused"}`);
-      if (ok) { takeBack.splice(i, 1); continue; }
+      log.info(`progressive: ${t.item} taken back${t.done !== undefined ? " again (the game wrote it after)" : ""}${ok ? "" : ": the game refused"}`);
+      if (ok) t.done = frame;
+      continue;
+    }
+    if (t.done !== undefined) {
+      if (frame - t.done < SETTLE) continue;
+      let has = 1;
+      try { has = t.give ? held(t.give) ?? 0 : 1; } catch { has = 1; }
+      if (!has && (t.regiven ?? 0) < REGIVES) {
+        t.regiven = (t.regiven ?? 0) + 1; t.done = frame;
+        log.info(`progressive: ${t.give} not held after ${t.item} was taken back: given again`);
+        void grant(t.give!).catch((err) => log.warn(`progressive: ${t.give} not granted again: ${err}`));
+        continue;
+      }
+      takeBack.splice(i, 1);
+      continue;
     }
     if (frame - t.at > TAKE_WAIT) { takeBack.splice(i, 1); log.warn(`progressive: ${t.item} never seen in the pouch: not taken back`); }
   }

@@ -2,7 +2,7 @@
 import type { Tests } from "longshot/testing";
 import { ammoBack, pickupAmmo, pickupExtra } from "../src/qol.ts";
 import { startTier, UNREAD } from "../src/starttiers.ts";
-import { AT_ONCE, atBreak, isOwnPot, NO_POUCH, placesOf, potDone, potOf, takenAtOnce, takenOf } from "../src/pots.ts";
+import { AT_ONCE, atBreak, bundleBagless, isOwnPot, NO_POUCH, placesOf, potDone, potOf, takenAtOnce, takenOf } from "../src/pots.ts";
 import { LIMIT, skipsFor } from "../src/skips.ts";
 import { HINT_ROW, hintRows } from "../src/hints.ts";
 import { areaMarks, byArea, chestFlag, pieceWords, piecesHeld, shelfDone, squareDown } from "../src/checklist.tsx";
@@ -520,6 +520,9 @@ export default {
     assert.deepEqual(takenOf(["a"], 0), ["a"], "gone from the ground: taken");
     assert.deepEqual(takenOf(["a", "b"], 1), ["b"], "two broken, one taken: the newest");
     assert.deepEqual(takenOf([], 0), [], "none seen lying yet");
+    assert.equal(bundleBagless("Item_DekuStickBundle_Small", () => 0), "Item_DekuStickBundle_Small", "a pot's sticks with no stick bag: given by the mod");
+    assert.equal(bundleBagless("Item_DekuStickBundle_Small", (n) => (n === "Item_StickBag_Small" ? 1 : 0)), null, "a stick bag held: the game's own drop");
+    assert.equal(bundleBagless("Item_BombBundle_Small", () => 0), null, "bombs wait for the Bomb Bag");
     assert.ok(takenAtOnce(false, 0, AT_ONCE), "never seen lying, none there 3 s after the break: taken at once (the Triforce pot)");
     assert.ok(!takenAtOnce(false, 0, 1) && !takenAtOnce(false, 1, 10) && !takenAtOnce(true, 0, 10), "too soon, one lying, or seen (takenOf's)");
   },

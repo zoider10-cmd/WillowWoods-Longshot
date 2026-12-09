@@ -21,7 +21,8 @@
 
 import { flags, state, update } from "longshot/game";
 import { despawn, list, spawn } from "longshot/actors";
-import { checked, granted } from "longshot/items";
+import { checked, grant, granted, held } from "longshot/items";
+import { bagNeeded } from "./holders.ts";
 import { rewards } from "longshot/rules";
 import { save } from "longshot/storage";
 import log from "longshot/log";
@@ -38,6 +39,15 @@ const OPEN_FOR = 3600;             // (seconds a broken pot waits for its item t
                                    //  when an item left lying longer, then taken, left its pot uncollected)
 
 export function atBreak(item: string): boolean { return SUPPLIES.includes(item); }
+
+// (the owner, 2026-12-08, after the item tests: a pot's Deku Sticks with no stick bag gave nothing, where a chest's nuts
+// came with their bag: "Yes, give the bag". Willow Woods's game code read such a pot as one dropping the seed's bundle
+// and gave the bag first (rando_seed.py POT_BAGGED, hos_oot_pickup_room); Longshot's game drops a green rupee for a
+// supply with no bag. So the mod gives the bundle as the pot breaks, and holders.ts brings its first bag with it.)
+/** The bundle a pot's break gives by the mod: nuts or sticks while no bag of theirs is held (else null: the game's own). */
+export function bundleBagless(item: string, have: (item: string) => number | null): string | null {
+  return /^(TBox_DekuNutBundle|Item_DekuStickBundle_Small)$/.test(item) && bagNeeded(item, have) ? item : null;
+}
 
 /** The places a pot's reward rule names: its map by each of its names (a dungeon's own, an area's by age). */
 export function placesOf(p: Pot): string[] {
@@ -210,7 +220,13 @@ export function startPots(list: readonly Pot[]): void {
     if (!p) return;
     brokenHere.add(p.id);   // (left broken while Link is in its map: swapCollected)
     if (collected.has(p.id)) return;
-    if (atBreak(p.item)) collect(p.id, "broken");
+    if (atBreak(p.item)) {
+      let give: string | null = null;
+      try { give = bundleBagless(p.item, held); } catch { give = null; }
+      if (give) void grant(give, { key: `pot:${p.id}` }).then((r) => log.info(`pots: ${give} of pot ${p.id} given with no bag held (its bag with it): ${r}`),
+        (e) => log.warn(`pots: ${give} of pot ${p.id} not given: ${e}`));
+      collect(p.id, "broken");
+    }
     else open.push({ id: p.id, item: p.item, map: state().map, at: clock });
   });
   granted.on((e) => {

@@ -63,7 +63,7 @@ function pot(folder: string, p: [number, number, number], item: string): Step[] 
     wait(1), press("A"),
     wait(3), shot(`${item}-get`),
     soft(control(2, 40)),
-    wait(2), shot(`${item}-after`),
+    wait(5), shot(`${item}-after`),   // (a family's swap and its settling: progressive.ts SETTLE)
     ...judges(label, item, c.id, () => before),
   ];
 }
