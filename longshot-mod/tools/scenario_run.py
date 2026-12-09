@@ -201,7 +201,7 @@ def seed_checks(seed_dir):
                 place = [float(v) for v in parts[4].split()]
             except ValueError:
                 continue
-            rec = {"folder": parts[2], "place": place, "item": parts[7] if len(parts) > 7 else ""}
+            rec = {"folder": parts[2], "place": place, "item": parts[7] if len(parts) > 7 else "", "name": parts[1]}
             found.setdefault(parts[1], []).append((parts[0], rec))
     out = {}
     for name, recs in found.items():
@@ -232,7 +232,9 @@ def pins_unmet(pins, checks):
     out = []
     for check, item in pins:
         if "|" in check:
-            rec = next((r for r in checks.values() if spot_of(r).startswith(check)), None)
+            folder, _, where = check.partition("|")   # (a shelf's or a gift's spot is its name, as the spoiler has it)
+            rec = next((r for r in checks.values() if spot_of(r).startswith(check)), None) or next(
+                (r for r in checks.values() if r["folder"] == folder and r.get("name", "").lower().startswith(where.lower())), None)
         else:
             rec = checks.get(check)
         has = rec["item"] if rec else None
@@ -308,7 +310,7 @@ def runner_own(path, test_copy):
 def seed_options(base_text, needs, number):
     """the made seed's options file: the test profile's lines, the needs and its number put in"""
     import longshot_seed
-    return longshot_seed.merged(base_text, dict(needs, rando_seed=str(number)))
+    return longshot_seed.merged(base_text, dict(needs, rando_seed=str(number)))   # (a "placement" need: a line the seed maker passes over, test_placement.txt says it)
 
 
 def make_seed(test_copy, group, run=subprocess.run, rando=None):
@@ -336,12 +338,16 @@ def make_seed(test_copy, group, run=subprocess.run, rando=None):
     # (the seed maker copied, its pins beside it: the repository's own copy is never given a pin file)
     pins_at = runner_own(os.path.join(test_copy, SEEDS, "rando"), test_copy)
     shutil.rmtree(pins_at, ignore_errors=True)
-    shutil.copytree(rando or longshot_seed.RANDO, pins_at, ignore=shutil.ignore_patterns("__pycache__", PIN_FILE))
+    shutil.copytree(rando or longshot_seed.RANDO, pins_at, ignore=shutil.ignore_patterns("__pycache__", PIN_FILE, "test_placement.txt"))
     checks = seed_checks(os.path.join(src, SEED_MOD))
     if group["pins"]:
         with open(os.path.join(pins_at, PIN_FILE), "w", encoding="utf-8", newline="\n") as f:
             f.write("# Made by tools/scenario_run.py --make-seed for %s\n" % ", ".join(group["names"]))
             f.write("".join(pin_line(c, i, checks) + "\n" for c, i in group["pins"]))
+    placement = dict(group["needs"]).get("placement")   # ("// needs: placement=64": the next placement's rules, tried before it is raised)
+    if placement:
+        with open(os.path.join(pins_at, "test_placement.txt"), "w", encoding="utf-8", newline="\n") as f:
+            f.write("%s\n" % placement)
     with open(os.path.join(src, SEED_INI), encoding="utf-8-sig", errors="replace") as f:
         base_text = f.read()
     ini = os.path.join(home, "options.ini")
@@ -670,6 +676,9 @@ def prepare(test_copy, saves, installed, source=None):
             import seed_to_mod
             seed_to_mod.add_pots(dev, seed)
     shutil.copy2(os.path.join(SCENARIOS, LIB), dev)
+    for f in sorted(os.listdir(SCENARIOS)):   # (a shared helper of some scenarios, <name>_lib.ts: dungeon_items_lib.ts)
+        if f.endswith("_lib.ts") and f != LIB:
+            shutil.copy2(os.path.join(SCENARIOS, f), dev)
     allow_turning(os.path.join(dev, "mod.toml"))
     asks = to_allow(os.path.join(dev, "mod.toml"), granted(os.path.join(profile, "profile.json")) or kept)
     if asks:

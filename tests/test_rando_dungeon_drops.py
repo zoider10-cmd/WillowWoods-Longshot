@@ -3,7 +3,8 @@ tools/rando/rando_seed.py drop_holds, place's `even`, main's `loose` block and d
 
 - from placement 36 a Gold Skulltula's and a pot's spot may hold the dungeon items that are "Anywhere", as a chest may;
   a seed of an earlier placement keeps them in chests (its items are written again as they were);
-- not a gift, a shelf, a scrub or a Piece of Heart lying in the world;
+- not a gift, a shelf, a scrub or a Piece of Heart lying in the world; from placement 64 (ANYWHERE_ALL_FROM, the owner
+  2026-12-09: "dungeon items can be placed in the other places too") those too, and a seed of placement 63 keeps them out;
 - a small key is placed by the logic where its spot's rule is met without it, a drop's spot as a chest's;
 - the maps, compasses and Boss Keys go to any spot that may hold them, each as likely as another (`even`): left to the
   filling, the Skulltulas and pots, which choose first, took nearly all of them.
@@ -121,7 +122,16 @@ def main():
           not S.drop_may(S.MAP, S.PROGRESSION, False, True, 35) and S.drop_may(S.MAP, S.PROGRESSION, True, False, 35) and
           S.drop_may(S.TOKEN, S.PROGRESSION, False, False, 35) and not S.drop_may("Item_Bottle", S.PROGRESSION, False, True, 36),
           "a drop's dungeon item is not asked to be told its dungeon, or another item is let through with it")
-    print("PASS: dungeon items on Gold Skulltulas and in pots (placement 36)")
+    # (placement 64, ANYWHERE_ALL_FROM) a piece, a shelf and a gift may hold them too; placement 63 as before
+    all_kinds = S.anywhere_holds(spots, before, needs, loose, {boss: cap}, S.ANYWHERE_ALL_FROM, True)
+    check(loose <= all_kinds[4] and all(h not in all_kinds or loose <= all_kinds[h] for h in (5, 6)),
+          "from placement 64 a piece, a shelf or a gift does not hold the dungeon items that are anywhere: %r" % {h: sorted(all_kinds.get(h, ())) for h in (4, 5, 6)})
+    check(all_kinds[junk_pot] == frozenset(("TBox_DekuNutBundle",)) and boss not in all_kinds[7], "from placement 64 a junk pot or a pot past the boss's rule is given more")
+    was = S.anywhere_holds(spots, before, needs, loose, {boss: cap}, S.ANYWHERE_ALL_FROM - 1, True)
+    check(not was[4] & loose and not was[5] & loose and not was[6] & loose, "a seed of placement 63 lets a dungeon item onto a piece, a shelf or a gift")
+    check(S.drop_holds("shop", S.ANYWHERE_ALL_FROM) and S.drop_holds("gift", S.ANYWHERE_ALL_FROM) and not S.drop_holds("gift", S.ANYWHERE_ALL_FROM - 1),
+          "drop_holds does not let every kind hold them from placement 64 only")
+    print("PASS: dungeon items on Gold Skulltulas and in pots (placement 36), and in every kind of check (placement 64)")
 
 
 if __name__ == "__main__":

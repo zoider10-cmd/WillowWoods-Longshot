@@ -168,6 +168,21 @@ def read_seed(folder):
             by_id[parts[0]]["key"] = {"dungeon": parts[1], "boss": parts[2] == BOSS_KEY}
         elif len(parts) >= 3 and parts[0] in by_id and parts[2] in DUNGEON_FLAGS:
             by_id[parts[0]]["dungeonItem"] = {"dungeon": parts[1], "flag": DUNGEON_FLAGS[parts[2]]}
+    # (a shop shelf's dungeon item, placement 64: dungeon_shelves.txt, "<its flag's hash>|<dungeon>|<item>"; a shelf's id
+    # is SHELF_ID and that hash)
+    for line in read_lines(folder, "dungeon_shelves.txt"):
+        parts = line.split("|")
+        c = by_id.get(SHELF_ID + parts[0]) if len(parts) >= 3 else None
+        if c and parts[2] in (SMALL_KEY, BOSS_KEY):
+            c["key"] = {"dungeon": parts[1], "boss": parts[2] == BOSS_KEY}
+        elif c and parts[2] in DUNGEON_FLAGS:
+            c["dungeonItem"] = {"dungeon": parts[1], "flag": DUNGEON_FLAGS[parts[2]]}
+    # (a piece's or a letter's place giving a dungeon item, placement 64: its banner says its dungeon's words,
+    # "<item>_<dungeon>", willow-woods/src/pieces.ts)
+    for c in checks:
+        told = c.get("key") or c.get("dungeonItem")
+        if told and "swap" in c:
+            c["swap"]["words"] = "%s_%s" % (c["swap"]["gives"], told["dungeon"])
     # (Pots: pot_looks.txt, "<the pot's actor of its own>|<its hash>|...": a check of such a hash is a pot, and what it
     # holds is checks.txt's item: willow-woods/src/pots.ts)
     items = {}

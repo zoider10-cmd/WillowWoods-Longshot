@@ -79,7 +79,7 @@ def main():
         for item in ("Obj_Armor_Goron", "Item_Ocarina_Fairy", "Obj_Heart_Container", sorted(S.REWARD_ITEMS)[0], sorted(S.DUNGEON_ITEMS)[0]):
             check(not S.pieces_more(item, 54), "%s may lie as a piece" % item)
     check("piece_may = frozenset(i for i in kinds if piece_holds(i) or pieces_more(i, placement))" in src and
-          "any(not (piece_holds(i) or pieces_more(i, placement) or h in pinned_all or h in bosses" in src,
+          "any(not (piece_holds(i) or pieces_more(i, placement) or placement >= ANYWHERE_ALL_FROM and i in DUNGEON_ITEMS and h in owners or h in pinned_all or h in bosses" in src,
           "the lying pieces' spots are not told the new items, or the last look refuses them")
     print("FAIL" if failed else "PASS: more items on Gold Skulltulas and in pots")
     return 1 if failed else 0

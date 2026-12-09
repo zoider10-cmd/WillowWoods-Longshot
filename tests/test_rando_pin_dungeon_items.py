@@ -61,7 +61,7 @@ def main():
           S.drop_may(S.MAP, S.PROGRESSION, True, False, 35) and S.drop_may("Item_Dungeon_SmallKey", S.PROGRESSION, True, False, 35) and
           not S.drop_may(S.MAP, S.PROGRESSION, False, False, 35) and
           script.count("not drop_ok(h, i) for h, i in") == 2 and "drop_may(i, PROGRESSION, h in pinned_all, h in owners, placement)" in script and
-          "gives.get(h) or skull_drops.get(h) or pot_drops.get(h)) for h in sorted(owners)" in script and
+          "gives.get(h) or skull_drops.get(h) or pot_drops.get(h) or heart_drops.get(h)) for h in sorted(owners)" in script and
           'not drop_holds(spots[h][4], placement) and h not in pinned_all for h in owners' in script,
           "a pinned Skulltula's or pot's dungeon item is still refused somewhere, or not written to dungeon_items.txt")
     host = (ROOT / "host" / "hos_main.c").read_text(encoding="utf-8")

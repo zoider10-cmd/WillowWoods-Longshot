@@ -23,7 +23,8 @@ import { familyOf } from "./progressive.ts";
 //  Sword's pick-up (tools/seed_to_mod.py REAL_ITEM): nothing to take back, the real item given after, when Link lacks it)
 export type Own = "piece" | "container" | "sun" | "letter" | "held";
 /** A check whose actor gives its own item where the seed put another (tools/seed_to_mod.py OWN_GIVES). */
-export interface Swap { id: string; name: string; swap: { own: Own; gives: string }; folder?: string; at?: [number, number, number] }
+// (swap.words: the item whose words the banner says, when not the item's own: a dungeon item's dungeon's, placement 64)
+export interface Swap { id: string; name: string; swap: { own: Own; gives: string; words?: string }; folder?: string; at?: [number, number, number] }
 
 // Ruto's Letter at the bottom of Lake Hylia, and the lake's Fire Arrows, keep no placement flag of their own (the letter is
 // IsGet.Item_Bottle_Letter): items.checked never came for them, and the letter taken there stayed the letter (the owner,
@@ -86,9 +87,11 @@ export function bannerWords(getMessage: string | null, name: string | null, item
 const WORDS_FILE = "ActorMsg/PouchContent.msbt";
 const BANNER_SECONDS = 6;
 
-export async function banner(item: string): Promise<void> {
+export async function banner(item: string, wordsOf?: string): Promise<void> {
   const safely = async <T>(p: () => Promise<T>): Promise<T | null> => { try { return await p(); } catch { return null; } };
-  const words = bannerWords(await safely(() => read.text(WORDS_FILE, `${item}_GetMessage`)), await safely(() => read.actorName(item)), item);
+  // (a dungeon item's words name its dungeon: the seed's "<item>_<dungeon>_GetMessage", rando_seed.py DUNGEON_WORDS)
+  const own = wordsOf ? await safely(() => read.text(WORDS_FILE, `${wordsOf}_GetMessage`)) : null;
+  const words = bannerWords(own ?? await safely(() => read.text(WORDS_FILE, `${item}_GetMessage`)), await safely(() => read.actorName(item)), item);
   try { notify(words, { key: "willow-woods:swap-item", seconds: BANNER_SECONDS }); } catch { /* (no HUD now) */ }
   log.info(`pieces: banner "${words}"`);
 }
@@ -163,7 +166,7 @@ function putRight(w: { s: Swap; before: Life }, last: boolean): boolean {
   else if (progressive && f >= 0) done.push("its family's next is progressive.ts's");
   else {
     void grant(w.s.swap.gives, { key: `swap:${seed}:${w.s.id}` })
-      .then((r) => { log.info(`pieces: ${w.s.swap.gives} for ${w.s.name}: ${r}`); return banner(w.s.swap.gives); },
+      .then((r) => { log.info(`pieces: ${w.s.swap.gives} for ${w.s.name}: ${r}`); return banner(w.s.swap.gives, w.s.swap.words); },
         (e) => log.warn(`pieces: ${w.s.swap.gives} not granted: ${e}`));
     done.push(`${w.s.swap.gives} granted`);
   }

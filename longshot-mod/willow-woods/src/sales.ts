@@ -10,6 +10,7 @@
 
 import { flags, state, update } from "longshot/game";
 import { granted, held } from "longshot/items";
+import { banner } from "./pieces.ts";
 import player from "longshot/player";
 import log from "longshot/log";
 import { now } from "longshot/time";
@@ -20,6 +21,15 @@ import { familyOf, level } from "./progressive.ts";
 export interface ShelfCheck {
   id: string; name: string; folder: string; at?: [number, number, number];
   shelf: { flag: string; item: string; price?: number };
+  // (placement 64: a shelf's dungeon item, told its dungeon, tools/seed_to_mod.py dungeon_shelves.txt)
+  key?: { dungeon: string; boss: boolean };
+  dungeonItem?: { dungeon: string; flag: string };
+}
+
+/** The item whose words say a shelf's dungeon item's dungeon ("<item>_<dungeon>", rando_seed.py DUNGEON_WORDS), or null. */
+export function dungeonWords(s: ShelfCheck): string | null {
+  const d = s.key?.dungeon ?? s.dungeonItem?.dungeon;
+  return d ? `${s.shelf.item}_${d}` : null;
 }
 
 /** What a rupee of the seed is worth (as the game's own pick-ups give). */
@@ -124,6 +134,9 @@ const marking = new Map<string, ShelfCheck>();
 
 function mark(s: ShelfCheck, why: string): void {
   marking.set(s.id, s);
+  // (the shop's own words name no dungeon, "The Small Key": a banner says whose it is, as a piece's does)
+  const words = dungeonWords(s);
+  if (words) void banner(s.shelf.item, words).catch(() => { /* (no words: none said) */ });
   log.info(`sales: ${s.name} bought (${why}): no longer for sale`);
 }
 

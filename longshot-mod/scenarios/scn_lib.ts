@@ -337,7 +337,15 @@ export function run(id: string, steps: readonly Step[]): void {
 // and a gift, how it looks and what it does): what Link holds before and after a check, and what each item should do ----
 
 /** what Link holds that an item of the tests may change */
-export interface Holdings { n: Record<string, number>; mp: number | null; skulls: number | null; maxLife: number | null; levels: number[] }
+export interface Holdings { n: Record<string, number>; mp: number | null; skulls: number | null; maxLife: number | null; levels: number[];
+  dungeon?: { keys: number; boss: number; map: number; compass: number } }
+// (the dungeon items' counts, every dungeon's summed: a key counted for whichever dungeon, a ring's many, keys.ts)
+const DUNGEONS = ["InsideTheDekuTree", "DodongoCavern", "InsideJabuJabuBelly", "BottomOfTheWell", "ForestTemple", "FireTemple",
+  "IceCavern", "WaterTemple", "ShadowTemple", "SpiritTemple", "GerudoTrainingGround", "InsideGanonCastle"];
+function dungeonCounts(): { keys: number; boss: number; map: number; compass: number } {
+  const sum = (f: string) => DUNGEONS.reduce((n, d) => n + (flag(`DungeonInfo.${d}.${f}`) ?? 0), 0);
+  return { keys: sum("SmallKeyNum"), boss: sum("IsGetBossKey"), map: sum("IsGetMap"), compass: sum("IsGetCompass") };
+}
 const WATCHED = ["Item_FairyBless_MPDouble", "Item_Hookshot", "Weapon_Range_Hookshot", "Item_Longshot", "Weapon_Range_Longshot",
   "Item_DekuNut", "Item_NutBag_Small", "Item_NutBag_Medium", "Item_DekuStick", "Item_StickBag_Small", "Item_StickBag_Medium",
   "Item_Bomb", "Item_BombBag_Small", "Item_BombBag_Medium", "Item_Melody_SunSong", "Item_Boomerang", "Item_Token_Gold",
@@ -348,7 +356,7 @@ export function holdings(): Holdings {
   for (const w of WATCHED) n[w] = has(w);
   const p = safe(() => player.state(), null);
   return { n, mp: flag("PlayerStatus.MPMax"), skulls: p?.skulltulas ?? null, maxLife: p?.maxLife ?? null,
-    levels: FAMILIES.map((_, i) => level(i, (x) => has(x))) };
+    levels: FAMILIES.map((_, i) => level(i, (x) => has(x))), dungeon: dungeonCounts() };
 }
 
 const fam = (name: string): number => familyOf(name);
@@ -381,6 +389,11 @@ export function didWhat(item: string, b: Holdings, a: Holdings): boolean | strin
         : seen(`no bag before: bag ${a.n.Item_BombBag_Small}, bombs ${a.n.Item_Bomb} after (none of either wanted)`);
     case "Item_Token_Gold":
       return (a.skulls ?? 0) > (b.skulls ?? 0) || up(b, a, item) ? true : seen(`tokens ${b.skulls} -> ${a.skulls}`);
+    case "Item_Dungeon_SmallKey": case "Item_Dungeon_BossKey": case "Item_Dungeon_Map": case "Item_Dungeon_Compass": {
+      const k = item === "Item_Dungeon_SmallKey" ? "keys" : item === "Item_Dungeon_BossKey" ? "boss" : item === "Item_Dungeon_Map" ? "map" : "compass";
+      const was = b.dungeon?.[k] ?? 0, now = a.dungeon?.[k] ?? 0;
+      return now > was ? true : seen(`the dungeons' ${k} ${was} -> ${now}`);
+    }
     case "Item_TriforcePiece":
       return true;   // (no pouch count: the Checks page's mark is the piece, judged with it)
     default:
