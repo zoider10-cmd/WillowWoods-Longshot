@@ -70,7 +70,7 @@ export function skipIf(words: string, test: () => boolean): Step {
 
 /** something written to the log for the report: `what()`'s value */
 export function note(words: string, what: () => unknown): Step {
-  return { say: `note ${words}`, done: () => { say(`NOTE ${words}: ${JSON.stringify(safe(what, "?"))}`); return true; } };
+  return { say: `note ${words}`, done: () => { say(`NOTE ${words}: ${JSON.stringify(safe(what, "?"))}`); return true; }, anyMode: true };
 }
 
 /** an item given (the Debug tab's way: the game's own give) */
