@@ -45,11 +45,14 @@ GRANTED = "willowwoods/willow-woods: the player granted"
 ALLOW_WAIT = 600   # (seconds the run waits for the player's Allow)
 
 
-def builds_user(versions=VERSIONS):
-    """the game builds' user folders a driven run made (builds/<id>/user)"""
+def builds_user(versions=VERSIONS, extra=()):
+    """the game builds' user folders a driven run made (builds/<id>/user); extra: other version folders (a version
+    built elsewhere, as a build of main in the test copy, which keeps its builds beside its Longshot.exe)"""
     out = []
-    for v in os.listdir(versions) if os.path.isdir(versions) else []:
-        b = os.path.join(versions, v, "builds")
+    folders = [os.path.join(versions, v) for v in (os.listdir(versions) if os.path.isdir(versions) else [])]
+    known = [os.path.normcase(os.path.normpath(f)) for f in folders]
+    for v in folders + [e for e in extra if os.path.normcase(os.path.normpath(e)) not in known]:
+        b = os.path.join(v, "builds")
         for bid in os.listdir(b) if os.path.isdir(b) else []:
             u = os.path.join(b, bid, "user")
             if os.path.isdir(u):
@@ -57,11 +60,11 @@ def builds_user(versions=VERSIONS):
     return out
 
 
-def set_users_aside(versions=VERSIONS):
+def set_users_aside(versions=VERSIONS, extra=()):
     """each build's user folder moved aside (user.from-driven-runs-<time>); the new names"""
     stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
     moved = []
-    for u in builds_user(versions):
+    for u in builds_user(versions, extra):
         to = u + ".from-driven-runs-" + stamp
         n = 1
         while os.path.exists(to):
@@ -450,7 +453,7 @@ def main():
         print("the game left running by the last run (--keep) is used")
         game = probe
     else:
-        for m in set_users_aside():
+        for m in set_users_aside(extra=[os.path.dirname(os.path.abspath(a.longshot))]):
             print("moved a driven run's build user folder aside: %s" % m, flush=True)
         profile, dev = prepare(a.test_copy, a.saves, a.installed)
         game = Game(a.longshot, profile, dev, probe.log_path)
@@ -477,10 +480,11 @@ def main():
     if not a.keep:
         game.stop()
         os.remove(game.log_path)
-        for m in set_users_aside():
+        for m in set_users_aside(extra=[os.path.dirname(os.path.abspath(a.longshot))]):
             print("moved this run's build user folder aside: %s" % m, flush=True)
     with open(os.path.join(out_dir, "report.md"), "w", encoding="utf-8", newline="\n") as f:
         f.write("# Scenario run %s\n\n" % os.path.basename(out_dir))
+        f.write("Longshot: %s\n\n" % a.longshot)
         for name, result, why, steps, notes in results:
             f.write("- **%s** %s%s\n" % (result, name, ": " + why if why else ""))
             for n in notes:
