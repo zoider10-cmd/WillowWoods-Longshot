@@ -54,6 +54,13 @@ function done(label: string, item: string): Step[] {
   ];
 }
 
+/** a first move to a check's place and a wait: the first chest of a run was never opened (Link stood beside it, not
+ *  facing it, whichever chest it was: the runs of 2026-12-09) */
+export function warmUp(all: readonly Check[], folder: string, name: string): Step[] {
+  const c = all.find((x) => x.folder === folder && x.name === name);
+  return c ? [soft(go(c.name, c.folder, c.at, c.ages)), soft(control(1, 30)), wait(6)] : [];
+}
+
 export function chest(all: readonly Check[], folder: string, name: string, item: string): Step[] {
   const c = all.find((x) => x.folder === folder && x.name === name);
   const label = `chest ${name} (${item})`;

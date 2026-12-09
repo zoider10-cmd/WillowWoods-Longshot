@@ -206,7 +206,8 @@ readSeed().then((v) => {
   starts.push(() => startGifts((s.checks ?? []).filter((c): c is Check & Gift => !!c.gift), !!s.progressive));
   starts.push(() => startPieces(s.seed, (s.checks ?? []).filter((c): c is Check & Swap => !!c.swap), !!s.progressive));
   starts.push(() => startHolders(s.seed, (s.checks ?? []).filter((c) => /^Gold Skulltula/.test(c.name) && c.folder && c.at)
-    .map((c) => ({ id: c.id, folder: c.folder!, at: c.at! }))));
+    .map((c) => ({ id: c.id, folder: c.folder!, at: c.at!, dungeon: c.key ? `Item_Dungeon_${c.key.boss ? "BossKey" : "SmallKey"}_${c.key.dungeon}`
+        : c.dungeonItem ? `Item_Dungeon_${c.dungeonItem.flag.replace("IsGet", "")}_${c.dungeonItem.dungeon}` : undefined }))));
   starts.push(() => startStaleGuard(s.seed, s.startItems.map((it) => it.item)));
   starts.push(() => startSpin());
   starts.push(() => startKeep());

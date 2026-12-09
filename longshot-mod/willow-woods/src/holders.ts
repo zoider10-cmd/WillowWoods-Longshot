@@ -194,7 +194,7 @@ function bombGives(): void {
 }
 
 function onGranted(e: { item: string; count: number; mod: string | null; key: string | null }): void {
-  if (!e.mod) return;   // (the game's own make room)
+  if (!e.mod) { skullDungeonGot(e.item); return; }   // (the game's own: a Skulltula's dungeon item; else make room)
   let bag: string | null;
   try { bag = bagNeeded(e.item, held); } catch { return; }
   if (!bag || bagging.has(bag)) return;
@@ -211,7 +211,35 @@ function onGranted(e: { item: string; count: number; mod: string | null; key: st
 // never reach the game, so its check, the game's flag for that pick-up, was never done: open on the Checks page for good.
 // The game's placement flags are read only to a mod, so the check is kept done in the mod's own record, with the save, as
 // gifts.ts keeps a gift's: the Skulltula whose spot the bombs hang at (they hang where it died))
-export type Skull = { id: string; folder: string; at: readonly [number, number, number] };
+export type Skull = { id: string; folder: string; at: readonly [number, number, number]; dungeon?: string };
+// (the dungeon item tests, 2026-12-09: a Gold Skulltula's dungeon map, taken with its words, left its check unticked and
+// uncounted for its dungeon, in two places, while its Boss Key, compass and small key were ticked: the game keeps no mark
+// for it. So a dungeon item the game gives with Link within DUNGEON_NEAR of a Gold Skulltula whose seed item is a dungeon
+// item (dungeon) is that Skulltula's, kept done in the same record: its drop lies up to 1.8 m off a bean soil, spin.ts)
+export const DUNGEON_NEAR = 6;
+const DUNGEON_ITEM = /^Item_Dungeon_(SmallKey|BossKey|Map|Compass)(_|$)/;
+
+/** The Gold Skulltula holding a dungeon item that Link stands at (within DUNGEON_NEAR): its check's id, or null. */
+export function skullDungeonAt(list: readonly Skull[], map: string | null, at: { x: number; y: number; z: number }, item: string): string | null {
+  let best: string | null = null, d = DUNGEON_NEAR;
+  for (const c of list) {
+    if (c.dungeon !== item || !inFolder(map, c.folder)) continue;
+    const e = Math.hypot(c.at[0] - at.x, c.at[1] - at.y, c.at[2] - at.z);
+    if (e <= d) { d = e; best = c.id; }
+  }
+  return best;
+}
+
+function skullDungeonGot(item: string): void {
+  if (!DUNGEON_ITEM.test(item)) return;
+  let map: string | null = null, p: { x: number; y: number; z: number } | null = null;
+  try { map = state().map; p = player.state()?.position ?? null; } catch { return; }
+  const id = p ? skullDungeonAt(skulls, map, p, item) : null;
+  if (!id || skullsDone.has(id)) return;
+  skullsDone.add(id);
+  try { save.set(SKULL_KEY, [...skullsDone]); } catch (e) { log.warn(`holders: the Skulltulas' record not kept: ${e}`); }
+  log.info(`holders: Gold Skulltula ${id}: its ${item} taken, its check done`);
+}
 export const SKULL_NEAR = 4;   // (metres from a Gold Skulltula's check to its hanging bombs)
 const SKULL_KEY = "skull-bombs";
 let skulls: Skull[] = [];

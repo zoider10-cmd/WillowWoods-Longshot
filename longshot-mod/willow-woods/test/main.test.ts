@@ -11,7 +11,7 @@ import { counts, played, readStats } from "../src/stats.ts";
 import { barHeight, barOf, isFoe } from "../src/health.ts";
 import { bossName, heartsOf, shareOf } from "../src/bossbar.tsx";
 import { doorOpens } from "../src/timedoor.ts";
-import { bottleBySave, bagForLying, bagNeeded, bombsTakenBagless, bombsHeldBack, bottleCount, holderFix, skullAt, SKULL_NEAR } from "../src/holders.ts";
+import { bottleBySave, bagForLying, bagNeeded, bombsTakenBagless, bombsHeldBack, bottleCount, holderFix, skullAt, SKULL_NEAR, skullDungeonAt, DUNGEON_NEAR } from "../src/holders.ts";
 import { dungeonRows } from "../src/dungeonitems.ts";
 import { dueAgain, goneHow, WAIT } from "../src/keep.ts";
 import { locationOf } from "../src/visited.ts";
@@ -194,6 +194,17 @@ export default {
     assert.equal(skullAt(list, "KokiriForest", { x: 14.5, y: 105.9, z: -56.4 }), "c", "another map's is never it");
     assert.equal(skullAt(list, "LostWood_Child", { x: 14.5, y: 105.9 - SKULL_NEAR - 1, z: -56.4 }), null, "too far: a bundle of something else");
     assert.equal(skullAt(list, null, { x: 14.5, y: 105.9, z: -56.4 }), null);
+  },
+  "a Gold Skulltula's dungeon item: its check found by where Link takes it (the map's was never ticked)": (game, assert) => {
+    const MAP = "Item_Dungeon_Map_ForestTemple";
+    const list = [{ id: "a", folder: "LostWood", at: [10.9, 99.8, -52.1] as const, dungeon: MAP }, { id: "b", folder: "LostWood", at: [12.0, 99.8, -52.1] as const },
+      { id: "c", folder: "KokiriForest", at: [10.9, 99.8, -52.1] as const, dungeon: MAP },
+      { id: "d", folder: "LostWood", at: [12.5, 99.8, -52.1] as const, dungeon: "Item_Dungeon_Compass_ShadowTemple" }];
+    assert.equal(skullDungeonAt(list, "LostWood_Child", { x: 12.7, y: 99.9, z: -52.1 }, MAP), "a", "1.8 m off its bean soil; not a nearer Skulltula that holds another item");
+    assert.equal(skullDungeonAt(list, "KokiriForest", { x: 10.9, y: 99.8, z: -52.1 }, MAP), "c");
+    assert.equal(skullDungeonAt(list, "LostWood_Child", { x: 12.5, y: 99.8, z: -52.1 }, "Item_Dungeon_SmallKey_ForestTemple"), null, "a chest's key opened beside a Skulltula holding a compass is not the Skulltula's");
+    assert.equal(skullDungeonAt(list, "LostWood_Child", { x: 10.9 + DUNGEON_NEAR + 1, y: 99.8, z: -52.1 }, MAP), null, "too far");
+    assert.equal(skullDungeonAt(list, null, { x: 10.9, y: 99.8, z: -52.1 }, MAP), null);
   },
 
   "the Checks page's dungeon items: keys held and found, the Boss Key, Map and Compass held": (game, assert) => {
