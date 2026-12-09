@@ -21,7 +21,7 @@ import { isTrip } from "../src/pedestal.ts";
 import { afterPress, ageMap, ANSWER, atSword, PULL_SPOT, SWORD } from "../src/swordpull.ts";
 import { gives, saleOf, shopAt, type Have as SaleHave, type ShelfCheck } from "../src/sales.ts";
 import { afterWords, inLogic, missingWords, wayHeld, type Have } from "../src/logic.ts";
-import { inFolder, mapFor, SETTLE_SAME, SETTLE_TRAVEL, yawTo } from "../src/goto.ts";
+import { strands, inFolder, mapFor, SETTLE_SAME, SETTLE_TRAVEL, yawTo } from "../src/goto.ts";
 import { startWin, WON_FLAG } from "../src/win.ts";
 import { shown } from "../src/junk.ts";
 import { bossesFoundIn, doorLine, doorsFoundIn, inBossRoom, type Door } from "../src/doors.ts";
@@ -202,6 +202,9 @@ export default {
     assert.ok(!bundleTouched("Item_Bottle", 0, 0) && !bundleTouched("Obj_Bomb", 0, 0), "no bundle");
     assert.ok(!bundleRefused(undefined, 5000) && !bundleRefused(1000, 1000 + FULL_WAIT_MS - 1) && bundleRefused(1000, 1000 + FULL_WAIT_MS),
       "taken by the mod only once the game has had its time");
+  },
+  "Go there takes no young Link to the Haunted Wasteland: he could not travel out again (bug 279)": (game, assert) => {
+    assert.ok(strands("HountedWasteland", "child") && !strands("HountedWasteland", "adult") && !strands("HyruleField", "child"));
   },
   "a Gold Skulltula's dungeon item: its check found by where Link takes it (the map's was never ticked)": (game, assert) => {
     const MAP = "Item_Dungeon_Map_ForestTemple";

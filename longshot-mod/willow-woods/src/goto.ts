@@ -51,6 +51,17 @@ export const SETTLE_TRAVEL = 5;
 const GIVE_UP = 60;         // (seconds: a travel not done in about a minute is said and dropped)
 const TRACE = 6;            // (seconds after he is put that the log follows him, twice a second)
 
+// (bug 279, 2026-12-09, scn_visit-all and scn_wasteland-out: young Link taken to the Haunted Wasteland by Go there could
+// not travel out again: the game dropped every map change from HountedWasteland_Child ("request sent, result 0x0 ...
+// dropped by the game"), and Go there then said "another teleport is still in progress" to every check. A child never
+// comes there in the game. The adult travels in and out. So no child is taken there.)
+export const NO_WAY_BACK: Readonly<Record<string, "child" | "adult">> = { HountedWasteland: "child" };
+
+/** Whether Link of this age, taken to this folder's map, could not travel out of it again. */
+export function strands(folder: string, age: "child" | "adult"): boolean {
+  return NO_WAY_BACK[folder] === age;
+}
+
 let going: { place: Place; asked: number; settled: number; travelled: boolean; trying?: boolean; arrive?: () => void } | null = null;
 let trace: { name: string; until: number; next: number } | null = null;
 let facing: { yaw: number; until: number } | null = null;
@@ -69,6 +80,10 @@ export function goThere(place: Place, opts: { words?: string; travel?: boolean; 
   if (!age) { say("Load a save first."); return; }
   if (!place.ages.includes(age === "child" ? "C" : "A")) {
     say(`${place.name}: not there for ${age === "child" ? "young" : "adult"} Link. Change age first.`);
+    return;
+  }
+  if (strands(place.folder, age) && !inFolder(st.map, place.folder)) {
+    say(`${place.name}: ${age === "child" ? "young" : "adult"} Link could not travel out of there again. Change age first.`);
     return;
   }
   going = { place, asked: now, settled: 0, travelled: false, arrive: opts.arrive };
