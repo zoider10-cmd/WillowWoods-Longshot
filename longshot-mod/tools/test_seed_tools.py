@@ -254,6 +254,17 @@ def test_skip_plays_cavern_rock():
     assert "Dm_DeathMtTrail_0020" in out, "the trail's other scenes are skipped as before: %r" % out
 
 
+def test_skip_plays_goron_city_intro():
+    """walking into Goron City from Death Mountain Trail the map waits for its first-arrival intro: the event and its
+    scene are played, not skipped (bug 271: skipped, the game asked for it on every frame and hung)"""
+    import skip_table
+    names = {"Dm_Goron_0000", "Dm_Goron_0010", "GoronCity_InitDemo_Arrive"}
+    parents = {"GoronCity_InitDemo_Arrive": ["Dm_Goron_0000"]}
+    out = skip_table.table(names, parents)[0]["GoronCity"]
+    assert "Dm_Goron_0000" not in out and "GoronCity_InitDemo_Arrive" not in out, out
+    assert "Dm_Goron_0010" in out, "Goron City's other scenes are skipped as before: %r" % out
+
+
 def test_skip_keeps_gifts():
     """a scene that hands over an item is never skipped, nor the event that plays it: Longshot's skip ends the event
     before its steps, so Saria's Fairy Ocarina was never given and her goodbye started again at each crossing of the

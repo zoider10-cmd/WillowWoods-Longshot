@@ -110,8 +110,13 @@ GIFT_ACTIONS = ("EventTriggerAddOrRemovePouchContent",)
 # the cave's flag and moves the Fire quest to DungeonStart only once the event has played; skipped, the rock stayed
 # whole however often a flower hit it (the owner, 2026-12-08, bug 256: the log showed the event asked for and skipped
 # six times).
+# Goron City's first-arrival intro (GoronCity_InitDemo_Arrive, its scene Dm_Goron_0000, then
+# Get_StoneOfFire_ArriveCity): walking in from Death Mountain Trail the map asks for it and waits for it to finish;
+# skipped, the game asked again on every frame (3474 times in under a minute) and hung, silent (the owner, 2026-12-08
+# and 2026-12-09, bug 271). In from the Lost Woods it plays GoronCity_Arrive_FromLostWood instead.
 PLAYED = ("KokiriForest_Meet_DekuTree_MeetDekuTree_01", "Dm_Kokiri_0075",
-          "Get_StoneOfFire_DodongoCavernOpne", "Dm_DeathMtTrail_0010")
+          "Get_StoneOfFire_DodongoCavernOpne", "Dm_DeathMtTrail_0010",
+          "GoronCity_InitDemo_Arrive", "Dm_Goron_0000")
 GIFT_CALLS = ("GetPouchContent", "Dm_SY_GetInEvent")
 
 
