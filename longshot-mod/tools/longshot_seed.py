@@ -43,6 +43,7 @@ import vine_catch  # noqa: E402
 import map_pictures  # noqa: E402
 import seed_to_mod  # noqa: E402
 import skip_table  # noqa: E402
+import make_exefs_patches  # noqa: E402
 
 WORK = "willow-woods-seed-maker"
 # (the seed's mod: a manifest of its own since 2026-12-07, so Longshot's Mods tab names it "Willow Woods: seed N"; it
@@ -75,7 +76,12 @@ MODS = (("willowwoods/willow-woods", "willow-woods"), ("willowwoods/wheel-fix", 
         ("willowwoods/child-boots", "willow-woods-boots"), ("willowwoods/fast-crawl", "willow-woods-crawl"),
         ("willowwoods/free-scarecrow", "willow-woods-scarecrow"), ("willowwoods/pots-return", "willow-woods-pots"),
         ("willowwoods/day-clock", "willow-woods-clock"), ("willowwoods/story-steps", "willow-woods-quests"),
-        ("willowwoods/child-tunics", "willow-woods-tunics"))
+        ("willowwoods/child-tunics", "willow-woods-tunics"), ("willowwoods/code-patches", "willow-woods-patches"))
+# (the wheel's and the clock's patches as one mod, so a profile asks for one acceptance instead of two: copied only
+# with --one-patch-mod, and then the two it is made of are listed off. Without it, it is not copied, and a copy of
+# before is taken out of the profile, so the separate mods are on as they always were)
+ONE_PATCH_MOD = "willow-woods-patches"
+JOINED = ("willow-woods-wheel", "willow-woods-clock")
 # (the settings' and the starting items' pages: their mod.toml files declare the seed builder's rows, and the values
 # are the seed builder's own, PICKED in the seed maker's folder. They are no longer mods of the profile: in Longshot's
 # menu their drop-downs could not be opened, and reading their 130 rows ran Longshot's menu past its time each frame,
@@ -84,9 +90,10 @@ MODS = (("willowwoods/willow-woods", "willow-woods"), ("willowwoods/wheel-fix", 
 PAGES = (("willowwoods/seed-settings", "willow-woods-settings"), ("willowwoods/start-items", "willow-woods-start"))
 PICKED = "picked.json"
 RANDO = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tools", "rando"))   # (this repository's seed maker)
-# (each code patch mod's maker and its arguments: the tunics' is the boots' patch with the tunics let through too)
-PATCH_TOOLS = {"willow-woods-wheel": ("make_wheel_patch.py",), "willow-woods-boots": ("make_boots_patch.py",),
-               "willow-woods-clock": ("make_clock_patch.py",), "willow-woods-tunics": ("make_boots_patch.py", "--tunics")}
+# (the code patch mods, whose IPS files tools/make_exefs_patches.py writes from tools/exefs_patches.toml as they are
+# copied: the tunics' is the boots' patch with the tunics let through too. One table since 2026-12-08: before, each had
+# its own maker, make_wheel_patch.py and the others, now kept as wrappers of it)
+PATCH_MODS = ("willow-woods-wheel", "willow-woods-boots", "willow-woods-clock", "willow-woods-tunics", ONE_PATCH_MOD)
 # (the seed's actor of young Link's plain tunic, the newest of his tunics' actors: a seed made with Either age's tunics
 # has it, tools/rando/rando_seed.py TUNIC_CHILD)
 TUNIC_ACTOR = "romfs/Pack/Actor/Armor_Child_Normal.pack.zs"
@@ -566,6 +573,8 @@ def set_mods(profile, ageless_items, have, crawl=None, scarecrow=None, pots=None
             on = pots if pots is not None else bool(was and was.get("on"))
         elif folder == "willow-woods-quests":
             on = steps if steps is not None else bool(was and was.get("on"))
+        elif folder in JOINED:
+            on = ONE_PATCH_MOD not in have   # (its words are in the joined mod's file: never both on)
         else:
             on = True
         entry = next((m for m in mods if m.get("id") == mod_id), None)
@@ -645,13 +654,18 @@ def make_colours(romfs, work, mods_dir, rando, chosen):
     return True
 
 
-def copy_mods(repo, mods_dir):
+def copy_mods(repo, mods_dir, one_patch_mod=False):
     """this repository's Willow Woods mods into the profile's mods folder (the script mod's data and maps left), the
-    code patch mods' patch files made; the folders copied"""
+    code patch mods' patch files made; the folders copied. one_patch_mod: the joined patch mod (ONE_PATCH_MOD) in
+    place of the mods it is made of, which stay in the profile but are listed off (set_mods); without it, the joined
+    mod is not copied and a copy of before is taken out"""
     done = []
     for _mod_id, folder in MODS:
         src = os.path.join(repo, folder)
-        if not os.path.isdir(src):
+        if folder == ONE_PATCH_MOD and not one_patch_mod:
+            shutil.rmtree(os.path.join(mods_dir, folder), ignore_errors=True)   # (written by this tool alone)
+            continue
+        if folder in JOINED and one_patch_mod or not os.path.isdir(src):
             continue
         dst = os.path.join(mods_dir, folder)
         os.makedirs(dst, exist_ok=True)
@@ -664,9 +678,8 @@ def copy_mods(repo, mods_dir):
                 shutil.copytree(a, b)
             else:
                 shutil.copyfile(a, b)
-        if folder in PATCH_TOOLS:
-            tool, *args = PATCH_TOOLS[folder]
-            subprocess.run([sys.executable, "-I", os.path.join(HERE, tool), os.path.join(dst, "exefs"), *args], check=True)
+        if folder in PATCH_MODS:
+            make_exefs_patches.write(folder, os.path.join(dst, "exefs"))
         done.append(folder)
     return done
 
@@ -683,6 +696,8 @@ def main(argv=None):
     p.add_argument("--menu-settings", action="store_true", help="the settings picked in Longshot's menu (needs --longshot)")
     p.add_argument("--if-changed", action="store_true", help="with --menu-settings: a seed is made only when the settings are not the last seed's")
     p.add_argument("--play", action="store_true", help="then the profile's game is started (needs --longshot)")
+    p.add_argument("--one-patch-mod", action="store_true", help="with --mods: the wheel's and the clock's code patches as one mod "
+                   "(willow-woods-patches, one acceptance) in place of their two (REVIEW-BRANCH.md; not tried in the game)")
     a = p.parse_args(argv)
     profile_path = os.path.join(a.profile, "profile.json")
     if not os.path.isfile(profile_path):
@@ -701,7 +716,7 @@ def main(argv=None):
     mods_dir = os.path.join(a.profile, "mods")
     os.makedirs(mods_dir, exist_ok=True)
     if a.mods:
-        print("mods copied: %s" % ", ".join(copy_mods(a.mods, mods_dir)))
+        print("mods copied: %s" % ", ".join(copy_mods(a.mods, mods_dir, a.one_patch_mod)))
         list_mods(profile_path, mods_dir, None)   # (listed before Longshot is asked for their settings)
     colours = None   # (the seed builder's colours: --menu-settings)
     undo = [None]   # (the options file as it was before the menu's settings were written in it, while no seed is made)
