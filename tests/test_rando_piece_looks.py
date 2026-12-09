@@ -93,6 +93,8 @@ def main():
         check(False, "a made-up map with two pieces: %s" % e)
     src = open(S.__file__, encoding="utf-8").read()
     main_src = src[src.index("\ndef main():"):]
+    check("i != base and i not in PIECE_PLAIN})" in main_src and "Item_GlassTruth" in S.PIECE_PLAIN,
+          "a piece holding the Lens of Truth keeps the piece's own look (bug 265: the Lens shown could never be taken)")
     check("new, own_parts = piece_variant_pack(item, actor_pack(base), actor_pack(item), name, base)" in main_src and
           "piece_rows_many(table, kind, " in main_src and "new, k = piece_named(data, {h: renamed[h]}, base, {h: PIECE_LIFT[heart_drops[h]]} if heart_drops[h] in PIECE_LIFT else None)" in main_src and
           "for base, look, of_boss in ((HEART, PIECE_LOOK, False), (CONTAINER, CONTAINER_LOOK, True)):" in main_src and
