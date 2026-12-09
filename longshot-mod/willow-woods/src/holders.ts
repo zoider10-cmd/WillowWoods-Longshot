@@ -13,7 +13,7 @@
 import { flags, state, update } from "longshot/game";
 import { grant, granted, held, remove } from "longshot/items";
 import log from "longshot/log";
-import { despawn, list } from "longshot/actors";
+import { despawn, list, setPosition } from "longshot/actors";
 import { rewards } from "longshot/rules";
 import player from "longshot/player";
 import { save } from "longshot/storage";
@@ -133,6 +133,30 @@ export function bombsTakenBagless(file: string, across: number, up: number, have
   return /^Item_BombBundle_/.test(file) && across <= TOUCH && up >= -TOUCH && up <= REACH && !BOMB_BAGS.some((b) => (have(b) ?? 0) > 0);
 }
 
+// (Willow Woods's bug 136, hos_oot_pickup_room: a check's bundle with its bag full "has room", so the check can be
+// taken; on Longshot the game refuses a pick-up with no room, seen 2026-12-09: a Gold Skulltula's bombs with a full Bomb
+// Bag were not taken until a bomb was thrown, and its check could not be ticked. Here: a Gold Skulltula's bundle Link
+// stands in for FULL_WAIT_MS, within his reach, that the game has not taken, is taken by the mod, nothing given,
+// the Skulltula's check done in the mod's record. Only at a Gold Skulltula's check
+// not yet done: the world's own pick-ups are left to the game.)
+export const FULL_TOUCH = 0.45, FULL_UP = 1.0, FULL_WAIT_MS = 1500, FULL_NEAR = 8;
+const BUNDLE = /^(Item_BombBundle_|Item_DekuStickBundle_|TBox_DekuNutBundle|TBox_ArrowBundle_|Item_ScrubBusinessSeed)/;
+const touching = new Map<string, number>();   // (a lying bundle's key: when Link first stood in it)
+// (a bundle taken that is still there at the next look: the game kept it though it said it would delete it, Link standing
+//  in it, seen 2026-12-09, the bombs on his head for good. It is put far under the map, and asked gone again.)
+const taken = new Set<string>();
+const AWAY = 500;
+
+/** Whether a lying pick-up is a bundle Link stands in, within his reach (the game takes it at once when it has room). */
+export function bundleTouched(file: string, across: number, up: number): boolean {
+  return BUNDLE.test(file) && across <= FULL_TOUCH && up >= -FULL_UP && up <= FULL_UP;
+}
+
+/** Whether a bundle first touched at `since` and still lying at `now` was refused by the game (its bag full). */
+export function bundleRefused(since: number | undefined, now: number): boolean {
+  return since !== undefined && now - since >= FULL_WAIT_MS;
+}
+
 function lookLying(): void {
   const me = player.state()?.position;
   if (!me) return;
@@ -144,7 +168,28 @@ function lookLying(): void {
     if (bombsTakenBagless(a.file ?? "", across, up, held) && despawn(a.actor)) {
       log.info(`holders: ${a.file} taken, nothing given (no Bomb Bag)`);
       if (p) skullBombsTaken(p);
+      continue;
     }
+    // (a Gold Skulltula's bundle the game will not take: its bag full, bug 136)
+    const file = a.file ?? "";
+    if (taken.has(a.key)) {
+      if (p && p.y > me.y - AWAY / 2) { setPosition(a.actor, { x: p.x, y: p.y - AWAY, z: p.z }); despawn(a.actor); log.info(`holders: ${file} taken was still there: put away`); }
+      continue;
+    }
+    if (!p || !bundleTouched(file, across, up)) { touching.delete(a.key); continue; }
+    let map: string | null = null;
+    try { map = state().map; } catch { map = null; }
+    const id = skullAt(skulls, map, p, FULL_NEAR);   // (wider than where it hung: a bundle falls, or the Boomerang brings it)
+    if (!id || skullsDone.has(id)) continue;
+    const now = Date.now();
+    if (!touching.has(a.key)) { touching.set(a.key, now); continue; }
+    if (!bundleRefused(touching.get(a.key), now)) continue;
+    touching.delete(a.key);
+    if (!despawn(a.actor)) continue;
+    taken.add(a.key);
+    log.info(`holders: ${file} taken for its Gold Skulltula's check (the game left it lying: its bag full)`);
+    // (nothing asked for: the game would have taken it with room; a grant with the bag full laid a new bundle at Link's feet, seen 2026-12-09)
+    skullBombsTaken(p, FULL_NEAR);
   }
   const files = near.filter((a) => { const p = a.position; return !!p && Math.hypot(p.x - me.x, p.y - me.y, p.z - me.z) <= LYING_NEAR; })
     .map((a) => a.file ?? "");
@@ -247,8 +292,8 @@ let skullIds = new Set<string>();
 const skullsDone = new Set<string>();
 
 /** The Gold Skulltula check of the map whose drop hangs at `at`: the nearest within SKULL_NEAR; null when none is. */
-export function skullAt(list: readonly Skull[], map: string | null, at: { x: number; y: number; z: number }): string | null {
-  let best: string | null = null, d = SKULL_NEAR;
+export function skullAt(list: readonly Skull[], map: string | null, at: { x: number; y: number; z: number }, within = SKULL_NEAR): string | null {
+  let best: string | null = null, d = within;
   for (const c of list) {
     if (!inFolder(map, c.folder)) continue;
     const e = Math.hypot(c.at[0] - at.x, c.at[1] - at.y, c.at[2] - at.z);
@@ -260,14 +305,14 @@ export function skullAt(list: readonly Skull[], map: string | null, at: { x: num
 /** Whether the mod's record has a Gold Skulltula's check done by its bombs taken with no bag (null: not in it). */
 export function skullBombsDone(id: string): boolean | null { return skullIds.has(id) ? skullsDone.has(id) : null; }
 
-function skullBombsTaken(at: { x: number; y: number; z: number }): void {
+function skullBombsTaken(at: { x: number; y: number; z: number }, within = SKULL_NEAR): void {
   let map: string | null = null;
   try { map = state().map; } catch { map = null; }
-  const id = skullAt(skulls, map, at);
+  const id = skullAt(skulls, map, at, within);
   if (!id || skullsDone.has(id)) return;
   skullsDone.add(id);
   try { save.set(SKULL_KEY, [...skullsDone]); } catch (e) { log.warn(`holders: the Skulltulas' record not kept: ${e}`); }
-  log.info(`holders: Gold Skulltula ${id}: its bombs taken with no Bomb Bag, its check done`);
+  log.info(`holders: Gold Skulltula ${id}: its bundle taken by the mod (no bag, or the bag full), its check done`);
 }
 
 function loadSkulls(): void {

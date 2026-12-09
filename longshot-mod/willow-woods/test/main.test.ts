@@ -11,7 +11,7 @@ import { counts, played, readStats } from "../src/stats.ts";
 import { barHeight, barOf, isFoe } from "../src/health.ts";
 import { bossName, heartsOf, shareOf } from "../src/bossbar.tsx";
 import { doorOpens } from "../src/timedoor.ts";
-import { bottleBySave, bagForLying, bagNeeded, bombsTakenBagless, bombsHeldBack, bottleCount, holderFix, skullAt, SKULL_NEAR, skullDungeonAt, DUNGEON_NEAR } from "../src/holders.ts";
+import { bottleBySave, bagForLying, bagNeeded, bombsTakenBagless, bombsHeldBack, bottleCount, holderFix, skullAt, SKULL_NEAR, skullDungeonAt, DUNGEON_NEAR, bundleTouched, bundleRefused, FULL_TOUCH, FULL_WAIT_MS } from "../src/holders.ts";
 import { dungeonRows } from "../src/dungeonitems.ts";
 import { dueAgain, goneHow, WAIT } from "../src/keep.ts";
 import { locationOf } from "../src/visited.ts";
@@ -194,6 +194,14 @@ export default {
     assert.equal(skullAt(list, "KokiriForest", { x: 14.5, y: 105.9, z: -56.4 }), "c", "another map's is never it");
     assert.equal(skullAt(list, "LostWood_Child", { x: 14.5, y: 105.9 - SKULL_NEAR - 1, z: -56.4 }), null, "too far: a bundle of something else");
     assert.equal(skullAt(list, null, { x: 14.5, y: 105.9, z: -56.4 }), null);
+  },
+  "a Gold Skulltula's bundle the game leaves lying with its bag full is taken for its check (Willow Woods's bug 136)": (game, assert) => {
+    assert.ok(bundleTouched("Item_BombBundle_Small", 0.3, 0.2) && bundleTouched("TBox_DekuNutBundle", 0.4, -0.5) && bundleTouched("Item_DekuStickBundle_Small", 0, 0));
+    assert.ok(!bundleTouched("Item_BombBundle_Small", 0.3, 2.5), "hanging over him, out of reach: not refused, never tried");
+    assert.ok(!bundleTouched("Item_BombBundle_Small", FULL_TOUCH + 0.2, 0), "beside him: not stood in");
+    assert.ok(!bundleTouched("Item_Bottle", 0, 0) && !bundleTouched("Obj_Bomb", 0, 0), "no bundle");
+    assert.ok(!bundleRefused(undefined, 5000) && !bundleRefused(1000, 1000 + FULL_WAIT_MS - 1) && bundleRefused(1000, 1000 + FULL_WAIT_MS),
+      "taken by the mod only once the game has had its time");
   },
   "a Gold Skulltula's dungeon item: its check found by where Link takes it (the map's was never ticked)": (game, assert) => {
     const MAP = "Item_Dungeon_Map_ForestTemple";
