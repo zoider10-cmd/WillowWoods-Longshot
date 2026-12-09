@@ -36,7 +36,7 @@ import { hasMagic, jarsFor, meterFor } from "../src/magic.ts";
 import { atWall, fresh, JABU_DOOR, look as jabuLook, type Jabu } from "../src/jabu.ts";
 import { areaHint, hintArea, HEARD_FLAG, nearestStone, type Hint } from "../src/hints.ts";
 import { counted, decide, isStale, OWN, seedOfKey, tellWords } from "../src/staleguard.ts";
-import { isFall, isSkullDrop, nextYaw, standFor, TURN } from "../src/spin.ts";
+import { isFall, isSkullDrop, nextYaw, offSoil, SOIL_OFF, standFor, TURN } from "../src/spin.ts";
 import { giftFor, NEAR as GIFT_NEAR, sameGive, swapOf, type Gift } from "../src/gifts.ts";
 
 export default {
@@ -176,6 +176,16 @@ export default {
     assert.ok(!bombsTakenBagless("Obj_Bomb", 0.3, 0, have({})) && !bombsTakenBagless("Shop_BombBundle_Small", 0.3, 0, have({})), "a live bomb, a shelf");
   },
 
+  "a bean-soil Gold Skulltula's drop is moved off the soil, where only the soil's Check was offered (bug 268)": (game, assert) => {
+    const soil = { x: -12.1, y: 103.2, z: -12.5 };
+    const on = { x: -11.55, y: 103.49, z: -12.73 };
+    const to = offSoil(on, [soil], { x: -12.1, y: 103.3, z: -12.2 });
+    assert.ok(to && Math.abs(Math.hypot(to.x - soil.x, to.z - soil.z) - SOIL_OFF) < 1e-9 && to.y === on.y && to.x > soil.x, "Link on the soil: along x");
+    const away = offSoil(on, [soil], { x: -12.1, y: 103.3, z: -16.5 })!;
+    assert.ok(Math.abs(away.x - soil.x) < 1e-9 && Math.abs(away.z - (soil.z - SOIL_OFF)) < 1e-9, "toward Link standing off it");
+    assert.equal(offSoil({ x: -9, y: 103.5, z: -12.5 }, [soil], null), null, "not on the soil: left where it lies");
+    assert.equal(offSoil(on, [], null), null);
+  },
   "a Gold Skulltula's bombs taken with no bag: its check found by where they hang (bug 267)": (game, assert) => {
     const list = [{ id: "a", folder: "LostWood", at: [14.5, 105.9, -56.4] as const }, { id: "b", folder: "LostWood", at: [17.0, 105.9, -56.4] as const },
       { id: "c", folder: "KokiriForest", at: [14.5, 105.9, -56.4] as const }];

@@ -8,7 +8,7 @@
 // ours each frame, upright and turning, their body left be. A Gold Skulltula's drop turns too. Looked for every LOOK
 // frames, near Link only.
 
-import { alive, list, poseBone, setRotation, setVelocity, type Actor } from "longshot/actors";
+import { alive, list, poseBone, setPosition, setRotation, setVelocity, type Actor } from "longshot/actors";
 import { state, update } from "longshot/game";
 import player from "longshot/player";
 import log from "longshot/log";
@@ -55,6 +55,26 @@ export function isSkullDrop(file: string, at: V | null, link: V | null, spots: r
   if (!isNew || !at || !ITEM.test(file)) return false;
   if (link && dist(at, link) < LINK_NEAR) return false;
   return spots.some((s) => s.ago <= DROP_FOR * 60 && dist(at, s.at) <= DROP_NEAR);
+}
+
+// (bug 268, the item tests 2026-12-08 and the test copy 2026-12-09: a bean-soil Gold Skulltula's Empty Bottle lies on the
+// soil, and the soil's own "Check" is the press offered there, never the bottle's: it could not be taken. Moved 1.8 m
+// off the soil it was taken at once, "You got an empty bottle!". So a Skulltula's drop lying on a soil (Obj_SmallFarm_*,
+// within SOIL_NEAR) is moved SOIL_OFF from the soil's middle: toward Link when he stands off it, else along x.)
+export const SOIL = /^Obj_SmallFarm_/;
+export const SOIL_NEAR = 1.2;   // (metres from the soil's middle: on it)
+export const SOIL_OFF = 1.8;    // (metres from the soil's middle it is moved to)
+
+/** Where a drop lying at `at` is moved to, off the bean soil it lies on (`soils`, their middles); null: on none. */
+export function offSoil(at: V, soils: readonly V[], link: V | null): V | null {
+  const soil = soils.find((o) => dist(at, o) <= SOIL_NEAR);
+  if (!soil) return null;
+  let dx = 1, dz = 0;
+  if (link) {
+    const lx = link.x - soil.x, lz = link.z - soil.z, n = Math.hypot(lx, lz);
+    if (n > 0.5) { dx = lx / n; dz = lz / n; }
+  }
+  return { x: soil.x + dx * SOIL_OFF, y: at.y, z: soil.z + dz * SOIL_OFF };
 }
 
 /** The game's own pick-ups that are stood and turned as a pot's item is: the arrows (a pot's, the grass's, an enemy's:
@@ -114,6 +134,15 @@ function step(f: { dt: number }): void {
       spots = spots.filter((s) => frame - s.frame <= DROP_FOR * 60);
       const ago = spots.map((s) => ({ at: s.at, ago: frame - s.frame }));
       const now = new Map<string, Spun>();
+      if (ago.length) {   // (a Skulltula just went: its drop, new and on a bean soil, moved off it: offSoil)
+        const soils = near.filter((a) => SOIL.test(a.file) && a.position).map((a) => a.position!);
+        for (const a of soils.length ? near : []) {
+          if (first || seen.has(a.key) || !ITEM.test(a.file) || !a.position) continue;
+          if (!ago.some((s) => dist(a.position!, s.at) <= DROP_NEAR)) continue;
+          const to = offSoil(a.position, soils, at);
+          if (to && setPosition(a.actor, to)) log.info(`spin: a Gold Skulltula's ${a.file} moved off the bean soil it lay on (its Take was the soil's Check)`);
+        }
+      }
       for (const a of near) {
         const kept = spinning.get(a.key);
         if (isFall(a.file) || kept) { now.set(a.key, kept ?? { actor: a.actor, yaw: 0, age: 0, upright: false, fall: true, world: WORLD.test(a.file), ...standFor(a.file) }); continue; }
