@@ -15,6 +15,7 @@ import type { CameraOverride } from "longshot";
 import { goThere } from "./src/goto.ts";
 import { checkDone } from "./src/checklist.tsx";
 import { FAMILIES, familyOf, level } from "./src/progressive.ts";
+import { modTime } from "longshot/stats";
 
 export interface Step {
   say: string;
@@ -256,6 +257,33 @@ export function press(buttons: string, frames = 6): Step {
   return { say: `press ${buttons}`, start: () => { say(`PRESS ${buttons} ${frames}`); until = now + 1.5; }, done: () => now >= until, anyMode: true };
 }
 
+/** The mod's slowest frame, said every `every` seconds as "PERF slowest frame <ms> ms ..." for tools/log_scan.py's
+ *  slow-PC limit (--slow-ms, 2.5 ms): Longshot warns of a long frame only past its own limit, and the owner's second
+ *  PC is about half as fast (Longshot stops a mod past 5 ms there). Read twice a second (stats.modTime, no
+ *  permission: the time is measured only for a second after a read): the frames read, and the most since the mod
+ *  started when that rose (a frame between two reads). Started once; the eval'd scenario runs in the mod, so its time
+ *  is the mod's. */
+export function watchSlowest(every = 5): void {
+  const g = globalThis as Record<string, unknown>;
+  if (g.__watchSlowest) return;
+  g.__watchSlowest = true;
+  let t = 0, read = 0, said = 0, worst = 0, most: number | null = null;
+  update.on((f: { dt: number }) => {
+    t += f.dt;
+    if (t < read) return;
+    read = t + 0.5;
+    const m = safe(() => modTime(), null);
+    if (!m) return;
+    worst = Math.max(worst, m.frameMs);
+    if (most !== null && m.maxMs > most) worst = Math.max(worst, m.maxMs);   // (a new record: it fell in this window)
+    most = m.maxMs;
+    if (t < said) return;
+    said = t + every;
+    log.info(`PERF slowest frame ${worst.toFixed(2)} ms in the last ${every} s (${m.id}; average ${m.averageMs.toFixed(2)} ms, most since it started ${m.maxMs.toFixed(2)} ms)`);
+    worst = 0;
+  });
+}
+
 let now = 0;
 let ended = false;
 function skip(why: string): void { if (!ended) { ended = true; say(`SKIP ${why}`); } }
@@ -263,6 +291,7 @@ function skip(why: string): void { if (!ended) { ended = true; say(`SKIP ${why}`
 /** the scenario run: its steps one after another, its verdict in the log */
 export function run(id: string, steps: readonly Step[]): void {
   RUN = id;
+  watchSlowest();
   let i = -1, started = false, deadline = 0, beat = 0;
   say(`START ${steps.length} steps`);
   const misses: string[] = [];

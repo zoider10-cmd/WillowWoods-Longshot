@@ -1,0 +1,458 @@
+# What of Willow Woods's game side the Longshot port has, row by row (tools/ww_coverage.py checks it).
+#
+# Every Willow Woods game-side item is in some row's `items`: each oot_* / hos_oot_* function of host/hos_main.c, each
+# patch_* of nx2/oot_patches.py, each setting of gpu/vk/oot_rando.h (by its ini key, rando_*), and each bug number that
+# code cites ("bug 87"). A row may hold several items that serve one job.
+#
+#   status: ported        the port does it (where: the port's files, paths from the repository's top)
+#           longshot-has  Longshot does it itself (its Debug tab, Skip opening, its own engine fixes)
+#           not-needed    nothing to port: Willow Woods's own plumbing, engine, speed or graphics work, co-op, or a
+#                         thing the owner chose to leave
+#           cant          a Longshot mod cannot do it
+#           todo          not ported, or not known to be: the note says what to check
+#   note:   a few plain words
+#
+# Filled 2026-12-08 from the port's sources and git log (the names and bug numbers it cites). A "ported" row's file is
+# expected to name one of its items; ww_coverage.py warns when none does.
+
+# ---- plumbing: Willow Woods reading the game's memory itself; Longshot's mod API does these by name ----
+
+[[row]]
+items = ["oot_pouch_change", "oot_pouch_count", "oot_edit_pouch", "oot_singleton", "oot_gamedata_bool",
+         "oot_gamedata_string", "oot_gamedata_string_at", "oot_event_arg", "oot_event_playing", "oot_event_name",
+         "oot_gamedata_set_bool", "oot_gamedata_enum", "oot_gamedata_int", "oot_gamedata_live_int",
+         "oot_gamedata_keyed_index", "oot_gamedata_keyed_bool", "oot_gamedata_keyed_set_bool", "oot_game_file",
+         "oot_flag_hash", "oot_place_file", "oot_banc_in_folder", "oot_load_float", "oot_text_is", "oot_guest_string",
+         "oot_binary_entry", "oot_int_array_entry", "hos_oot_is_player", "oot_map_refresh", "hos_oot_state",
+         "hos_oot_current_map", "hos_oot_destination", "oot_gameplay_view", "oot_song_flag", "oot_mask_alias",
+         "oot_item_holder", "oot_kept_name", "oot_pouch_name"]
+status = "not-needed"
+where = []
+note = "memory readers and writers; the port uses Longshot's flags, items, state and read API by name"
+
+[[row]]
+items = ["oot_event_request"]
+status = "cant"
+where = []
+note = "a script mod cannot ask for an event; the port uses patches/ (win.ts) or the game's own triggers"
+
+[[row]]
+items = ["hos_oot_trace_save", "patch_trace"]
+status = "not-needed"
+where = []
+note = "Willow Woods's own tracing"
+
+[[row]]
+items = ["hos_oot_ring_post", "patch_ring_post"]
+status = "not-needed"
+where = []
+note = "engine: a queue writer's abort made a return; Longshot's own engine"
+
+[[row]]
+items = ["bug 197"]
+status = "not-needed"
+where = []
+note = "save import from other ports; Longshot keeps each profile's saves itself"
+
+# ---- the Debug tab: Longshot has its own (game/crates/game-core/src/debug.rs: teleports, age, pouch, hour, flight,
+#      free camera, speed, heart protection) and a Cheats mod ----
+
+[[row]]
+items = ["oot_teleport", "oot_teleport_followup", "oot_toggle_age", "hos_oot_teleport_ask", "hos_oot_age_ask",
+         "hos_oot_teleport_result", "hos_oot_teleport_cancel", "oot_bridge_teleport_take", "oot_bridge_teleport_done",
+         "oot_boss_room_near"]
+status = "longshot-has"
+where = ["longshot-mod/willow-woods/src/goto.ts", "longshot-mod/willow-woods/src/bosses.ts"]
+note = "Longshot's Debug teleport and age switch; Go there and the bosses' rows use Longshot's world travel"
+
+[[row]]
+items = ["oot_add_all_full", "oot_add_all_tick", "oot_inventory_edit", "oot_inventory_refresh",
+         "oot_set_time", "bug 81"]
+status = "longshot-has"
+where = []
+note = "Longshot's Debug Inventory and pouch edits and the hour"
+
+[[row]]
+items = ["hos_oot_hearts_enabled", "patch_life", "oot_update_player_cheats", "oot_player_controller", "oot_player_speed",
+         "patch_movement", "hos_oot_fly", "oot_fly_height", "oot_flight_moved_away", "hos_oot_player_seen",
+         "hos_oot_flight_shortcut_ready", "oot_write_flight_rotation", "hos_oot_flight_rotation", "hos_oot_flight_pose",
+         "patch_flight_rotation", "hos_oot_lift_player", "oot_build_free_view", "hos_oot_free_view", "patch_view",
+         "hos_oot_infinite_magic", "oot_infinite_magic"]
+status = "longshot-has"
+where = []
+note = "heart protection, speed, flight, free camera: Longshot's Debug tab; infinite magic: its Cheats mod"
+
+[[row]]
+items = ["oot_first_night_fix"]
+status = "longshot-has"
+where = []
+note = "Longshot's own fix (its #1064, game-core travel.rs first_night_fix)"
+
+[[row]]
+items = ["hos_oot_opening", "patch_opening", "rando_skip_intro"]
+status = "longshot-has"
+where = ["longshot-mod/willow-woods-settings/mod.toml"]
+note = "Longshot's Skip opening; the seed maker's part (Link's door) runs in the seed"
+
+# ---- engine, speed and graphics: Longshot has its own ----
+
+[[row]]
+items = ["patch_zstd_stream", "patch_zstd_frames", "patch_zstd", "patch_names", "patch_dynres", "patch_frame_seconds",
+         "patch_movie_frames", "patch_loop_steps", "patch_loop_pose", "patch_whole_frames", "patch_sound_job",
+         "patch_bgm_time", "patch_tex_compact", "patch_bgm_flags", "patch_solver_steps", "patch_horse_jump",
+         "patch_drive_target", "patch_floor_carry", "patch_cloth_time", "patch_cloth_solve", "patch_turn_rate",
+         "patch_song_cue", "patch_scene_format", "patch_heap_retry", "patch_voice_option", "patch_ocarina_wait",
+         "patch_box_light", "patch_file"]
+status = "not-needed"
+where = []
+note = "engine, frame pacing, sound and graphics; Longshot has its own"
+
+[[row]]
+items = ["patch_mouse_camera", "patch_camera_centering", "patch_camera_speed", "patch_text_speed", "patch_text_draw",
+         "patch_text_layout", "patch_glyph", "patch_menu_focus", "patch_menu_tick"]
+status = "not-needed"
+where = []
+note = "camera, text, button prompts and Willow Woods's in-game menu; Longshot has its own"
+
+[[row]]
+items = ["hos_oot_bone_fallback", "patch_bone_fallback", "patch_model_swap"]
+status = "not-needed"
+where = ["longshot-mod/tools/make_settings_mod.py"]
+note = "characters' looks (model swaps): the owner asked for the colours only (2026-12-07)"
+
+[[row]]
+items = ["oot_coop_checks_apply", "oot_coop_checks"]
+status = "not-needed"
+where = []
+note = "co-op"
+
+# ---- the seed's items ----
+
+[[row]]
+items = ["oot_start_held", "oot_start_items"]
+status = "ported"
+where = ["longshot-mod/willow-woods/src/main.ts", "longshot-mod/willow-woods-start/mod.toml"]
+note = "starting items given once to a save without them"
+
+[[row]]
+items = ["hos_oot_pouch_add", "patch_pouch_add"]
+status = "ported"
+where = ["longshot-mod/willow-woods/src/progressive.ts", "longshot-mod/willow-woods/src/holders.ts",
+         "longshot-mod/willow-woods/src/magic.ts"]
+note = "the item-add hook: each job it did is its own row; ported job by job through Longshot's item API"
+
+[[row]]
+items = ["oot_family_of", "oot_progressive_give", "rando_progressive"]
+status = "ported"
+where = ["longshot-mod/willow-woods/src/progressive.ts"]
+note = "an upgrade gives the family's next"
+
+[[row]]
+items = ["hos_oot_drop_name", "patch_drop_name", "bug 114"]
+status = "ported"
+where = ["longshot-mod/willow-woods/src/progressive.ts"]
+note = "a Gold Skulltula's drop of a family shows and gives the next; check the drop's look"
+
+[[row]]
+items = ["hos_oot_get_name", "patch_get_name", "bug 54", "bug 55", "bug 56", "bug 71", "bug 73"]
+status = "todo"
+where = []
+note = "check: what a gift or sale shows (the family's next) and the Item_ spelling held up in the get scene"
+
+[[row]]
+items = ["oot_magic_family", "oot_magic_give", "oot_magic_meter", "oot_magic_fill_tick", "rando_magic"]
+status = "ported"
+where = ["longshot-mod/willow-woods/src/magic.ts"]
+note = "magic as the fairies' gifts, the meter filled"
+
+[[row]]
+items = ["oot_bombs_bagless", "bug 42", "oot_bottle_got", "bug 187", "oot_bundle_holder", "bug 87", "hos_oot_pickup_room",
+         "patch_pickup_room", "oot_bundle_base", "oot_carries", "bug 186"]
+status = "ported"
+where = ["longshot-mod/willow-woods/src/holders.ts"]
+note = "a bundle or bomb with no holder taken, nothing given; the soil bottle"
+
+[[row]]
+items = ["oot_drop_check_near", "bug 136"]
+status = "todo"
+where = []
+note = "check: a check's pick-up got with a full bag (it stayed lifted and thrown)"
+
+[[row]]
+items = ["oot_is_piece", "oot_is_sun", "oot_is_ruto", "oot_is_container", "oot_piece_heal", "oot_piece_gives",
+         "oot_ruto_gives", "bug 4", "bug 31"]
+status = "ported"
+where = ["longshot-mod/willow-woods/src/pieces.ts"]
+note = "lying pieces, boss hearts, the sun's arrows and Ruto's Letter give the seed's item; no heal"
+
+[[row]]
+items = ["oot_fill_start", "oot_pickup_qol", "oot_fill_note", "bug 79", "oot_infinite_ammo", "rando_ammo_pickups",
+         "rando_rupee_fill", "rando_infinite_ammo"]
+status = "ported"
+where = ["longshot-mod/willow-woods/src/qol.ts"]
+note = "ammo pick-ups, rupees fill the wallet, infinite ammo"
+
+[[row]]
+items = ["oot_pedestal_check", "oot_pedestal_give", "rando_master_sword"]
+status = "ported"
+where = ["longshot-mod/willow-woods/src/pedestal.ts"]
+note = "the pedestal's check gives the seed's item"
+
+[[row]]
+items = ["oot_sword_drop_step", "bug 106", "bug 185"]
+status = "todo"
+where = ["longshot-mod/scenarios/scn_pedestal.ts"]
+note = "check: an adult without the sword holds one after the trip; only noted by scn_pedestal"
+
+[[row]]
+items = ["oot_dungeon_recent", "oot_dungeon_owner", "oot_keyring", "oot_keyring_rest", "oot_dungeon_item",
+         "rando_keyrings", "rando_keys", "rando_boss_keys"]
+status = "ported"
+where = ["longshot-mod/willow-woods/src/keys.ts", "longshot-mod/willow-woods-settings/mod.toml"]
+note = "keys and key rings found away from their dungeon count for it"
+
+[[row]]
+items = ["oot_dungeon_pickup", "bug 141"]
+status = "todo"
+where = []
+note = "check: a pot's dungeon item as its dungeon's pick-up, and \"You found <whose> small key\""
+
+[[row]]
+items = ["bug 162"]
+status = "todo"
+where = []
+note = "check: an ocarina handed over by a character (the seed's OCARINA_HELD) does not crash Link's hold"
+
+[[row]]
+items = ["hos_oot_triforce", "oot_triforce_hunt", "rando_triforce_hunt", "rando_triforce_need"]
+status = "ported"
+where = ["longshot-mod/willow-woods/src/win.ts", "longshot-mod/willow-woods/src/checklist.tsx"]
+note = "pieces counted, the win event by patches/"
+
+[[row]]
+items = ["hos_oot_seed_item", "patch_ice_fire"]
+status = "todo"
+where = []
+note = "Ice Fire (new items): not committed in Willow Woods yet; port when it ships"
+
+[[row]]
+items = ["patch_slots_item"]
+status = "todo"
+where = []
+note = "check: Item buttons (L/R items, host/oot_wheel.c) have no port"
+
+# ---- the world ----
+
+[[row]]
+items = ["oot_door_song_held", "oot_time_door", "oot_door_answer", "rando_open_door"]
+status = "ported"
+where = ["longshot-mod/willow-woods/src/timedoor.ts"]
+note = "the Door of Time open, or by the Song of Time"
+
+[[row]]
+items = ["oot_ganon_bridge", "rando_ganon_bridge", "rando_bridge_medallions", "oot_open_death_mountain", "bug 83",
+         "rando_letter"]
+status = "ported"
+where = ["longshot-mod/willow-woods-quests/src/steps.ts"]
+note = "Ganon's bridge and Kakariko's gate move their quests on"
+
+[[row]]
+items = ["oot_shelf_flags", "oot_pot_junk", "oot_pot_world_item", "oot_pot_open", "oot_pot_again", "oot_pot_index",
+         "oot_pot_progress", "oot_pot_fall", "bug 96", "rando_pots"]
+status = "ported"
+where = ["longshot-mod/willow-woods-pots/src/pots.ts", "longshot-mod/willow-woods/src/pots.ts",
+         "longshot-mod/willow-woods/src/keep.ts"]
+note = "pots come back after the area is left; a pot gives its item once"
+
+[[row]]
+items = ["hos_oot_drop_list", "oot_pot_bag_held", "oot_pot_look_answer", "bug 139"]
+status = "todo"
+where = []
+note = "check: a bag-giving pot once Link holds the bag (its get scene played until he left)"
+
+[[row]]
+items = ["oot_family_levels_path", "oot_family_levels_refresh", "oot_tier_shelf_add", "oot_tier_shelf_of",
+         "oot_tier_shelf_want", "hos_oot_shelf_actor", "hos_oot_shelf_map", "patch_shelf_actor", "bug 69",
+         "rando_shop_shelves"]
+status = "ported"
+where = ["longshot-mod/willow-woods/src/shelfplan.ts", "longshot-mod/willow-woods/src/shelves.ts",
+         "longshot-mod/willow-woods/src/content.ts"]
+note = "a family's shelves show the tier Link needs; changed at the next start"
+
+[[row]]
+items = ["bug 115", "rando_shops"]
+status = "ported"
+where = ["longshot-mod/willow-woods/src/sales.ts"]
+note = "a shelf bought stays bought; a sale is a shelf's check"
+
+[[row]]
+items = ["oot_warp_out_event", "oot_warp_out_door", "oot_warp_out"]
+status = "ported"
+where = ["longshot-mod/willow-woods/src/warp.ts"]
+note = "a boss's blue warp leads out of the dungeon Link came in by"
+
+[[row]]
+items = ["oot_doors_save", "oot_doors_note", "oot_doors_load", "oot_boss_doors_save", "oot_boss_doors_note",
+         "oot_boss_doors_load", "rando_entrances", "rando_entrances_mix", "rando_boss_shuffle"]
+status = "ported"
+where = ["longshot-mod/willow-woods/src/doors.ts"]
+note = "the doors and bosses found, on the Checks page"
+
+[[row]]
+items = ["oot_jabu_setting", "oot_jabu_adult", "bug 200", "rando_jabu_adult"]
+status = "ported"
+where = ["longshot-mod/willow-woods/src/jabu.ts"]
+note = "Jabu-Jabu as an adult: the fountain's door"
+
+[[row]]
+items = ["oot_jabu_boomerang_on", "hos_oot_jabu_boomerang", "patch_jabu_boomerang"]
+status = "todo"
+where = []
+note = "check: the Boomerang's stun in Jabu-Jabu as an adult; jabu.ts names only the Bow and Hookshot"
+
+[[row]]
+items = ["oot_hook_tip_at", "hos_oot_hook_switch", "patch_hook_switch", "bug 91"]
+status = "ported"
+where = ["longshot-mod/tools/ring_fix.py"]
+note = "the Water Temple gate's ring takes the Hookshot: the seed writes a fixed ring"
+
+[[row]]
+items = ["rando_water_gate"]
+status = "not-needed"
+where = ["longshot-mod/tools/make_settings_mod.py"]
+note = "left out by the owner (2026-12-07): the gate stays shut, its switch works"
+
+[[row]]
+items = ["hos_oot_field_clock_free", "patch_clock_cap", "bug 58"]
+status = "ported"
+where = ["longshot-mod/willow-woods-clock/mod.toml"]
+note = "the day goes on past 15:00: a code patch"
+
+[[row]]
+items = ["hos_oot_wheel_fewest", "patch_wheel_fewest", "bug 57"]
+status = "ported"
+where = ["longshot-mod/willow-woods-wheel/mod.toml"]
+note = "the R wheel opens with one item: a code patch"
+
+[[row]]
+items = ["oot_scarecrow_free", "rando_free_scarecrow"]
+status = "ported"
+where = ["longshot-mod/willow-woods-scarecrow/src/song.ts"]
+note = "the Scarecrow's Song given"
+
+[[row]]
+items = ["oot_gerudo_card", "bug 189", "rando_gerudo_card"]
+status = "todo"
+where = []
+note = "check: the fortress never asks for the Card; Willow Woods's game side asked for the seed's event"
+
+[[row]]
+items = ["hos_oot_cct_speed", "patch_cct_speed", "rando_fast_crawl"]
+status = "ported"
+where = ["longshot-mod/willow-woods-crawl/rules.toml"]
+note = "a crawl twice as fast: a rule at player.speedMove"
+
+[[row]]
+items = ["oot_tunics_made", "oot_tunic_name", "oot_tunic_write", "hos_oot_equip_name", "hos_oot_menu_tunic",
+         "patch_equip_name", "patch_tunic_menu", "bug 107", "rando_ageless_tunics"]
+status = "ported"
+where = ["longshot-mod/willow-woods-tunics/src/names.ts", "longshot-mod/willow-woods-tunics/src/main.ts"]
+note = "young Link's tunics; his model stays the adult's"
+
+[[row]]
+items = ["patch_boots_child", "rando_ageless_items"]
+status = "ported"
+where = ["longshot-mod/willow-woods-boots/mod.toml", "longshot-mod/tools/make_boots_patch.py"]
+note = "young Link's boots: a code patch; the other ageless items are the seed's"
+
+# ---- cutscenes ----
+
+[[row]]
+items = ["oot_cutscene_kept", "oot_skip_cutscene", "oot_skip_cutscene_locked", "rando_skip_cutscenes"]
+status = "ported"
+where = ["longshot-mod/willow-woods/src/skips.ts", "longshot-mod/tools/skip_table.py"]
+note = "skipped by name, per map (64 a mod); tools/skip_audit.py looks for flags a skip leaves unset"
+
+[[row]]
+items = ["bug 30"]
+status = "not-needed"
+where = []
+note = "Willow Woods's own skip held Link's update; Longshot's skip is its own"
+
+# ---- the Tracker: the port's Checks page ----
+
+[[row]]
+items = ["oot_tracker_save", "oot_tracker_stamp", "oot_tracker_load", "oot_tracker_forget", "oot_tracker_refresh",
+         "oot_wait_settle", "oot_skull_waited", "oot_skull_item", "oot_chest_item", "bug 70", "oot_new_game_flag"]
+status = "not-needed"
+where = ["longshot-mod/willow-woods/src/checklist.tsx"]
+note = "the Checks page reads the save's own marks; no record or guessing at an add"
+
+[[row]]
+items = ["oot_item_count"]
+status = "ported"
+where = ["longshot-mod/willow-woods/src/checklist.tsx"]
+note = "what Link holds, counted for the Checks page"
+
+[[row]]
+items = ["bug 48"]
+status = "ported"
+where = ["tools/rando/rando_seed.py"]
+note = "the first bags' words: every seed adds them (fixes 49); the port runs the same seed maker"
+
+[[row]]
+items = ["oot_tracker_item"]
+status = "ported"
+where = ["longshot-mod/willow-woods/src/gifts.ts"]
+note = "a character's gift ticked when its item comes"
+
+[[row]]
+items = ["bug 124", "bug 125"]
+status = "todo"
+where = []
+note = "check: the Song of Time lesson's and Gerudo Valley grotto chest's ticks on the Checks page"
+
+[[row]]
+items = ["bug 156"]
+status = "todo"
+where = []
+note = "check: bottles counted by the Checks page's logic (a bottle is a slot of its own)"
+
+[[row]]
+items = ["oot_stone_heard", "rando_hints"]
+status = "ported"
+where = ["longshot-mod/willow-woods/src/hints.ts"]
+note = "the Gossip Stones heard"
+
+[[row]]
+items = ["oot_stats_load", "oot_stats_save", "oot_stats_second", "oot_stats_event"]
+status = "ported"
+where = ["longshot-mod/willow-woods/src/stats.ts"]
+note = "time played, deaths and the rest"
+
+[[row]]
+items = ["oot_damage_screen", "oot_hit_is_enemy", "hos_oot_hit", "patch_life_hits", "oot_health_hit", "oot_health_tick",
+         "bug 134"]
+status = "ported"
+where = ["longshot-mod/willow-woods/src/health.ts", "longshot-mod/willow-woods/src/bossbar.tsx"]
+note = "health bars over enemies, a boss's at the foot of the screen"
+
+[[row]]
+items = ["oot_ap_lists", "oot_ap_inbox", "oot_ap_guard", "oot_ap_goal", "oot_ap_mailbox"]
+status = "todo"
+where = []
+note = "check: Archipelago's mailbox has no port (tools/make_package.py leaves the world out)"
+
+# ---- settings the seed maker carries out: the port runs it (tools/longshot_seed.py) with these settings ----
+
+[[row]]
+items = ["rando_chests", "rando_skulltulas", "rando_quests", "rando_songs", "rando_heart_pieces", "rando_scrubs",
+         "rando_dungeon_rewards", "rando_major", "rando_open_deku", "rando_open_forest", "rando_frogs",
+         "rando_light_arrows", "rando_start_rupees", "rando_sword_shield", "rando_skulltulas_day", "rando_ageless",
+         "rando_chest_size", "rando_epona_song", "rando_castle_guards", "rando_ocarinas", "rando_any_fish",
+         "rando_skull_kid_fast", "rando_skip_tower", "rando_fairy_prices", "rando_archery_wins", "rando_fast_push",
+         "rando_soil_bottle", "rando_gerudo_guards", "rando_house_hints", "rando_maps", "rando_no_logic",
+         "rando_low_health"]
+status = "ported"
+where = ["longshot-mod/willow-woods-settings/mod.toml", "longshot-mod/tools/seed_builder.py"]
+note = "the seed maker's own work; offered as a Longshot setting"

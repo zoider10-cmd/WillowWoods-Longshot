@@ -44,7 +44,8 @@ def test_scan_kinds():
 def test_scenario_heads_and_fill():
     import scenario_run as sr
     head = sr.heads("// needs: rando_a=1 rando_b=2\n// expect-log: pieces: \\S+ for X\n// within: 60\ncode")
-    assert head == {"needs": [("rando_a", "1"), ("rando_b", "2")], "expect-log": ["pieces: \\S+ for X"], "within": 60.0}, head
+    assert head == {"needs": [("rando_a", "1"), ("rando_b", "2")], "pins": [], "expect-log": ["pieces: \\S+ for X"],
+                    "expect-text": [], "within": 60.0, "skip": None}, head
     assert sr.unmet(head["needs"], {"rando_a": "1", "rando_b": "2"}) == ""
     assert "rando_b=2 (the seed has 0)" in sr.unmet(head["needs"], {"rando_a": "1", "rando_b": "0"})
     checks = [{"name": "Piece of Heart, Lon Lon Ranch", "id": "88", "at": [1, 2, 3]}]
@@ -221,6 +222,265 @@ def test_runner_asks_for_allow_and_sets_the_build_user_aside():
         moved = sr.set_users_aside(d)
         assert len(moved) == 1 and ".from-driven-runs-" in moved[0] and os.path.isdir(moved[0]) and not os.path.exists(user)
         assert sr.set_users_aside(d) == [] and sr.builds_user(d) == []
+
+
+def test_heads_pins_expect_text_and_skip():
+    """the new heads: pins (a check's name with commas and spaces), expect-text (plain words: brackets as they are,
+    f4d8c1ad) and skip; scn_health-boss is skipped by its head"""
+    import scenario_run as sr
+    head = sr.heads("// pins: Chest (Deku Seeds), Lon Lon Ranch = Item_Hookshot\n// pins: KokiriForest|(-54.2, 112.3 = Item_Bomb\n"
+                    "// expect-text: holders: [bombs] given\n// skip: the boss door stops the trip\ncode")
+    assert head["pins"] == [("Chest (Deku Seeds), Lon Lon Ranch", "Item_Hookshot"), ("KokiriForest|(-54.2, 112.3", "Item_Bomb")], head
+    assert head["expect-text"] == ["holders: [bombs] given"] and head["skip"] == "the boss door stops the trip"
+    lines = ["x mod runtime: willowwoods/willow-woods: holders: [bombs] given"]
+    assert sr.missed(head, lines) == "", "plain words found, brackets and all"
+    assert "never said" in sr.missed(head, ["holders: bombs given"])
+    assert "never said /a\\[/" in sr.missed({"expect-log": ["a\\["], "expect-text": []}, ["a"]), "expect-log is still a regex"
+    assert sr.scenario_head("health-boss")["skip"], "scn_health-boss has never passed: skipped by its head"
+
+
+def _seed_folder(path, rows):
+    """a seed mod's checks.txt: rows of (area, name, folder, "x y z", item)"""
+    os.makedirs(path, exist_ok=True)
+    with open(os.path.join(path, "checks.txt"), "w", encoding="utf-8") as f:
+        f.write("# The checks of this seed\n")
+        for area, name, folder, place, item in rows:
+            f.write("%s|%s|%s|CA|%s|-|0123456789abcdef|%s\n" % (area, name, folder, place, item))
+        open(os.path.join(path, "rando_stamp.txt"), "w").write("seed 1\n")
+
+
+ROWS = [("Kokiri Forest", "Chest #1", "KokiriForest", "-54.2 112.3 -40.9", "Item_Hookshot"),
+        ("Market", "Chest #1", "Market", "-0.0 97.2 -9.5", "TBox_Rupee_Red"),
+        ("Hyrule Field", "Piece of Heart, Lon Lon Ranch", "HyruleField", "1.0 2.0 3.0", "Obj_Heart_Piece")]
+
+
+def test_seed_plan_groups_and_pins():
+    """--make-seed's plan: scenarios the test profile's seed meets run on it; the others are grouped by what they want,
+    one seed a group; a pin is written as the seed maker's test_pins.txt reads it"""
+    import tempfile
+    import scenario_run as sr
+    with tempfile.TemporaryDirectory() as d:
+        _seed_folder(d, ROWS)
+        checks = sr.seed_checks(d)
+    assert "Chest #1" not in checks and checks["Market: Chest #1"]["folder"] == "Market", "a name two areas share needs its area"
+    assert sr.pin_line("Kokiri Forest: Chest #1", "Item_Bomb", checks) == "KokiriForest|(-54.2, 112.3, -40.9)|Item_Bomb"
+    assert sr.pin_line("Market: Chest #1", "X", checks) == "Market|(-0.0, 97.2, -9.5)|X"
+    assert sr.pin_line("Market|(-0.0, 97", "X", checks) == "Market|(-0.0, 97|X", "a spot as the pin file writes it"
+    try:
+        sr.pin_line("Nowhere", "X", checks)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("a check the seed lacks is said")
+    assert sr.pins_unmet([("Kokiri Forest: Chest #1", "Item_Hookshot")], checks) == ""
+    assert "the seed has TBox_Rupee_Red" in sr.pins_unmet([("Market|(-0.0, 97.2", "Item_Bomb")], checks)
+    ini = {"rando_on": "1", "rando_seed": "5", "rando_x": "0"}
+    h = lambda needs=(), pins=(), skip=None: {"needs": list(needs), "pins": list(pins), "skip": skip}
+    head_of = {"met": h([("rando_on", "1")], [("Kokiri Forest: Chest #1", "Item_Hookshot")]),
+               "a": h([("rando_x", "1")]), "b": h([("rando_x", "1")]),
+               "c": h([], [("Piece of Heart, Lon Lon Ranch", "Item_Bomb")]), "off": h(skip="never passed")}
+    groups, skipped = sr.plan(head_of, ini, checks, True)
+    assert skipped == ["off"]
+    assert [g["names"] for g in groups] == [["met"], ["a", "b"], ["c"]], groups
+    assert groups[0]["key"] is None and groups[1]["key"] != groups[2]["key"], "same wants, one seed; other wants, another"
+    assert groups[1]["key"] == sr.seed_key(dict(ini, rando_seed="99"), [("rando_x", "1")], []), "the seed number is not a want"
+    assert groups[1]["key"] != sr.seed_key(dict(ini, rando_y="1"), [("rando_x", "1")], []), "new settings, a new seed"
+    assert 0 <= sr.seed_number(groups[1]["key"]) < 2 ** 31
+    plain, _ = sr.plan(head_of, ini, checks, False)
+    assert [g["names"] for g in plain] == [["met", "a", "b", "c"]], "no --make-seed: all on the test profile's seed"
+    words = sr.plan_words(groups, skipped, ini, checks, "T:/copy")
+    assert "pin: HyruleField|(1.0, 2.0, 3.0)|Item_Bomb" in words and "with rando_x=1" in words and "to be made" in words, words
+    try:
+        sr.plan({"x": h([], [("Nowhere", "Item_Bomb")])}, ini, checks, True)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("a pin naming no check stops the plan before any game")
+
+
+def _tree(path):
+    import hashlib
+    out = {}
+    for dp, _, files in os.walk(path):
+        for fn in files:
+            out[os.path.relpath(os.path.join(dp, fn), path)] = hashlib.sha256(open(os.path.join(dp, fn), "rb").read()).hexdigest()
+    return out
+
+
+def test_make_seed_in_the_runners_own_folder():
+    """a made seed is made in <test copy>/scenario-seeds/<key> from the test profile's files, with its pins beside a copy
+    of the seed maker, and made once; the test profile is not changed, and nothing outside scenario-seeds is written"""
+    import json
+    import tempfile
+    import types
+    import longshot_seed
+    import scenario_run as sr
+    with tempfile.TemporaryDirectory() as copy:
+        src = os.path.join(copy, "profile")
+        _seed_folder(os.path.join(src, "mods", "willow-woods-seed"), ROWS)
+        os.makedirs(os.path.join(src, "mods", "willow-woods"))
+        romfs = os.path.join(src, "willow-woods-seed-maker", "romfs")
+        for rel in longshot_seed.ROMFS_KEEP + (longshot_seed.ROMFS_READY,):
+            os.makedirs(os.path.dirname(os.path.join(romfs, rel)), exist_ok=True)
+            open(os.path.join(romfs, rel), "w").close()
+        with open(os.path.join(src, "willow-woods-seed-maker", "hookshot_options.ini"), "w") as f:
+            f.write("rando_on=1\nrando_seed=5\nrando_x=0\n")
+        with open(os.path.join(src, "profile.json"), "w") as f:
+            json.dump({"mods": []}, f)
+        rando = os.path.join(copy, "rando-src")
+        os.makedirs(rando)
+        open(os.path.join(rando, "rando_seed.py"), "w").close()
+        open(os.path.join(rando, sr.PIN_FILE), "w").write("Old|pin|X\n")   # (a pin file of the source's: not copied)
+        before = _tree(src)
+        calls = []
+
+        def run(cmd, **kw):
+            calls.append(cmd)
+            home = cmd[cmd.index("--profile") + 1]
+            _seed_folder(os.path.join(home, "mods", "willow-woods-seed"), ROWS)
+            return types.SimpleNamespace(returncode=0, stdout="seed made", stderr="")
+        group = {"key": "abc123", "needs": [("rando_x", "1")], "pins": [("Kokiri Forest: Chest #1", "Item_Bomb")], "names": ["s"]}
+        home = sr.make_seed(copy, group, run, rando)
+        assert home == os.path.join(copy, sr.SEEDS, "abc123") and len(calls) == 1
+        cmd = calls[0]
+        assert cmd[cmd.index("--seed") + 1] == str(sr.seed_number("abc123")) and cmd[cmd.index("--romfs") + 1] == romfs
+        pins_at = cmd[cmd.index("--rando") + 1]
+        assert pins_at == os.path.join(copy, sr.SEEDS, "rando")
+        with open(os.path.join(pins_at, sr.PIN_FILE), encoding="utf-8") as f:
+            assert "KokiriForest|(-54.2, 112.3, -40.9)|Item_Bomb" in f.read().splitlines()
+        assert open(os.path.join(rando, sr.PIN_FILE)).read() == "Old|pin|X\n", "the source seed maker's own copy untouched"
+        opts = longshot_seed.options(cmd[cmd.index("--options") + 1])
+        assert opts["rando_x"] == "1" and opts["rando_seed"] == str(sr.seed_number("abc123")) and opts["rando_on"] == "1"
+        assert _tree(src) == before, "the test profile is not changed"
+        assert sorted(os.listdir(copy)) == ["profile", "rando-src", sr.SEEDS]
+        assert sr.make_seed(copy, group, run, rando) == home and len(calls) == 1, "made once, kept"
+        for bad in (src, os.path.join(copy, sr.SEEDS), os.path.join(copy, sr.SEEDS + "-x", "k")):
+            try:
+                sr.runner_own(bad, copy)
+            except SystemExit:
+                pass
+            else:
+                raise AssertionError("%s is not the runner's own" % bad)
+
+        def fails(cmd, **kw):
+            return types.SimpleNamespace(returncode=1, stdout="", stderr="test pin: 0 spots match")
+        try:
+            sr.make_seed(copy, dict(group, key="def456"), fails, rando)
+        except SystemExit as e:
+            assert "0 spots match" in str(e)
+        else:
+            raise AssertionError("a seed not made stops the run, saying why")
+        assert not os.path.isfile(os.path.join(copy, sr.SEEDS, "def456", sr.MADE)), "a failed seed is not kept as made"
+
+
+def test_grant_record_backed_up_and_put_back():
+    """Longshot's grant record (every profile's, bug 235): backed up before a run, put back after, the added lines said;
+    a kept game's backup not overwritten; a record that was not there is taken away again"""
+    import tempfile
+    import scenario_run as sr
+    with tempfile.TemporaryDirectory() as d:
+        rec, backup, after = (os.path.join(d, n) for n in ("items.txt", "runs/backup.txt", "after.txt"))
+        with open(rec, "w") as f:
+            f.write("g 4 1 willowwoods/willow-woods Item_Bomb k1\n")
+        assert sr.keep_grants(rec, backup)
+        with open(rec, "a") as f:
+            f.write("g 4 1 willowwoods/willow-woods Item_Bow k2\ng 4 1 willowwoods/willow-woods Item_Bomb k1\n")
+        assert not sr.keep_grants(rec, backup), "a backup there already (a kept game's) is the one kept"
+        assert sr.grants_added(rec, backup) == ["g 4 1 willowwoods/willow-woods Item_Bow k2", "g 4 1 willowwoods/willow-woods Item_Bomb k1"]
+        added = sr.put_grants_back(rec, backup, after)
+        assert len(added) == 2 and open(rec).read() == "g 4 1 willowwoods/willow-woods Item_Bomb k1\n"
+        assert not os.path.exists(backup) and "Item_Bow" in open(after).read(), "put back; the run's record kept aside"
+        assert sr.put_grants_back(rec, backup) == [], "no backup: nothing done"
+        os.remove(rec)
+        assert sr.keep_grants(rec, backup)
+        with open(rec, "w") as f:
+            f.write("s 1 1 m i k\n")
+        assert sr.put_grants_back(rec, backup) == ["s 1 1 m i k"] and not os.path.exists(rec), "none before: none after"
+        assert "added 1 line;" in sr.grant_words(["x"], True) and "NOT put back" in sr.grant_words([], False)
+
+
+def test_owner_profiles_hashed():
+    """the owner's profiles hashed before and after (profile.json, trust.json, the mod list): unchanged, or what changed"""
+    import tempfile
+    import scenario_run as sr
+    with tempfile.TemporaryDirectory() as root:
+        for name in ("default", "p-1"):
+            os.makedirs(os.path.join(root, name, "mods", "a"))
+            open(os.path.join(root, name, "profile.json"), "w").write("{}")
+            open(os.path.join(root, name, "mods", "a", "mod.toml"), "w").write("x")
+        os.makedirs(os.path.join(root, "not-a-profile"))
+        profiles = sr.owner_profiles(root)
+        assert [os.path.basename(p) for p in profiles] == ["default", "p-1"]
+        before = sr.profile_hashes(profiles)
+        assert sr.owner_words(before, sr.profile_hashes(profiles)).startswith("owner's profile unchanged")
+        open(os.path.join(root, "p-1", "mods", "a", "mod.toml"), "w").write("changed")
+        open(os.path.join(root, "default", "profile.json"), "w").write('{"mods": []}')
+        words = sr.owner_words(before, sr.profile_hashes(profiles))
+        assert "CHANGED" in words and "default/profile.json" in words and "p-1/mods" in words and "p-1/profile.json" not in words, words
+        assert sr.owner_profiles(os.path.join(root, "none")) == []
+
+
+def test_allow_list_up_front():
+    """before the game starts: one line naming every permission the game will ask for (the dev copy's, as prepare
+    makes it, less what the scenario profile and the test profile granted)"""
+    import json
+    import tempfile
+    import scenario_run as sr
+    with tempfile.TemporaryDirectory() as copy:
+        mod = os.path.join(copy, "profile", "mods", "willow-woods")
+        os.makedirs(mod)
+        with open(os.path.join(mod, "mod.toml"), "w") as f:
+            f.write('id = "x"\npermissions = ["state.read", "input.read"]\n')
+        with open(os.path.join(copy, "profile", "profile.json"), "w") as f:
+            json.dump({"mods": [{"id": sr.MOD_ID, "granted": ["state.read"]}]}, f)
+        os.makedirs(os.path.join(copy, "scenario-profile"))
+        with open(os.path.join(copy, "scenario-profile", "profile.json"), "w") as f:
+            json.dump({"mods": [{"id": sr.MOD_ID, "granted": ["actors.write"]}]}, f)
+        asks = sr.asks_up_front(copy, True)
+        assert sorted(asks) == ["actors.pose", "camera.write", "input.read"], asks
+        with open(os.path.join(mod, "mod.toml")) as f:
+            assert "camera.write" not in f.read(), "the test profile's own mod.toml is not changed"
+    line = sr.allow_words(["input.read", "camera.write"])
+    assert line.startswith("ALLOW AT START: input.read, camera.write") and "\n" not in line
+    assert "none" in sr.allow_words([])
+
+
+def test_slow_pc_limit():
+    """a frame of ours over --slow-ms (2.5 ms) is SLOW, from Longshot's own warning or the scenarios' PERF line (which
+    Longshot does not warn of); under the limit, nothing"""
+    warn = (MT + "[warn] script runtime: willowwoods/willow-woods: its script ran %s ms of CPU in one frame (more than 2 ms is "
+            "warned about, more than 8 ms is a fault): %s ms of CPU")
+    perf = MT + "mod runtime: willowwoods/willow-woods: PERF slowest frame %s ms in the last 5 s (willowwoods/willow-woods; average 0.40 ms)"
+    assert log_scan.kind_of(warn % ("2.2", "2.2")) is None, "warned by Longshot, under our limit"
+    assert log_scan.kind_of(warn % ("2.6", "2.6")) == "SLOW"
+    assert log_scan.kind_of(perf % "1.10") is None and log_scan.kind_of(perf % "3.20") == "SLOW"
+    assert log_scan.kind_of(perf % "3.20", slow_ms=4) is None, "--slow-ms moves the limit"
+    found = log_scan.scan([perf % "3.20", warn % ("2.6", "2.6"), perf % "4.75", perf % "0.30"])
+    assert len(found) == 1 and found[0][0] == "SLOW" and "4.75" in found[0][1] and found[0][2] == 3, ("one entry a mod, its slowest", found)
+
+
+def test_runner_plan_dry_run():
+    """--plan says the seeds and pins a run would use, from the test profile's files, and does nothing (no game, no file)"""
+    import contextlib
+    import io
+    import tempfile
+    import scenario_run as sr
+    with tempfile.TemporaryDirectory() as copy:
+        _seed_folder(os.path.join(copy, "profile", "mods", "willow-woods-seed"), ROWS)
+        os.makedirs(os.path.join(copy, "profile", "willow-woods-seed-maker"))
+        with open(os.path.join(copy, "profile", "willow-woods-seed-maker", "hookshot_options.ini"), "w") as f:
+            f.write("rando_on=1\nrando_seed=5\nrando_soil_bottle=0\n")
+        argv, out = sys.argv, io.StringIO()
+        sys.argv = ["scenario_run.py", "holders-bottle", "health-boss", "--plan", "--test-copy", copy]
+        try:
+            with contextlib.redirect_stdout(out):
+                assert sr.main() == 0
+        finally:
+            sys.argv = argv
+        words = out.getvalue()
+        assert "with rando_soil_bottle=1" in words and "holders-bottle" in words and "to be made" in words, words
+        assert "skipped by their heads: health-boss" in words, words
+        assert sorted(os.listdir(copy)) == ["profile"], "nothing written"
 
 
 if __name__ == "__main__":

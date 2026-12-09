@@ -12,7 +12,10 @@
   python -I tools/live.py stop             the game closed (and the driven run's build user folder set aside)
 
 The live lines ("LIVE ..." in the log: scenarios/live.ts) are in <test copy>/scenario-runs/game.log while the game
-runs: watch them with `tail -F ... | grep --line-buffered LIVE`. No hang check and no time limit: the owner plays."""
+runs: watch them with `tail -F ... | grep --line-buffered LIVE`. No hang check and no time limit: the owner plays.
+As the runner does: `start` backs up Longshot's grant record (%APPDATA%/Longshot/longshot_mod_items.txt, every
+profile's, bug 235) and hashes the owner's profiles; `stop` puts the record back, says the lines the play added (kept
+in scenario-runs/longshot_mod_items.after-live-<time>.txt) and whether the owner's profiles changed."""
 import argparse
 import json
 import os
@@ -24,6 +27,33 @@ sys.path.insert(0, HERE)
 import scenario_run as sr  # noqa: E402
 
 GO = 'import { startLive } from "./live.ts";\nstartLive();\n'
+OWNER_HASHES = "owner-hashes.before-live.json"   # (in scenario-runs while the live game is open)
+
+
+def runs_dir(a):
+    return os.path.join(a.test_copy, "scenario-runs")
+
+
+def guard_start(a):
+    """before a live game starts: the grant record backed up, the owner's profiles hashed"""
+    os.makedirs(runs_dir(a), exist_ok=True)
+    sr.keep_grants(sr.GRANTS, os.path.join(runs_dir(a), sr.GRANTS_BACKUP))
+    with open(os.path.join(runs_dir(a), OWNER_HASHES), "w", encoding="utf-8") as f:   # (a new game: hashed anew)
+        json.dump(sr.profile_hashes(sr.owner_profiles()), f)
+
+
+def guard_end(a):
+    """after the live game closed: the grant record put back, and what changed said"""
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    added = sr.put_grants_back(sr.GRANTS, os.path.join(runs_dir(a), sr.GRANTS_BACKUP),
+                               os.path.join(runs_dir(a), "longshot_mod_items.after-live-%s.txt" % stamp))
+    print(sr.grant_words(added, True))
+    path = os.path.join(runs_dir(a), OWNER_HASHES)
+    if os.path.isfile(path):
+        with open(path, encoding="utf-8") as f:
+            before = json.load(f)
+        print(sr.owner_words(before, sr.profile_hashes(sr.owner_profiles())))
+        os.remove(path)
 
 
 def game_for(a, start):
@@ -62,8 +92,17 @@ def main():
     game, new = game_for(a, a.cmd == "start")
     if a.cmd == "start":
         if new:
+            print(sr.allow_words(sr.asks_up_front(a.test_copy, False)), flush=True)
+            guard_start(a)
             print("starting the game ...", flush=True)
-            said = game.start()
+            try:
+                said = game.start()
+            except BaseException:   # (a start that broke off: its game closed, the grant record put back)
+                if game.running():
+                    game.stop()
+                guard_end(a)
+                raise
+            sr.mark_seed(a.test_copy, "test profile")
             print("  in play (%s)" % (said.splitlines()[-1] if said else "?"), flush=True)
         import filecmp
         import shutil
@@ -75,9 +114,14 @@ def main():
         print("the live lines: %s (grep LIVE)" % game.log_path)
         return 0
     if a.cmd == "stop":
-        game.stop()
-        for m in sr.set_users_aside():
-            print("moved this run's build user folder aside: %s" % m)
+        try:
+            game.stop()
+            sr.mark_seed(a.test_copy, None)
+            for m in sr.set_users_aside():
+                print("moved this run's build user folder aside: %s" % m)
+        finally:
+            if not game.running():
+                guard_end(a)
         return 0
     if a.cmd == "lines":
         print("\n".join(live_lines(game, int(a.args[0]) if a.args else 40)))

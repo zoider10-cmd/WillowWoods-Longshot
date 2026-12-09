@@ -123,7 +123,7 @@ def test_set_mods():
     assert tun(True, True) == tun(False, True) and tun(True, True)["willowwoods/child-tunics"] is True
     assert tun(True, True)["willowwoods/child-boots"] is False, "the tunics' patch holds the boots': the boots' mod off beside it"
     assert tun(True, False)["willowwoods/child-boots"] is True and tun(True, False)["willowwoods/child-tunics"] is False
-    assert longshot_seed.PATCH_TOOLS["willow-woods-tunics"] == ("make_boots_patch.py", "--tunics")
+    assert "willow-woods-tunics" in longshot_seed.PATCH_MODS and "willow-woods-boots" in longshot_seed.PATCH_MODS
     import tempfile
     with tempfile.TemporaryDirectory() as d:
         assert longshot_seed.scarecrow_free(d) is False
@@ -1103,6 +1103,150 @@ def test_colours():
             assert f.read() == "cosmetic_hearts=0\n"
     import seed_builder
     assert [t for t, _w, _r in seed_builder.SECTIONS].count("Colours") == 1
+
+
+def test_exefs_patches():
+    # (the IPS files make_wheel_patch.py, make_clock_patch.py and make_boots_patch.py [--tunics] wrote for build e0f3ccfa
+    # before their words moved into one table, 2026-12-08: the table's maker must write the same bytes)
+    import make_exefs_patches
+    build = "E0F3CCFAF50065AE4EA01EB5AEB13B1A45DA3348"
+    before = {
+        "willow-woods-wheel": "4950533332032ff11800041f01007145454f46",
+        "willow-woods-clock": "4950533332003ce734000425ffff1745454f46",
+        "willow-woods-boots": "495053333202df6e8c00041f791e7202df6e900004c107005402e024a800049f26007102e024ac00044801805202"
+                              "e024b000048802080a02e024b400040019487a02e024b80004c8029f1a0101411c00041f791e72010141200004a1"
+                              "000054004b6fd800040700001445454f46",
+        "willow-woods-tunics": "495053333202df6e900004c107005402e024b40004800a497a02e024b80004c8829f1a0101411c00041f09007101"
+                               "0141200004a1000054004b6fd8000407000014033ba7a000043ffc3f7145454f46",
+    }
+    table = make_exefs_patches.load()
+    assert make_exefs_patches.mods(table[2]) == list(before) + ["willow-woods-patches"], "every code patch mod has its rows"
+    # (the joined mod's file: the wheel's word, then the clock's, in one IPS32 file)
+    one = make_exefs_patches.ips_for("willow-woods-patches", build, table)
+    assert one == b"IPS32" + bytes.fromhex(before["willow-woods-wheel"])[5:-4] + bytes.fromhex(before["willow-woods-clock"])[5:-4] + b"EEOF"
+    before["willow-woods-patches"] = one.hex()
+    assert set(longshot_seed.PATCH_MODS) == set(before), "the seed maker writes every mod's file"
+    for mod, hexed in before.items():
+        assert make_exefs_patches.ips_for(mod, build, table).hex() == hexed, mod
+        assert make_exefs_patches.ips_for(mod, build.lower(), table).hex() == hexed, "a build id in either case"
+    assert make_exefs_patches.ips_for("willow-woods-wheel", "0" * 40, table) is None, "another build: no file, no words"
+    for row in table[2]:
+        assert row["old"] != row["new"] and row["replaces"].startswith("patch_"), row
+    # (the clock's word is a branch to where the game goes once Zelda's escape has played: b 0x803ee2c8)
+    clock = make_exefs_patches.words(table[2], "willow-woods-clock", build)[0]
+    assert clock["new"] == 0x14000000 | (((0x803EE2C8 - clock["at"]) >> 2) & 0x3FFFFFF)
+    with tempfile.TemporaryDirectory() as d:
+        # (the old commands still work, as wrappers: the tunics' README names make_boots_patch.py --tunics)
+        import subprocess
+        subprocess.run([sys.executable, "-I", os.path.join(HERE, "make_boots_patch.py"), d, "--tunics"], check=True, capture_output=True)
+        with open(os.path.join(d, build + ".ips"), "rb") as f:
+            assert f.read().hex() == before["willow-woods-tunics"]
+        bad = os.path.join(d, "bad.toml")
+        with open(bad, "w", encoding="utf-8") as f:
+            f.write('main_base = 0x80020000\nnso_header = 0x100\n' + '[[word]]\nmod = "m"\nbuild = "B"\nat = 0x80020010\nold = 1\nnew = 2\n'
+                    'replaces = "patch_x"\nbug = 0\nwhat = "x"\n' * 2)
+        try:
+            make_exefs_patches.load(bad)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("two words at one address of one file were let through")
+    import make_package
+    assert {"make_exefs_patches.py", "exefs_patches.toml"} <= set(make_package.TOOLS), "the package's seed maker writes the files"
+
+
+def test_one_patch_mod():
+    # (--one-patch-mod: the wheel's and the clock's patches as one mod, one acceptance; off by default, and then nothing
+    # changes from the install of before: the joined mod is neither copied nor listed)
+    repo = os.path.join(HERE, "..")
+    profile = {"mods": []}
+    with tempfile.TemporaryDirectory() as d:
+        mods_dir = os.path.join(d, "mods")
+        done = longshot_seed.copy_mods(repo, mods_dir)
+        assert "willow-woods-patches" not in done and {"willow-woods-wheel", "willow-woods-clock"} <= set(done)
+        have = set(os.listdir(mods_dir))
+        on = {m["id"]: m["on"] for m in longshot_seed.set_mods(json.loads(json.dumps(profile)), False, have)["mods"]}
+        assert on["willowwoods/wheel-fix"] is True and on["willowwoods/day-clock"] is True and "willowwoods/code-patches" not in on
+        done = longshot_seed.copy_mods(repo, mods_dir, one_patch_mod=True)
+        assert "willow-woods-patches" in done and "willow-woods-wheel" not in done and "willow-woods-clock" not in done
+        assert os.listdir(os.path.join(mods_dir, "willow-woods-patches", "exefs")) == ["E0F3CCFAF50065AE4EA01EB5AEB13B1A45DA3348.ips"]
+        have = set(os.listdir(mods_dir))
+        on = {m["id"]: m["on"] for m in longshot_seed.set_mods(json.loads(json.dumps(profile)), False, have)["mods"]}
+        assert on["willowwoods/code-patches"] is True, "the joined mod on"
+        assert on["willowwoods/wheel-fix"] is False and on["willowwoods/day-clock"] is False, "never beside the two it holds"
+        # (the option dropped: the joined mod taken out of the profile, the two on again)
+        longshot_seed.copy_mods(repo, mods_dir)
+        have = set(os.listdir(mods_dir))
+        assert "willow-woods-patches" not in have
+        on = {m["id"]: m["on"] for m in longshot_seed.set_mods(json.loads(json.dumps(profile)), False, have)["mods"]}
+        assert on["willowwoods/wheel-fix"] is True and on["willowwoods/day-clock"] is True
+
+
+def ts_const(source, name):
+    """a constant of the script mod's TypeScript (willow-woods/src/<source>), read as Python: the literal between
+    `name ... =` and its `;`, with comments and trailing commas taken out (arrays, numbers and strings alone)"""
+    import re
+    with open(os.path.join(HERE, "..", "willow-woods", "src", source), encoding="utf-8") as f:
+        text = f.read()
+    m = re.search(r"\bconst %s\b[^=]*=\s*" % re.escape(name), text)
+    assert m, "%s has no const %s" % (source, name)
+    body = text[m.end():text.index(";", m.end())]
+    body = re.sub(r"//[^\n]*", "", body)
+    body = re.sub(r",\s*([\]}])", r"\1", body)
+    return json.loads(body)
+
+
+def c_define(name):
+    """a number #defined in Willow Woods's game code (host/hos_main.c of this repository)"""
+    import re
+    with open(os.path.join(HERE, "..", "..", "host", "hos_main.c"), encoding="utf-8", errors="replace") as f:
+        m = re.search(r"^#define %s ([0-9.]+)f?\b" % re.escape(name), f.read(), re.M)
+    assert m, "host/hos_main.c has no #define %s" % name
+    return float(m.group(1))
+
+
+def test_shared_tables():
+    # (review 2026-12-08, 2b: the script mod's tables copied by hand from the seed maker and Willow Woods's game code went
+    # out of step more than once. They stay TypeScript constants, read as the mod starts; this check fails when a copy
+    # and its source disagree, naming both. data/tables.json was not used: copy_mods keeps a profile's data/ folder as
+    # it is, so a changed table would not reach a player until the next seed)
+    rando = os.path.join(HERE, "..", "..", "tools", "rando")
+    sys.path.insert(0, rando)
+    try:
+        import rando_seed
+    finally:
+        sys.path.remove(rando)
+    pairs = [
+        ("jabu.ts JABU_DOOR", ts_const("jabu.ts", "JABU_DOOR"), "rando_seed.py JABU_ADULT_DOOR", list(rando_seed.JABU_ADULT_DOOR)),
+        ("jabu.ts JABU_OUT", ts_const("jabu.ts", "JABU_OUT"), "rando_seed.py JABU_ADULT_OUT", list(rando_seed.JABU_ADULT_OUT)),
+        ("logic.ts KEY_DUNGEONS", ts_const("logic.ts", "KEY_DUNGEONS"), "rando_seed.py DUNGEON_FOLDERS", list(rando_seed.DUNGEON_FOLDERS)),
+        ("pots.ts SUPPLIES", ts_const("pots.ts", "SUPPLIES"), "rando_seed.py POT_WORLD", list(rando_seed.POT_WORLD)),
+        ("holders.ts NUT_BAGS[0]", ts_const("holders.ts", "NUT_BAGS")[:1], "rando_seed.py FIRST_BAG_WORDS",
+         [b for b in rando_seed.FIRST_BAG_WORDS if "Nut" in b]),
+        ("holders.ts STICK_BAGS[0]", ts_const("holders.ts", "STICK_BAGS")[:1], "rando_seed.py FIRST_BAG_WORDS",
+         [b for b in rando_seed.FIRST_BAG_WORDS if "Stick" in b]),
+        # (the radii Willow Woods's game code used, OOT_*_NEAR, that the port copied)
+        ("gifts.ts NEAR", ts_const("gifts.ts", "NEAR"), "hos_main.c OOT_CHECK_NEAR", c_define("OOT_CHECK_NEAR")),
+        ("hints.ts NEAR", ts_const("hints.ts", "NEAR"), "hos_main.c OOT_STONE_NEAR", c_define("OOT_STONE_NEAR")),
+        ("jabu.ts NEAR", ts_const("jabu.ts", "NEAR"), "hos_main.c OOT_JABU_NEAR", c_define("OOT_JABU_NEAR")),
+        ("jabu.ts ARM", ts_const("jabu.ts", "ARM"), "hos_main.c OOT_JABU_ARM", c_define("OOT_JABU_ARM")),
+        ("doors.ts BOSS_NEAR", ts_const("doors.ts", "BOSS_NEAR"), "hos_main.c OOT_BOSS_ROOM_NEAR", c_define("OOT_BOSS_ROOM_NEAR")),
+    ]
+    for ts_name, ts_value, py_name, py_value in pairs:
+        assert ts_value == py_value, "%s is %r, %s %r: copy the source's value (or change both)" % (ts_name, ts_value, py_name, py_value)
+    # (the families: each of the seed maker's progressive tiers is a whole family of progressive.ts, smallest first)
+    families = [[tier[0] for tier in f] for f in ts_const("progressive.ts", "FAMILIES")]
+    for tiers in rando_seed.PROGRESSIVE_TIERS:
+        assert list(tiers) in families, "rando_seed.py PROGRESSIVE_TIERS %r is no family of progressive.ts FAMILIES" % (tiers,)
+    # (every letter a seed's rule can hold, CHECK_CODES, is one the Checks page's logic knows: else it reads "?")
+    import re
+    with open(os.path.join(HERE, "..", "willow-woods", "src", "logic.ts"), encoding="utf-8") as f:
+        logic = f.read()
+    block = logic[logic.index("export const LOGIC"):]
+    block = block[:block.index("\n};")]
+    letters = set(re.findall(r"^\s*([A-Z][A-Z0-9]):\s*\{", block, re.M))
+    missing = sorted(set(rando_seed.CHECK_CODES.values()) - letters)
+    assert not missing, "rando_seed.py CHECK_CODES letters logic.ts LOGIC does not know: %s" % missing
 
 
 if __name__ == "__main__":

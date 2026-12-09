@@ -1,0 +1,12 @@
+#:schema https://longshot.magicbean.dev/schemas/mod.schema.json
+id = "willowwoods/code-patches"
+name = "Willow Woods: code patches"
+version = "0.1.0"
+description = "The R item wheel opens when Link holds one usable item (Willow Woods's bug 57), and the day goes on past 15:00 before Zelda's escape has played (bug 58): the two code patches that are always on, as one mod, so they ask for one acceptance. In place of the R wheel fix and day and night mods, never beside them."
+license = "GPL-3.0-or-later"
+api = "0.1"
+permissions = ["exefs"]
+multiplayer = "all"
+
+[game]
+builds = ["*"]

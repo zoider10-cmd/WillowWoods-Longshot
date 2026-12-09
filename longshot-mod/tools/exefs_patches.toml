@@ -1,0 +1,237 @@
+# The Willow Woods code patch mods' instructions, one row a word, read by tools/make_exefs_patches.py.
+#
+# Before 2026-12-08 each mod had its own near-copy of a maker (make_wheel_patch.py, make_clock_patch.py,
+# make_boots_patch.py); when the game's build changes, this table is now the one place to update. Every row is tied to
+# one build of main (its build id, as Atmosphere and Longshot name an IPS file). A build with no rows gets no file: its
+# mod then changes nothing, rather than writing these words over other code.
+#
+#   mod       the mod folder whose exefs/ gets the IPS32 file
+#   build     main's build id (e0f3ccfa today)
+#   at        the word's address in the 39-bit image (main is at main_base); the file's offset counts the NSO header
+#   old, new  the game's word, checked with --exefs, and the word written in its place
+#   replaces  the Willow Woods patch (nx2/oot_patches.py) the row stands for
+#   bug       Willow Woods's bug number, 0 when there is none
+#   what      the instruction, in words
+#
+# A mod's rows are written in the order they stand here: keep the order, so the files stay the same bytes.
+
+main_base = 0x80020000    # (main's place in the 39-bit image, after rtld's 0x20000)
+nso_header = 0x100
+
+# --- willow-woods-patches: the always-on patches in one mod (an option, off by default) ---
+# Each mod with code patches is one more Allow in Longshot's Mods tab (trust.json keeps a hash of its sites.toml and
+# exefs/ files), so the two that are always on together, the wheel's and the clock's, can go as one mod: one Allow.
+# Its rows are theirs, in this order, so the two can never differ. longshot_seed.py --one-patch-mod installs it in
+# their place (REVIEW-BRANCH.md); without that option nothing changes.
+[[joined]]
+mod = "willow-woods-patches"
+of = ["willow-woods-wheel", "willow-woods-clock"]
+
+# --- willow-woods-wheel: the R item wheel opens with one usable item (bug 57) ---
+# The game opens the quick-select wheel only when SeqQueryIsOpenableShortCut says so; its function, f_8331efa0, answers
+# true when the shortcut manager counts more than 1 usable item. A shuffle can leave young Link one, so the wheel never
+# opened. The 1 becomes 0.
+[[word]]
+mod = "willow-woods-wheel"
+build = "E0F3CCFAF50065AE4EA01EB5AEB13B1A45DA3348"
+at = 0x8331F018
+old = 0x7100051F
+new = 0x7100011F
+replaces = "patch_wheel_fewest"
+bug = 57
+what = "f_8331efa0+0x78: cmp w8,#1 -> cmp w8,#0"
+
+# --- willow-woods-clock: the day goes on past 15:00 before Zelda's escape has played (bug 58) ---
+# f_803edf70 reads HavePlayedEvent.Dm_HrlField_0020 and, while it is not set, limits the clock to 15:00. The flag read
+# becomes a branch to where the game goes once the scene has played (the clock plus its step, no limit).
+[[word]]
+mod = "willow-woods-clock"
+build = "E0F3CCFAF50065AE4EA01EB5AEB13B1A45DA3348"
+at = 0x803EE634
+old = 0x394023E8
+new = 0x17FFFF25
+replaces = "patch_clock_cap"
+bug = 58
+what = "ldrb w8,[sp,#8] -> b 0x803ee2c8"
+
+# --- willow-woods-boots: young Link can wear boots (Either age's items) ---
+# The game asks IsChild at four places before a child gets equipment of kinds 8 to 10 (tunics, boots, gauntlets):
+#   f_82e16c80 (the saved equipment put in its slots): kinds 8..10 skipped for a child -> 8 and 10
+#   f_82e21a90 (the request's actor made): kinds with (kind & 10) == 8 fail for a child -> those but 9
+#   f_81033f20 (the made actor handed to the equipment): kinds 8..10 return 0 for a child -> 8 and 10
+#   f_804d6eb0 (the boots' effect each frame): a child returns -> never
+[[word]]
+mod = "willow-woods-boots"
+build = "E0F3CCFAF50065AE4EA01EB5AEB13B1A45DA3348"
+at = 0x82E16D8C
+old = 0x7100091F
+new = 0x721E791F
+replaces = "patch_boots_child"
+bug = 0
+what = "cmp w8,#2 -> tst w8,#0xfffffffd   (w8 = kind - 8: zero for 8 and 10 alone)"
+
+[[word]]
+mod = "willow-woods-boots"
+build = "E0F3CCFAF50065AE4EA01EB5AEB13B1A45DA3348"
+at = 0x82E16D90
+old = 0x540007C8
+new = 0x540007C1
+replaces = "patch_boots_child"
+bug = 0
+what = "b.hi -> b.ne"
+
+[[word]]
+mod = "willow-woods-boots"
+build = "E0F3CCFAF50065AE4EA01EB5AEB13B1A45DA3348"
+at = 0x82E223A8
+old = 0x52800148
+new = 0x7100269F
+replaces = "patch_boots_child"
+bug = 0
+what = "mov w8,#10 -> cmp w20,#9"
+
+[[word]]
+mod = "willow-woods-boots"
+build = "E0F3CCFAF50065AE4EA01EB5AEB13B1A45DA3348"
+at = 0x82E223AC
+old = 0x0A080288
+new = 0x52800148
+replaces = "patch_boots_child"
+bug = 0
+what = "and w8,w20,w8 -> mov w8,#10"
+
+[[word]]
+mod = "willow-woods-boots"
+build = "E0F3CCFAF50065AE4EA01EB5AEB13B1A45DA3348"
+at = 0x82E223B0
+old = 0x7100211F
+new = 0x0A080288
+replaces = "patch_boots_child"
+bug = 0
+what = "cmp w8,#8 -> and w8,w20,w8"
+
+[[word]]
+mod = "willow-woods-boots"
+build = "E0F3CCFAF50065AE4EA01EB5AEB13B1A45DA3348"
+at = 0x82E223B4
+old = 0x1A9F17E8
+new = 0x7A481900
+replaces = "patch_boots_child"
+bug = 0
+what = "cset w8,eq -> ccmp w8,#8,#0,ne   (eq: (kind & 10) == 8 and kind != 9)"
+
+[[word]]
+mod = "willow-woods-boots"
+build = "E0F3CCFAF50065AE4EA01EB5AEB13B1A45DA3348"
+at = 0x82E223B8
+old = 0x0A0802C8
+new = 0x1A9F02C8
+replaces = "patch_boots_child"
+bug = 0
+what = "and w8,w22,w8 -> csel w8,w22,wzr,eq   (w22: IsChild)"
+
+[[word]]
+mod = "willow-woods-boots"
+build = "E0F3CCFAF50065AE4EA01EB5AEB13B1A45DA3348"
+at = 0x8103401C
+old = 0x71000D1F
+new = 0x721E791F
+replaces = "patch_boots_child"
+bug = 0
+what = "cmp w8,#3 -> tst w8,#0xfffffffd"
+
+[[word]]
+mod = "willow-woods-boots"
+build = "E0F3CCFAF50065AE4EA01EB5AEB13B1A45DA3348"
+at = 0x81034020
+old = 0x540000A2
+new = 0x540000A1
+replaces = "patch_boots_child"
+bug = 0
+what = "b.hs -> b.ne"
+
+[[word]]
+mod = "willow-woods-boots"
+build = "E0F3CCFAF50065AE4EA01EB5AEB13B1A45DA3348"
+at = 0x804D6ED8
+old = 0x360000E0
+new = 0x14000007
+replaces = "patch_boots_child"
+bug = 0
+what = "tbz w0,#0,+0x1c -> b +0x1c"
+
+# --- willow-woods-tunics: young Link's tunics (Either age's tunics) ---
+# The boots' patch with the tunics let through too: only the gauntlets stop a child. It takes the boots' mod's place in
+# a seed with Either age's tunics (two code patches at the same words cannot both be on: longshot_seed.set_mods). The
+# words that stay the game's own are left out.
+[[word]]
+mod = "willow-woods-tunics"
+build = "E0F3CCFAF50065AE4EA01EB5AEB13B1A45DA3348"
+at = 0x82E16D90
+old = 0x540007C8
+new = 0x540007C1
+replaces = "patch_boots_child"
+bug = 0
+what = "b.hi -> b.ne   (cmp w8,#2 kept: kind 10 alone skipped)"
+
+[[word]]
+mod = "willow-woods-tunics"
+build = "E0F3CCFAF50065AE4EA01EB5AEB13B1A45DA3348"
+at = 0x82E223B4
+old = 0x1A9F17E8
+new = 0x7A490A80
+replaces = "patch_boots_child"
+bug = 0
+what = "cset w8,eq -> ccmp w20,#9,#0,eq   (hi: (kind & 10) == 8 and kind > 9)"
+
+[[word]]
+mod = "willow-woods-tunics"
+build = "E0F3CCFAF50065AE4EA01EB5AEB13B1A45DA3348"
+at = 0x82E223B8
+old = 0x0A0802C8
+new = 0x1A9F82C8
+replaces = "patch_boots_child"
+bug = 0
+what = "and w8,w22,w8 -> csel w8,w22,wzr,hi   (w22: IsChild)"
+
+[[word]]
+mod = "willow-woods-tunics"
+build = "E0F3CCFAF50065AE4EA01EB5AEB13B1A45DA3348"
+at = 0x8103401C
+old = 0x71000D1F
+new = 0x7100091F
+replaces = "patch_boots_child"
+bug = 0
+what = "cmp w8,#3 -> cmp w8,#2"
+
+[[word]]
+mod = "willow-woods-tunics"
+build = "E0F3CCFAF50065AE4EA01EB5AEB13B1A45DA3348"
+at = 0x81034020
+old = 0x540000A2
+new = 0x540000A1
+replaces = "patch_boots_child"
+bug = 0
+what = "b.hs -> b.ne   (kind 10 alone returns 0)"
+
+[[word]]
+mod = "willow-woods-tunics"
+build = "E0F3CCFAF50065AE4EA01EB5AEB13B1A45DA3348"
+at = 0x804D6ED8
+old = 0x360000E0
+new = 0x14000007
+replaces = "patch_boots_child"
+bug = 0
+what = "tbz w0,#0,+0x1c -> b +0x1c"
+
+# (the Equipment page's Equip, f_833da470: a child whose item's category is 4, Armor, is refused. A category of 0xfff is
+# none: never refused)
+[[word]]
+mod = "willow-woods-tunics"
+build = "E0F3CCFAF50065AE4EA01EB5AEB13B1A45DA3348"
+at = 0x833DA6A0
+old = 0x7100103F
+new = 0x713FFC3F
+replaces = "patch_tunic_menu"
+bug = 0
+what = "cmp w1,#4 -> cmp w1,#0xfff"

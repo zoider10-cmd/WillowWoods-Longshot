@@ -30,7 +30,7 @@ import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
-TOOLS = ("longshot_play.py", "seed_builder.py", "update_check.py", "longshot_seed.py", "seed_to_mod.py", "skip_table.py", "make_wheel_patch.py", "make_boots_patch.py", "make_clock_patch.py", "ring_fix.py", "vine_catch.py", "map_pictures.py")
+TOOLS = ("longshot_play.py", "seed_builder.py", "update_check.py", "longshot_seed.py", "seed_to_mod.py", "skip_table.py", "make_exefs_patches.py", "exefs_patches.toml", "ring_fix.py", "vine_catch.py", "map_pictures.py")
 # (Willow Woods's map picture finder, beside map_pictures.py in the package: the repository's nx2)
 NX2 = ("map_assets.py", "wheel_assets.py")
 MODS = ("willow-woods", "willow-woods-wheel", "willow-woods-boots", "willow-woods-settings", "willow-woods-start", "willow-woods-crawl", "willow-woods-scarecrow", "willow-woods-pots", "willow-woods-clock", "willow-woods-quests", "willow-woods-tunics")
