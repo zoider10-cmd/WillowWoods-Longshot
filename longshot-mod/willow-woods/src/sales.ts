@@ -128,10 +128,14 @@ function mark(s: ShelfCheck, why: string): void {
 }
 
 function writeMarks(): void {
+  if (!marking.size) return;
+  let inPlay = false;
+  try { const st = state(); inPlay = st.mode === "play" && !st.loading; } catch { inPlay = false; }
   for (const [id, s] of marking) {
     try {
       if (!forSale(s)) { marking.delete(id); log.info(`sales: ${s.shelf.flag} is out (${s.name})`); continue; }
-      flags.set(s.shelf.flag, 0);   // (false outside play: tried again; true: read back at a later frame)
+      // (written only in play: Longshot refuses it outside, and a write each frame while the shop talked filled the log, bug 270)
+      if (inPlay) flags.set(s.shelf.flag, 0);   // (true: read back at a later frame)
     } catch (e) { marking.delete(id); log.warn(`sales: ${s.name}: its flag ${s.shelf.flag} could not be put out: ${e}`); }
   }
 }

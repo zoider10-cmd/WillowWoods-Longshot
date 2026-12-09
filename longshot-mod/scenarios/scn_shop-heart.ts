@@ -10,7 +10,7 @@ import { age, control, quiet, flag, go, near, note, press, pressUntil, put, shot
 
 type Check = { id: string; name: string; folder: string; ages: string; at: [number, number, number]; shelf?: { flag: string; item: string; price: number } };
 const ALL = {{checks}} as Check[];
-const SHOP_NAME = "The Bazaar";   // (the owner bought theirs in the Market: the Potion Shop and the Bazaar; the Kokiri shop showed it at once)
+const SHOP_NAME = "The Kokiri shop";   // (the owner bought theirs in the Market: the Potion Shop and the Bazaar; the Kokiri shop showed it at once)
 const SHELVES = ALL.filter((c) => c.shelf && c.name.startsWith(SHOP_NAME + ":"));
 const HC = SHELVES.find((c) => c.shelf!.item === "Obj_Heart_Container");
 const SHOP = SHELVES[0]?.at;
@@ -58,7 +58,7 @@ const steps: Step[] = SHOP && HC ? [
   press("A"), wait(3),
   ...HOME.flatMap((b) => [press(b), wait(0.6)]),
   ...Array.from({ length: 8 }, (_, i) => visit(i + 1)).flat(),
-  pressUntil("back in play", ["B", "A"], () => state().mode === "play" && !state().loading, 2.5, 60),
+  pressUntil("back in play", ["B"], () => state().mode === "play" && !state().loading, 2.5, 60),   // (B alone: A by the shop talks to the training dummy again)
   wait(3),
   note("most life: start, now; the Heart Container's shelf bought; the visit its rise was seen at", () => [mostAtStart, most(), flag(HC.shelf!.flag) === 0, shownAt]),
   shot("hearts-in-play"),

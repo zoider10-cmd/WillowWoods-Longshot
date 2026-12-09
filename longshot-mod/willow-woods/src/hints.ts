@@ -98,7 +98,8 @@ function step(): void {
       log.info(`hints: Gossip Stone ${s.name} heard`);
     }
   }
-  try { flags.set(HEARD_FLAG, 0); } catch { /* (asked again next frame) */ }
+  // (bug 270: Longshot refuses a flag write outside play, and a write each frame through a talk filled the log: only in play)
+  try { const st = state(); if (st.mode === "play" && !st.loading) flags.set(HEARD_FLAG, 0); } catch { /* (asked again next frame) */ }
 }
 
 export function startHints(list: readonly Hint[]): void {
