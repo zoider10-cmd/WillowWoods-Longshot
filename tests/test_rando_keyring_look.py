@@ -54,6 +54,12 @@ def main():
     # ---- the model: a copy under the ring's name (made-up names as the small key's file has them) ----
     tex = S.KEYRING_TEX % key.encode()
     fire = S.keyring_fmdb("FireTemple")
+    # (bug 275: "Sh" and "Sp" were never made in the world: a name's last letter is of an odd code, as the key's "y")
+    check(all(S.keyring_code_fits(code) for code, _, _ in S.KEYRING_COLOURS.values()) and S.keyring_code_fits("Sw") and
+          not S.keyring_code_fits("Sh") and not S.keyring_code_fits("Sp") and not S.keyring_code_fits("S") and
+          ord(S.KEYRING_FMDB[-1]) % 2 == ord(S.KEYRING_LOOK[0][-1]) % 2,
+          "a dungeon's ring has a model name the small key's model file does not find (its last letter of an even code): %r"
+          % sorted(code for code, _, _ in S.KEYRING_COLOURS.values() if not S.keyring_code_fits(code)))
     hues = {S.keyring_fmdb(d): S.KEYRING_COLOURS[d][1] for d in S.KEYRING_COLOURS}
     check(S.keyring_fmdb("DodongoCavern") == S.KEYRING_FMDB and len(set(hues)) == len(S.KEYRING_COLOURS) == 8 and
           all(len(f) == len(key) for f in hues) and min(abs(a - b) % 360 for a in hues.values() for b in hues.values() if a != b) >= 20,

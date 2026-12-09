@@ -1,11 +1,12 @@
 // Each dungeon's key ring in its own colour (tools/rando/rando_seed.py KEYRING_COLOURS; the owner 2026-12-08: "Yes, colour
 // them"). Needs a seed with Key rings on. Each dungeon's ring pick-up (Item_Dungeon_SmallKey_<dungeon>, the seed's own) is
 // put down in a row 3 m before Link, left to right in RINGS' order, and pictured together, then from closer.
+// needs: rando_keyrings=1 placement=63
 // within: 90
 import { list, spawn } from "longshot/actors";
 import { state } from "longshot/game";
 import player from "longshot/player";
-import { age, look, note, release, shot, until, wait, type Step } from "./scn_lib.ts";
+import { age, judge, look, note, release, shot, until, wait, type Step } from "./scn_lib.ts";
 
 const RINGS = ["ForestTemple", "FireTemple", "WaterTemple", "ShadowTemple", "SpiritTemple", "BottomOfTheWell", "GerudoTrainingGround", "InsideGanonCastle"];
 const GAP = 0.7;
@@ -43,6 +44,9 @@ const steps: Step[] = [
   wait(3),
   note("refused", () => refused.join("; ") || "none"),
   note("rings there", () => near().filter((f) => f.startsWith("Item_Dungeon_SmallKey_")).sort().join(", ")),
+  // (bug 275: the Shadow Temple's and the Spirit Temple's were never made, their models' names; "refused: none" passed)
+  judge("every dungeon's ring is there", () => { const got = new Set(near().filter((f) => f.startsWith("Item_Dungeon_SmallKey_")));
+    const lack = RINGS.filter((d) => !got.has(`Item_Dungeon_SmallKey_${d}`)); return lack.length ? `not made: ${lack.join(", ")}` : true; }),
   look(() => mid, "the row of rings", 4.5, 1.8),   // (from behind Link and over him)
   wait(0.8),
   shot("row"),
