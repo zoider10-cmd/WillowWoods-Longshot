@@ -552,19 +552,39 @@ class Verdict:
         return None
 
 
+# (--runtime: a game folder Longshot's dev.py made over a shared base (`dev.py rt`, docs/dev/developing.md "Test a change
+#  against a base"), played as `mod run --eval` plays a profile: its builder's `game` starts its longshot-game.exe with
+#  the profile (LONGSHOT_PROFILE), the mod linked in (LONGSHOT_DEV_MODS), dev mode and the control bridge with eval on;
+#  the mod commands reach it at that bridge (--socket))
+RUNTIME = None
+RUNTIME_PIPE = "longshot-scenarios"
+
+
 class Game:
     def __init__(self, longshot, profile, dev, log_path):
         self.longshot, self.profile, self.dev, self.log_path = longshot, profile, dev, log_path
+        self.runtime = RUNTIME
+        if self.runtime:
+            # (dev.py puts the checkout's builder beside its runtimes, build-windows/longshot-builder.exe)
+            self.longshot = next((b for b in (os.path.join(d, "longshot-builder.exe")
+                                              for d in (self.runtime, os.path.dirname(self.runtime))) if os.path.isfile(b)),
+                                 os.path.join(os.path.dirname(self.runtime), "longshot-builder.exe"))
+
+    def mod(self, *args):
+        """the command line of a mod command for this game"""
+        if self.runtime:
+            return [self.longshot, "mod", *args, "--socket", RUNTIME_PIPE]
+        return [self.longshot, "--profile", self.profile, "mod", *args]
 
     def bridge(self, *args, timeout=200):
-        r = subprocess.run([self.longshot, "--profile", self.profile, "mod", *args], cwd=self.dev,
+        r = subprocess.run(self.mod(*args), cwd=self.dev,
                            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
         return (r.stdout + r.stderr).strip()
 
     def answers(self, *args, timeout=60):
         """whether the game answered the bridge's call with a yes (a wait met in time)"""
         try:
-            r = subprocess.run([self.longshot, "--profile", self.profile, "mod", *args], cwd=self.dev,
+            r = subprocess.run(self.mod(*args), cwd=self.dev,
                                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
         except subprocess.TimeoutExpired:
             return False
@@ -610,9 +630,15 @@ class Game:
         the title is still up"""
         t0 = time.time()
         said = lambda what: print("    %5.1f s  %s" % (time.time() - t0, what), flush=True)
+        if self.runtime:
+            cmd = [self.longshot, "game", os.path.join(self.runtime, "longshot-game.exe"), "--mod-dev"]
+            env = dict(os.environ, HOS_CONTROL=RUNTIME_PIPE, HOS_CONTROL_EVAL="1", HOS_MODS_WATCH="0",
+                       LONGSHOT_PROFILE=os.path.abspath(self.profile), LONGSHOT_DEV_MODS=os.path.abspath(self.dev))
+        else:
+            cmd = [self.longshot, "--profile", self.profile, "--output", "text", "mod", "run", ".", "--eval"]
+            env = None
         with open(self.log_path, "w", encoding="utf-8") as log:
-            subprocess.Popen([self.longshot, "--profile", self.profile, "--output", "text", "mod", "run", ".", "--eval"],
-                             cwd=self.dev, stdout=log, stderr=subprocess.STDOUT,
+            subprocess.Popen(cmd, cwd=self.dev, stdout=log, stderr=subprocess.STDOUT, env=env,
                              creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
         return self.to_play(t0, said)
 
@@ -897,6 +923,7 @@ def main():
     p.add_argument("names", nargs="*", help="scenarios (scenarios/scn_<name>.ts); none: all")
     p.add_argument("--test-copy", default=TEST_COPY)
     p.add_argument("--longshot", default=LONGSHOT)
+    p.add_argument("--runtime", help="a game folder made by Longshot's dev.py rt over a shared base, played instead of --longshot's build")
     p.add_argument("--saves", help="the saves to start from (a profile's saves folder); the test profile's when none")
     p.add_argument("--installed", action="store_true", help="the profile's own mod code, not this repository's")
     p.add_argument("--keep", action="store_true", help="the game left running after")
@@ -905,6 +932,8 @@ def main():
     p.add_argument("--slow-ms", type=float, default=log_scan.SLOW_MS, help="a frame of our mods' over this is SLOW (%(default)s)")
     p.add_argument("--list", action="store_true")
     a = p.parse_args()
+    global RUNTIME
+    RUNTIME = a.runtime and os.path.abspath(a.runtime)
     every = sorted(f[4:-3] for f in os.listdir(SCENARIOS) if f.startswith("scn_") and f.endswith(".ts") and f != LIB)
     if a.list:
         for n in every:
