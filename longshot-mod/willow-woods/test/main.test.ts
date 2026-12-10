@@ -594,6 +594,8 @@ export default {
     assert.equal(bundleBagless("Item_DekuStickBundle_Small", (n) => (n === "Item_StickBag_Small" ? 1 : 0)), null, "a stick bag held: the game's own drop");
     assert.equal(bundleBagless("Item_BombBundle_Small", () => 0), null, "bombs wait for the Bomb Bag");
     assert.equal(bundleBagless("TBox_DekuNutBundle", (n) => (n === "Item_NutBag_Small" ? 1 : 0)), "TBox_DekuNutBundle", "a pot's nuts with the bag held: still the mod's (the game's pot drops a green rupee, bug 280)");
+    assert.equal(bundleBagless("TBox_ArrowBundle_Medium", (n) => (n === "Item_Quiver_Small" ? 1 : 0)), "TBox_ArrowBundle_Medium", "a pot's arrows with a quiver: the mod's (bug 286)");
+    assert.equal(bundleBagless("TBox_ArrowBundle_Large", () => 0), null, "no quiver: the game's own drop stands");
     assert.ok(takenAtOnce(false, 0, AT_ONCE), "never seen lying, none there 3 s after the break: taken at once (the Triforce pot)");
     assert.ok(!takenAtOnce(false, 0, 1) && !takenAtOnce(false, 1, 10) && !takenAtOnce(true, 0, 10), "too soon, one lying, or seen (takenOf's)");
   },
