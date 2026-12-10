@@ -844,8 +844,13 @@ def mark_seed(test_copy, key):
 def close(game, test_copy):
     """the run's game closed, its live log gone, the build user folder it made set aside"""
     game.stop()
-    if os.path.isfile(game.log_path):
-        os.remove(game.log_path)
+    for _ in range(60):   # (the game may hold its log a moment after it closes: the overnight run, 2026-12-09)
+        try:
+            if os.path.isfile(game.log_path):
+                os.remove(game.log_path)
+            break
+        except PermissionError:
+            time.sleep(0.5)
     mark_seed(test_copy, None)
     for m in set_users_aside(extra=[os.path.dirname(os.path.abspath(game.longshot))]):
         print("moved this run's build user folder aside: %s" % m, flush=True)

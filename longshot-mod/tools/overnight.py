@@ -109,9 +109,10 @@ def results(path):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--only", default="goto,scenarios,soak,seeds")
+    p.add_argument("--name", default="", help="the summary's name after overnight- (the date when left out)")
     a = p.parse_args()
     parts = a.only.split(",")
-    day = datetime.datetime.now().strftime("%Y%m%d")
+    day = a.name or datetime.datetime.now().strftime("%Y%m%d")
     folder = os.path.join(SHARE, "overnight-" + day)
     os.makedirs(folder, exist_ok=True)
     summary = os.path.join(SHARE, "overnight-%s.md" % day)

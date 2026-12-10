@@ -15,7 +15,8 @@ const ALL = ({{checks}} as Check[]).filter((c) => c.ages.includes(WHO) && !(WHO 
   .filter((c) => { const k = c.folder + c.at.join(","); if (seenAt.has(k)) return false; seenAt.add(k); return true; })
   .sort((a, b) => (a.folder < b.folder ? -1 : a.folder > b.folder ? 1 : 0));
 const bad: string[] = [];
-// (Link kept alive: 20 hearts, refilled before and after each trip. Enemies by a check and the crater's heat killed him
+// (Link kept alive: his hearts refilled before and after each trip (a mod may not raise his most life:
+//  PlayerStatus.MaxLife is on Longshot's deny list). Enemies by a check and the crater's heat killed him
 //  in the first sweep, 2026-12-09, and each death was listed as the check's)
 const heal: Step = { say: "hearts full", done: () => { try { player.set({ life: flags.get("PlayerStatus.MaxLife") }); } catch { /* (not in play) */ } return true; }, anyMode: true };
 
@@ -42,7 +43,6 @@ function one(c: Check, first: boolean): Step[] {
 
 const steps: Step[] = [
   control(), ...quiet(), age(WHO === "C" ? "child" : "adult"), control(),
-  { say: "20 hearts", done: () => flags.set("PlayerStatus.MaxLife", 80), within: 10 },
   until("in play", () => state().mode === "play" && !state().loading, 30),
   note("checks to go to", () => ALL.length),
   ...ALL.flatMap((c, i) => one(c, i === 0 || ALL[i - 1].folder !== c.folder)),
