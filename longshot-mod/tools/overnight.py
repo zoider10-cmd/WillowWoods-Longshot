@@ -10,9 +10,15 @@ test copy, one part after another, and a summary for the morning in the main che
   py -I longshot-mod/tools/overnight.py [--only goto,scenarios,soak,seeds]
 
 Each part's whole output is kept beside the summary (share/overnight-<date>/<part>.txt). Nothing of the owner's is
-touched: the runner works in the test copy and protects the owner's profiles and the shared grant file."""
+touched: the runner works in the test copy and protects the owner's profiles and the shared grant file.
+
+Pausing (the owner: "find a safe spot to pause the runs and work on the PR first, then continue"): the sweeps run in
+chunks of a few areas and the scenarios in small groups, and before each piece the run looks for a file PAUSE in its
+folder (share/overnight-<date>/PAUSE). While it is there the run writes PAUSED beside it and waits, the test game closed;
+when PAUSE is taken away it goes on with the next piece."""
 import argparse
 import datetime
+import json
 import os
 import re
 import subprocess
@@ -31,6 +37,55 @@ SKIP = {"goto-all-child", "goto-all-adult", "visit-all", "visit-adult", "goto-fl
 SKIP_PREFIX = ("sound-leak",)
 PAIRS = ("rando_chests,rando_keys,rando_keyrings,rando_maps,rando_boss_keys,rando_entrances,rando_boss_shuffle,"
          "rando_shops,rando_skulltulas,rando_songs,rando_triforce_hunt,rando_progressive")
+
+
+AREAS_A_CHUNK = 5          # (areas of a Go there chunk: about 15 to 20 minutes)
+SCENARIOS_A_GROUP = 8
+
+
+def wait_if_paused(folder, say):
+    pause, paused = os.path.join(folder, "PAUSE"), os.path.join(folder, "PAUSED")
+    if not os.path.exists(pause):
+        return
+    open(paused, "w", encoding="utf-8").write("paused before %s, %s\n" % (say, datetime.datetime.now().strftime("%H:%M")))
+    print("paused before %s" % say, flush=True)
+    while os.path.exists(pause):
+        time.sleep(20)
+    try:
+        os.remove(paused)
+    except OSError:
+        pass
+    print("going on with %s" % say, flush=True)
+
+
+def chunk_scenarios(who):
+    """the Go there sweep of one age as scenario files of AREAS_A_CHUNK areas each (scn_zz-goto-<who>-NN.ts, made
+    from scn_goto-all-<who>.ts; taken away again by clean_chunks): their names"""
+    src = open(os.path.join(MOD_REPO, "scenarios", "scn_goto-all-%s.ts" % who), encoding="utf-8").read()
+    head = "const ALL = ({{checks}} as Check[])"
+    if head not in src:
+        raise SystemExit("scn_goto-all-%s.ts has no %r to filter by area" % (who, head))
+    folders = []
+    for line in open(os.path.join(TEST_COPY, "profile", "mods", "willow-woods-seed", "checks.txt"), encoding="utf-8"):
+        parts = line.split("|")
+        if len(parts) > 3 and not line.startswith("#") and parts[2] not in folders:
+            folders.append(parts[2])
+    names = []
+    for n, i in enumerate(range(0, len(sorted(folders)), AREAS_A_CHUNK), 1):
+        only = sorted(folders)[i:i + AREAS_A_CHUNK]
+        name = "zz-goto-%s-%02d" % (who, n)
+        text = src.replace(head, "const ONLY: readonly string[] = %s;\n%s.filter((c) => ONLY.includes(c.folder))" % (
+            json.dumps(only), head))
+        text = text.replace("// within: 9000", "// within: 3600")
+        open(os.path.join(MOD_REPO, "scenarios", "scn_%s.ts" % name), "w", encoding="utf-8", newline="\n").write(text)
+        names.append(name)
+    return names
+
+
+def clean_chunks():
+    for f in os.listdir(os.path.join(MOD_REPO, "scenarios")):
+        if f.startswith("scn_zz-goto-"):
+            os.remove(os.path.join(MOD_REPO, "scenarios", f))
 
 
 def runner(args, out, hours, env=None):
@@ -69,26 +124,38 @@ def main():
     write()
     if "goto" in parts:
         for who in ("child", "adult"):
-            out = os.path.join(folder, "goto-%s.txt" % who)
-            code, secs = runner(["tools/scenario_run.py", "--saves", EMPTY, "goto-all-" + who], out, 5)
-            res, text = results(out)
-            found = re.search(r"note: checks that left Link elsewhere: (\[.*\])", text)
-            try:
-                import json
-                bad = json.loads(found.group(1)) if found else []
-            except ValueError:
-                bad = [found.group(1)] if found else []
-            lines += ["## Go there, %s (%d min)" % (who, secs // 60), ""] + ["- " + r[:300] for r in res]
-            lines += ["- checks that left Link elsewhere: %d" % len(bad)] + ["  - " + str(b)[:300] for b in bad[:80]] + [""]
+            clean_chunks()
+            chunks = chunk_scenarios(who)
+            bad, res, t0 = [], [], time.time()
+            for n, name in enumerate(chunks, 1):
+                wait_if_paused(folder, "Go there, %s, chunk %d of %d" % (who, n, len(chunks)))
+                out = os.path.join(folder, "goto-%s-%02d.txt" % (who, n))
+                runner(["tools/scenario_run.py", "--saves", EMPTY, name], out, 1)
+                r, text = results(out)
+                res += r
+                found = re.search(r"note: checks that left Link elsewhere: (\[.*\])", text)
+                try:
+                    bad += json.loads(found.group(1)) if found else []
+                except ValueError:
+                    bad += [found.group(1)] if found else []
+            clean_chunks()
+            lines += ["## Go there, %s (%d min, %d chunks)" % (who, (time.time() - t0) // 60, len(chunks)), ""]
+            lines += ["- " + r[:300] for r in res if not r.startswith("PASS")]
+            lines += ["- checks that left Link elsewhere: %d" % len(bad)] + ["  - " + str(x)[:300] for x in bad[:80]] + [""]
             write()
     if "scenarios" in parts:
         listed = subprocess.run([sys.executable, "-I", "tools/scenario_run.py", "--list"], cwd=MOD_REPO, capture_output=True,
                                 text=True, encoding="utf-8", errors="replace").stdout.splitlines()
         names = [l.split()[0] for l in listed if l.strip() and "(skipped" not in l]
         names = [n for n in names if n not in SKIP and not n.startswith(SKIP_PREFIX)]
-        out = os.path.join(folder, "scenarios.txt")
-        code, secs = runner(["tools/scenario_run.py", "--make-seed"] + names, out, 4)
-        res, _ = results(out)
+        res, t0 = [], time.time()
+        groups = [names[i:i + SCENARIOS_A_GROUP] for i in range(0, len(names), SCENARIOS_A_GROUP)]
+        for n, group in enumerate(groups, 1):
+            wait_if_paused(folder, "the scenarios, group %d of %d" % (n, len(groups)))
+            out = os.path.join(folder, "scenarios-%02d.txt" % n)
+            runner(["tools/scenario_run.py", "--make-seed"] + group, out, 1.5)
+            res += results(out)[0]
+        secs = time.time() - t0
         passed = sum(1 for r in res if r.startswith("PASS"))
         lines += ["## Every scenario (%d of them, %d min): %d passed" % (len(names), secs // 60, passed), ""]
         lines += ["- " + r[:300] for r in res if not r.startswith("PASS")] + [""]
@@ -96,6 +163,7 @@ def main():
     if "soak" in parts:
         env = dict(os.environ, HOS_FPS_LOG="1", HOS_AUDIO_STATS="1")
         for n in (1, 2):
+            wait_if_paused(folder, "soak %d" % n)
             out = os.path.join(folder, "soak-%d.txt" % n)
             code, secs = runner(["tools/scenario_run.py", "--saves", EMPTY, "sound-leak-fast"], out, 1, env)
             res, text = results(out)
@@ -104,6 +172,7 @@ def main():
             write()
     if "seeds" in parts:
         for label, args, hours in (("pairs of settings", ["--pairs", PAIRS], 4), ("random seeds", ["--seeds", "20"], 2)):
+            wait_if_paused(folder, "the seed maker, %s" % label)
             out = os.path.join(folder, "seeds-%s.txt" % label.split()[0])
             code, secs = runner(["tools/seed_stress.py"] + args, out, hours)
             text = open(out, encoding="utf-8", errors="replace").read()
