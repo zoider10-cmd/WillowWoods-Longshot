@@ -21,6 +21,7 @@ import { isTrip } from "../src/pedestal.ts";
 import { afterPress, ageMap, ANSWER, atSword, PULL_SPOT, SWORD } from "../src/swordpull.ts";
 import { gives, saleOf, shopAt, type Have as SaleHave, type ShelfCheck } from "../src/sales.ts";
 import { afterWords, inLogic, missingWords, wayHeld, type Have } from "../src/logic.ts";
+import { RECORD_KEYS, toRestore } from "../src/records.ts";
 import { strands, inFolder, mapFor, SETTLE_SAME, SETTLE_TRAVEL, yawTo } from "../src/goto.ts";
 import { startWin, WON_FLAG } from "../src/win.ts";
 import { shown } from "../src/junk.ts";
@@ -205,6 +206,15 @@ export default {
   },
   "Go there takes no young Link to the Haunted Wasteland: he could not travel out again (bug 279)": (game, assert) => {
     assert.ok(strands("HountedWasteland", "child") && !strands("HountedWasteland", "adult") && !strands("HyruleField", "child"));
+  },
+  "the records are put back after a pause-menu save, never after a load through the title (bug 282)": (game, assert) => {
+    const copies = new Map<string, unknown>([["keysGiven", ["a"]], ["pedestal", true], ["pots", ["p"]]]);
+    const now = (k: string): unknown => (k === "pots" ? ["p", "q"] : null);
+    assert.deepEqual(toRestore("paused", copies, now), ["keysGiven", "pedestal"], "a menu Save: the ones handed over empty");
+    assert.deepEqual(toRestore("title", copies, now), [], "a Load goes through the title: another playthrough's");
+    assert.deepEqual(toRestore("play", copies, now), []);
+    assert.deepEqual(toRestore(null, copies, now), []);
+    assert.ok(RECORD_KEYS.includes("keysGiven") && RECORD_KEYS.includes("pedestal") && RECORD_KEYS.length === 10);
   },
   "a Gold Skulltula's dungeon item: its check found by where Link takes it (the map's was never ticked)": (game, assert) => {
     const MAP = "Item_Dungeon_Map_ForestTemple";

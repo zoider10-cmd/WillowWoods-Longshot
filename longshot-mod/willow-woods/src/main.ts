@@ -17,6 +17,7 @@ import { json } from "longshot/files";
 import log from "longshot/log";
 import { skips } from "longshot/rules";
 import { skipsFor } from "./skips.ts";
+import { startRecords } from "./records.ts";
 import { checkDone, mountChecklist, startChecklist, type Check, type Triforce } from "./checklist.tsx";
 import type { Hint } from "./hints.ts";
 import type { Door } from "./doors.ts";
@@ -189,6 +190,7 @@ async function readSeed(): Promise<Seed> {
 // drawing, they took 5 ms of one frame here, and the owner's second PC (an i7-8700) is about half as fast: past what
 // Longshot lets a mod's frame take, 2026-12-07)
 const starts: (() => void)[] = [];
+startRecords();   // (first, before the parts that keep records: bug 282, records.ts)
 update.on(() => { const next = starts.shift(); if (next) next(); });
 
 readSeed().then((v) => {
