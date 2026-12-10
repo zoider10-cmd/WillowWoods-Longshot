@@ -11,7 +11,7 @@
 import { save } from "longshot/storage";
 import { state } from "longshot/game";
 import player from "longshot/player";
-import { age, go, has, near, note, press, skipIf, turn, until, wait, type Step } from "./scn_lib.ts";
+import { shot, age, go, has, near, note, press, skipIf, turn, until, wait, type Step } from "./scn_lib.ts";
 import { PULL_SPOT, atSword } from "./src/swordpull.ts";
 
 const C = {{check:The Master Sword's pedestal: the first trip through time}} as { folder: string; at: [number, number, number]; face: [number, number, number]; pedestal: string };
@@ -35,6 +35,10 @@ const steps: Step[] = [
   //  hand. Noted: the sword in the pouch, and a Master Sword actor on Link. Seed 654209111 starts with the sword (a
   //  starting item), and Longshot takes no sword away ("took 0"): a seed with the sword shuffled away shows it)
   note("the Master Sword: held in the pouch, an actor of it by Link", () => [has("Weapon_Sword_Master"), near(2).filter((a) => /Sword_Master/.test(a[1])).length]),
+  shot("adult-after-trip"),
+  press("B"), wait(1.5),   // (does he swing a sword he was never given?)
+  shot("adult-b-pressed"),
+  wait(2),
   // (and back: a press at the sword as an adult makes him a child again)
   press("A"),
   until("Link a child again", () => state().age === "child", 60, true),

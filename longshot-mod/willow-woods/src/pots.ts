@@ -44,9 +44,14 @@ export function atBreak(item: string): boolean { return SUPPLIES.includes(item);
 // came with their bag: "Yes, give the bag". Willow Woods's game code read such a pot as one dropping the seed's bundle
 // and gave the bag first (rando_seed.py POT_BAGGED, hos_oot_pickup_room); Longshot's game drops a green rupee for a
 // supply with no bag. So the mod gives the bundle as the pot breaks, and holders.ts brings its first bag with it.)
-/** The bundle a pot's break gives by the mod: nuts or sticks while no bag of theirs is held (else null: the game's own). */
+// (bug 280, 2026-12-09, scn_pot-nuts-bag: a nut pot broken with the nut bag held and room in it, 3 nuts, dropped a green
+// rupee and no nuts, where a stick pot drops its sticks: the game's pot gives no nuts of its own. So a pot's nuts are
+// always the mod's to give; its sticks only with no bag.)
+/** The bundle a pot's break gives by the mod: nuts always, sticks while no bag of theirs is held (else null: the game's
+ *  own drop). */
 export function bundleBagless(item: string, have: (item: string) => number | null): string | null {
-  return /^(TBox_DekuNutBundle|Item_DekuStickBundle_Small)$/.test(item) && bagNeeded(item, have) ? item : null;
+  if (item === "TBox_DekuNutBundle") return item;
+  return item === "Item_DekuStickBundle_Small" && bagNeeded(item, have) ? item : null;
 }
 
 /** The places a pot's reward rule names: its map by each of its names (a dungeon's own, an area's by age). */
@@ -223,7 +228,7 @@ export function startPots(list: readonly Pot[]): void {
     if (atBreak(p.item)) {
       let give: string | null = null;
       try { give = bundleBagless(p.item, held); } catch { give = null; }
-      if (give) void grant(give, { key: `pot:${p.id}` }).then((r) => log.info(`pots: ${give} of pot ${p.id} given with no bag held (its bag with it): ${r}`),
+      if (give) void grant(give, { key: `pot:${p.id}` }).then((r) => log.info(`pots: ${give} of pot ${p.id} given by the mod (with no bag held, its bag with it): ${r}`),
         (e) => log.warn(`pots: ${give} of pot ${p.id} not given: ${e}`));
       collect(p.id, "broken");
     }
