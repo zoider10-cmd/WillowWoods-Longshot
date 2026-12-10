@@ -3,6 +3,15 @@
 // F:\Games\longshot-ww-test\items-empty-saves). Each pot, in the Market: Link taken to it, the pot broken
 // (actors.damage), what it dropped pictured, Link put on it and A pressed, then what he holds, the Checks page's mark,
 // and what the item should do (scn_lib.ts didWhat: bombs with no Bomb Bag give none, the first Doubled Magic only 240).
+// pins: Market|(-54.0, 97.2, -9.5) = Item_BombBundle_Small
+// pins: Market|(-43.9, 98.0, 25.8) = Item_FairyBless_MPDouble
+// pins: Market|(-42.0, 98.2, 25.8) = Item_TriforcePiece
+// pins: Market|(-19.1, 104.6, -1.9) = Item_Token_Gold
+// pins: Market|(-19.1, 104.6, 11.4) = Item_Wallet_Medium
+// pins: Market|(-18.2, 104.6, 11.4) = Item_Longshot
+// pins: Market|(11.0, 102.1, 53.6) = Item_DekuStickBundle_Small
+// pins: Market|(11.0, 105.0, 62.4) = Item_Range_Bow
+// saves: empty (items-empty-saves: tools/overnight.py runs it from them)
 // within: 900
 import { damage, list } from "longshot/actors";
 import { setPosition } from "longshot/player";

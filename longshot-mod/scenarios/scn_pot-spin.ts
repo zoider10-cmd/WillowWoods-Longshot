@@ -1,4 +1,6 @@
-// (Written for the test seed 1790722969: its Pot #37 held the Boss Key. Another seed: make one that puts an item there.)
+// (Written for the test seed 1790722969, whose Pot #37 held the Boss Key; since 2026-12-10 its pin makes a seed with the
+//  Boomerang there, a unique item, so a falling pick-up: the overnight run found the pot holding sticks)
+// pins: Dodongo's Cavern: Pot #37 = Item_Boomerang
 // A pot's item turns as it lies (src/spin.ts, bug 211; the owner 2026-12-08: a skull token from a pot didn't move): Link
 // taken to Dodongo's Cavern's Pot #37 (the test copy's seed: the Boss Key, a falling pick-up "<item>_Fall"; Kokiri
 // Forest's Pot #2 put him on the bridge, whose way out to Hyrule Field took him away), the pot

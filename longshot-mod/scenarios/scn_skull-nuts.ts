@@ -2,6 +2,7 @@
 // Link taken to the Skulltula of Dodongo's Cavern's room 10 (its drop the seed's Deku Nut bundle, seed 654209111), the
 // Skulltula killed (actors.damage), Link put by what it dropped: the bag comes. (Its bundle stays up on the climbing net
 // where the Skulltula hung, out of reach from the floor (the run of 2026-12-07): the nuts are a note, not a step.)
+// pins: Dodongo's Cavern: Gold Skulltula, room 10 = TBox_DekuNutBundle
 // within: 160
 import { damage, list } from "longshot/actors";
 import { state } from "longshot/game";

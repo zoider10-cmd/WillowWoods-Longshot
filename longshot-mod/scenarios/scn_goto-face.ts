@@ -17,6 +17,7 @@ let started = false;
 const steps: Step[] = C ? [
   age("child"),
   until("in play", () => state().mode === "play" && !state().loading, 30),
+  wait(9),   // (one teleport each 8 s: a scenario before it in the same game may have just made one, the overnight run 2026-12-09)
   note("the check", () => C.name),
   note("the facing wanted", () => want),
   { say: "Go there (the Checks page's)", done: () => {

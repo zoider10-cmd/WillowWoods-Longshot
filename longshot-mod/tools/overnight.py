@@ -40,7 +40,17 @@ PAIRS = ("rando_chests,rando_keys,rando_keyrings,rando_maps,rando_boss_keys,rand
 
 
 AREAS_A_CHUNK = 5          # (areas of a Go there chunk: about 15 to 20 minutes)
-SCENARIOS_A_GROUP = 8
+SCENARIOS_A_GROUP = 1      # (each scenario in a game of its own: in groups of 8, one's leftovers (a shop bought out, a talk
+#  left open, the teleport limit) failed the next, the overnight run 2026-12-09; about 20 s more each)
+
+
+def wants_empty(name):
+    """a scenario whose head says "// saves: empty": run from the empty saves (a new game)"""
+    try:
+        with open(os.path.join(MOD_REPO, "scenarios", "scn_%s.ts" % name), encoding="utf-8") as f:
+            return any(l.startswith("// saves: empty") for l in f.read().splitlines()[:40])
+    except OSError:
+        return False
 
 
 def wait_if_paused(folder, say):
@@ -149,12 +159,17 @@ def main():
                                 text=True, encoding="utf-8", errors="replace").stdout.splitlines()
         names = [l.split()[0] for l in listed if l.strip() and "(skipped" not in l]
         names = [n for n in names if n not in SKIP and not n.startswith(SKIP_PREFIX)]
+        # (a scenario whose head says "// saves: empty" starts from a new game: the item tests, from their own group;
+        #  the overnight run 2026-12-09 ran them on the test profile's save, 3 pieces held, and they missed)
+        empty = [n for n in names if wants_empty(n)]
+        names = [n for n in names if n not in empty]
         res, t0 = [], time.time()
-        groups = [names[i:i + SCENARIOS_A_GROUP] for i in range(0, len(names), SCENARIOS_A_GROUP)]
-        for n, group in enumerate(groups, 1):
+        groups = [(g, []) for g in (names[i:i + SCENARIOS_A_GROUP] for i in range(0, len(names), SCENARIOS_A_GROUP))]
+        groups += [([n], ["--saves", EMPTY]) for n in empty]
+        for n, (group, extra) in enumerate(groups, 1):
             wait_if_paused(folder, "the scenarios, group %d of %d" % (n, len(groups)))
             out = os.path.join(folder, "scenarios-%02d.txt" % n)
-            runner(["tools/scenario_run.py", "--make-seed"] + group, out, 1.5)
+            runner(["tools/scenario_run.py", "--make-seed"] + extra + group, out, 1.5)
             res += results(out)[0]
         secs = time.time() - t0
         passed = sum(1 for r in res if r.startswith("PASS"))

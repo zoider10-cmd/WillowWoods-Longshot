@@ -3,6 +3,8 @@
 // holds, in the Market (any seed with them there). A key ring (the owner's choice 2026-12-08) is pictured the same way.
 // Each pot: Link 3 m from it, the pot broken, the item's file noted, a picture from beside it twice, then that it stood
 // up (pitch and roll near 0), turned, and stayed where it lay.
+// pins: Market: Pot #7 = Item_Boomerang
+// pins: Market: Pot #8 = Item_Range_SlingShot
 // expect-log: spin: a pot's item turns as it lies
 // (its model turns, not its body: the pictures show it)
 // within: 300

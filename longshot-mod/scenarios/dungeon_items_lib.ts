@@ -15,23 +15,30 @@ const me = () => list({ type: "Player", limit: 1 })[0];
 const around = (q: { x: number; y: number; z: number } | undefined, within: number) =>
   q ? list({ near: { position: q, within }, nearest: true, limit: 128 }) : [];
 const DROP = /^(Item|Weapon|Armor|TBox|Tbox|Obj_ArrowBundle)_?/;
-type Drop = { key: string; file: string; position?: { x: number; y: number; z: number } };
+export type Drop = { key: string; file: string; position?: { x: number; y: number; z: number } };
+
+/** a step about the drop, passed at once when there is none to see: Link took it already (a pot's drop lands where he
+ *  stands; the overnight run 2026-12-09 counted those as misses while the item had come) */
+function ifDrop(drop: () => Drop | null, s: Step): Step {
+  const there = () => { const d = drop(); return !!(d && list({ key: d.key })[0]); };
+  return { ...s, start: s.start && (() => (there() ? s.start!() : undefined)), done: () => (!there() ? true : s.done ? s.done() : true) };
+}
 
 /** the size picture: Link put 0.9 m from the drop, the camera 2.2 m back from it, so both are in it */
 function sizeShot(label: string, item: string, drop: () => Drop | null): Step[] {
   return [
-    soft(put(() => { const d = drop() && list({ key: drop()!.key })[0]; return d?.position ? [d.position.x + 0.9, d.position.y, d.position.z] : null; }, "beside the drop")),
+    soft(ifDrop(drop, put(() => { const d = drop() && list({ key: drop()!.key })[0]; return d?.position ? [d.position.x + 0.9, d.position.y, d.position.z] : null; }, "beside the drop"))),
     wait(1),
-    soft(look(() => { const d = drop() && list({ key: drop()!.key })[0]; return d?.position ? [d.position.x + 0.45, d.position.y + 0.3, d.position.z] : null; }, `${label}: the drop and Link`, 2.2, 0.5)),
+    soft(ifDrop(drop, look(() => { const d = drop() && list({ key: drop()!.key })[0]; return d?.position ? [d.position.x + 0.45, d.position.y + 0.3, d.position.z] : null; }, `${label}: the drop and Link`, 2.2, 0.5))),
     wait(0.7), shot(`${item}-${label.split(" ")[0]}-size`), release(),
     note(`${label}: what lies there`, () => { const d = drop(); return d ? [d.file, d.position && [+d.position.x.toFixed(1), +d.position.y.toFixed(1), +d.position.z.toFixed(1)]] : "nothing"; }),
   ];
 }
 
 /** Link slid into the drop until it is gone (a pick-up needs Link to move into it), its words pressed through */
-function pickUp(label: string, drop: () => Drop | null): Step[] {
+export function pickUp(label: string, drop: () => Drop | null): Step[] {
   return [
-    soft(put(() => { const d = drop() && list({ key: drop()!.key })[0]; return d?.position ? [d.position.x + 1.2, d.position.y + 0.2, d.position.z] : null; }, "1.2 m from the drop")),
+    soft(ifDrop(drop, put(() => { const d = drop() && list({ key: drop()!.key })[0]; return d?.position ? [d.position.x + 1.2, d.position.y + 0.2, d.position.z] : null; }, "1.2 m from the drop"))),
     wait(1),
     soft({ say: `${label}: Link slid into the drop`, done: () => {
       const d = drop() && list({ key: drop()!.key })[0];

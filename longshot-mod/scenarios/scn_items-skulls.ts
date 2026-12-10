@@ -3,6 +3,11 @@
 // F:\Games\longshot-ww-test\items-empty-saves). The pinned ones are bean-soil Skulltulas: a bottle is given first (they
 // come for a bottle got, bug 261). Each: Link taken to it, the Skulltula killed (actors.damage), its drop pictured, Link
 // put at it, then what he holds, the Checks page's mark, and what the item should do.
+// pins: KokiriForest|(8.2, 112.6, -23.3) = Item_DekuStickBundle_Small
+// pins: LostWood|(-33.2, 100.2, 31.4) = Item_BombBundle_Small
+// pins: LostWood|(10.9, 99.8, -52.1) = Item_Arrow_Fire
+// pins: Graveyard|(-12.1, 103.4, -12.2) = Item_Bottle
+// saves: empty (items-empty-saves: tools/overnight.py runs it from them)
 // within: 900
 import { damage, list } from "longshot/actors";
 import player from "longshot/player";

@@ -2,6 +2,10 @@
 // and what it does). Run on the item test seed 777001 (F:\Games\longshot-ww-test\rando-pins\test_pins.txt) from a new
 // game (--saves F:\Games\longshot-ww-test\items-empty-saves). Each piece: Link taken to it and put on it, the get scene
 // pictured, then what he holds, the Checks page's mark, what the item should do, and that no piece or heart came too.
+// pins: HyruleField|(-157.2, 150.9, 266.4) = Item_GlassTruth
+// pins: GerudoValley|(4.9, 59.2, -78.2) = Item_BombBundle_Small
+// pins: ZoraRiver|(-4.0, 111.4, -34.3) = TBox_DekuNutBundle
+// saves: empty (items-empty-saves: tools/overnight.py runs it from them)
 // within: 600
 import { age, control, quiet, go, press, near as around, holdings, judges, note, put, shot, soft, wait, type Holdings, type Step } from "./scn_lib.ts";
 

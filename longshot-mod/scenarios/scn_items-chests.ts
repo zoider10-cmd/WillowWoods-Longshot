@@ -3,6 +3,12 @@
 // (--saves F:\Games\longshot-ww-test\items-empty-saves). Each chest: Link taken to it, the chest opened, the get scene
 // pictured, then what he holds, the Checks page's mark, and what the item should do (scn_lib.ts didWhat). A miss is
 // noted and the next chest tried; the run fails at the end naming every miss.
+// pins: KokiriForest|(-54.2, 112.3, -40.9) = Item_FairyBless_MPDouble
+// pins: KokiriForest|(-53.2, 112.3, -42.1) = Item_Hookshot
+// pins: KokiriForest|(-49.3, 112.3, -40.9) = TBox_DekuNutBundle
+// pins: KokiriForest|(-50.3, 112.3, -42.0) = Item_Melody_SunSong
+// pins: KakarikoVillage|(-41.7, 79.7, 11.4) = Item_Boomerang
+// saves: empty (items-empty-saves: tools/overnight.py runs it from them)
 // within: 600
 import { state } from "longshot/game";
 import { age, control, quiet, go, put, holdings, judges, note, press, pressUntil, shot, soft, turn, until, wait, type Holdings, type Step } from "./scn_lib.ts";

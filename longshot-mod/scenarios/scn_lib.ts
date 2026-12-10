@@ -342,7 +342,7 @@ export function run(id: string, steps: readonly Step[]): void {
 
 /** what Link holds that an item of the tests may change */
 export interface Holdings { n: Record<string, number>; mp: number | null; skulls: number | null; maxLife: number | null; levels: number[];
-  dungeon?: { keys: number; boss: number; map: number; compass: number } }
+  dungeon?: { keys: number; boss: number; map: number; compass: number }; rupees?: number | null }
 // (the dungeon items' counts, every dungeon's summed: a key counted for whichever dungeon, a ring's many, keys.ts)
 const DUNGEONS = ["InsideTheDekuTree", "DodongoCavern", "InsideJabuJabuBelly", "BottomOfTheWell", "ForestTemple", "FireTemple",
   "IceCavern", "WaterTemple", "ShadowTemple", "SpiritTemple", "GerudoTrainingGround", "InsideGanonCastle"];
@@ -359,7 +359,7 @@ export function holdings(): Holdings {
   const n: Record<string, number> = {};
   for (const w of WATCHED) n[w] = has(w);
   const p = safe(() => player.state(), null);
-  return { n, mp: flag("PlayerStatus.MPMax"), skulls: p?.skulltulas ?? null, maxLife: p?.maxLife ?? null,
+  return { n, mp: flag("PlayerStatus.MPMax"), skulls: p?.skulltulas ?? null, maxLife: p?.maxLife ?? null, rupees: p?.rupees ?? null,
     levels: FAMILIES.map((_, i) => level(i, (x) => has(x))), dungeon: dungeonCounts() };
 }
 
@@ -397,6 +397,13 @@ export function didWhat(item: string, b: Holdings, a: Holdings): boolean | strin
       const k = item === "Item_Dungeon_SmallKey" ? "keys" : item === "Item_Dungeon_BossKey" ? "boss" : item === "Item_Dungeon_Map" ? "map" : "compass";
       const was = b.dungeon?.[k] ?? 0, now = a.dungeon?.[k] ?? 0;
       return now > was ? true : seen(`the dungeons' ${k} ${was} -> ${now}`);
+    }
+    case "TBox_Rupee_Green": case "TBox_Rupee_Blue": case "TBox_Rupee_Red": case "TBox_Rupee_Purple": case "TBox_Rupee_Gold":
+    case "Item_Rupee_Green": case "Item_Rupee_Blue": case "Item_Rupee_Red": case "Item_Rupee_Purple": case "Item_Rupee_Gold": {
+      // (rupees are no pouch item: the wallet's count; a full wallet keeps none, as the game does)
+      const was = b.rupees ?? null, now = a.rupees ?? null;
+      if (was === null || now === null) return seen("the rupees not known");
+      return now > was || (now === was && [99, 200, 500, 999].includes(now)) ? true : seen(`rupees ${was} -> ${now}`);
     }
     case "Item_TriforcePiece":
       return true;   // (no pouch count: the Checks page's mark is the piece, judged with it)

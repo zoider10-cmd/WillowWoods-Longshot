@@ -5,9 +5,10 @@
 // needs: rando_keys=2 rando_keyrings=1
 // pins: Lost Woods: Gold Skulltula, bean soil #1 = Item_Dungeon_SmallKey@ShadowTemple#1
 // within: 240
-import { damage, list, spawn } from "longshot/actors";
+import { damage, list } from "longshot/actors";
 import { state } from "longshot/game";
 import player from "longshot/player";
+import { pickUp } from "./dungeon_items_lib.ts";
 import { age, control, quiet, setFlag, go, holdings, judges, note, shot, soft, until, wait, type Holdings, type Step } from "./scn_lib.ts";
 
 type Check = { id: string; name: string; folder: string; ages: string; at: [number, number, number] };
@@ -18,7 +19,6 @@ const near = () => { const p = player.state()?.position; return p ? list({ near:
 const skull = () => near().find((a) => /^Enemy_/.test(a.type ?? "") && /Skulltula_Gold/i.test(a.type + (a.file ?? "")));
 let seen = new Set<string>();
 let before: Holdings | null = null;
-let spawned = "no answer";
 
 const steps: Step[] = [
   control(),
@@ -38,7 +38,7 @@ const steps: Step[] = [
   { say: "what is near noted", done: () => { seen = new Set(near().map((a) => a.key)); return true; } },
   soft({ say: "the Skulltula hit until it dies", done: () => {
     const s = skull(), m = me();
-    if (!s) return true;
+    if (!s || list({ file: RING, limit: 1 }).length) return true;   // (its ring lying: dead, its body still fading)
     if (m) damage(s.actor, 10, m.actor);
     return false;
   }, within: 15, anyMode: true }),
@@ -46,16 +46,11 @@ const steps: Step[] = [
   note("everything new near after it died", () => near().filter((a) => !seen.has(a.key)).map((a) => [a.type, a.file, a.position && [a.position.x, a.position.y, a.position.z].map((v) => +v.toFixed(1))])),
   note("the ring's actor anywhere in the map", () => list({ file: RING, limit: 8 }).map((a) => [a.key, a.position && [a.position.x, a.position.y, a.position.z].map((v) => +v.toFixed(1))])),
   shot("after-kill"),
-  // (can the ring's actor be made here at all?)
-  note("spawn of the ring's actor by the mod API", () => {
-    const p = player.state()?.position;
-    if (!p) return "no place";
-    try { spawn({ type: RING, position: { x: p.x + 1, y: p.y + 0.5, z: p.z } }).then((r: unknown) => { spawned = `made: ${JSON.stringify(r)}`; }, (e: unknown) => { spawned = `refused: ${e}`; }); return "asked"; } catch (e) { return `threw: ${e}`; }
-  }),
-  wait(3),
-  note("the ring's actor anywhere in the map, after the spawn", () => list({ file: RING, limit: 8 }).map((a) => [a.key, a.position && [a.position.x, a.position.y, a.position.z].map((v) => +v.toFixed(1))])),
-  note("what the spawn answered", () => spawned),
-  shot("after-spawn"),
+  // (bug 275 is fixed: the ring drops; the spawn probe that told the two apart is gone (2026-12-10). The ring picked up,
+  //  then judged: the probe judged it never picked up, a miss every run)
+  ...pickUp("the ring", () => { const a = list({ file: RING, limit: 1 })[0]; return a ? { key: a.key, file: RING, position: a.position } : null; }),
+  soft(control(1, 30)),
+  wait(2),
   ...judges("the Skulltula's ring", "Item_Dungeon_SmallKey", C.id, () => before),
 ];
 export default steps;

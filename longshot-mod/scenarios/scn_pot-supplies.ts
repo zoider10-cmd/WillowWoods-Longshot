@@ -1,6 +1,6 @@
 // Each supply a pot can hold, broken out of a pot with its holder held and room in it (scn_pot-nuts-bag, 2026-12-09: a nut
 // pot with the nut bag held dropped a green rupee). Market pots #1-#5 pinned to nuts, sticks, seeds, bombs and arrows; the
-// holders given first; for each pot: the new actors near it and the count before and after.
+// holders given first, then room made in each; for each pot: the new actors near it and the count before and after.
 // pins: Market: Pot #1 = TBox_DekuNutBundle
 // pins: Market: Pot #2 = Item_DekuStickBundle_Small
 // pins: Market: Pot #3 = Item_ScrubBusinessSeed
@@ -9,7 +9,7 @@
 // within: 400
 import { damage, list } from "longshot/actors";
 import { state } from "longshot/game";
-import { held } from "longshot/items";
+import { held, remove } from "longshot/items";
 import player from "longshot/player";
 import { age, control, quiet, give, go, judge, note, soft, until, wait, type Step } from "./scn_lib.ts";
 
@@ -26,6 +26,9 @@ function one(name: string, counted: string, word: string): Step[] {
   return [
     wait(4),
     go(C.name, C.folder, C.at, C.ages), soft(control(1, 30)), wait(2),
+    // (a holder given comes full (seeds 30, bombs 20, arrows 30): room made first, else the pot's supply can't come;
+    //  the overnight run 2026-12-09 saw 30 -> 30)
+    { say: `${name}: room made in the holder`, done: () => { for (let i = 0; i < 10 && (held(counted) ?? 0) > 0; i++) remove(counted); return true; } },
     { say: `${name}: what is near noted`, done: () => { seen = new Set(near().map((a) => a.key)); n0 = held(counted) ?? 0; return true; } },
     soft({ say: `${name}: hit until it breaks`, done: () => {
       const q = near().find((a) => a.file === C.potActor), m = list({ type: "Player", limit: 1 })[0];
@@ -34,6 +37,7 @@ function one(name: string, counted: string, word: string): Step[] {
       return false;
     }, within: 15, anyMode: true }),
     wait(4),
+    soft(control(1, 30)),   // (a first bag's "You got" words wait for A: the retest 2026-12-10 hung on the stick bag's)
     note(`${name} (${word}): new actors near, ${counted} before and after`, () => [near().filter((a) => !seen.has(a.key)).map((a) => a.file), n0, held(counted)]),
     judge(`${name}: the pot's ${word} came`, () => ((held(counted) ?? 0) > n0 || near().some((a) => !seen.has(a.key) && new RegExp(word).test(a.file ?? "")) ? true : `${counted} ${n0} -> ${held(counted)}, none lying`)),
   ];
