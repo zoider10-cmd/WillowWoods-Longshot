@@ -163,6 +163,7 @@ function payDebt(): void {
   let paid = 0;
   for (let i = 0; i < n; i++) { if (remove(PIECE)) paid++; else break; }
   if (!paid) return;
+  history.length = 0;   // (the snapshots counted the pieces just taken: a piece taken next would seem no rise; review F1)
   debt -= paid;
   keepDebt();
   log.info(`pieces: ${paid} pieces taken for the heart given too many (${debt} still owed)`);

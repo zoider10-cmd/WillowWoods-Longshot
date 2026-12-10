@@ -183,7 +183,7 @@ items = ["oot_is_piece", "oot_is_sun", "oot_is_ruto", "oot_is_container", "oot_p
          "oot_ruto_gives", "bug 4", "bug 31"]
 status = "ported"
 where = ["longshot-mod/willow-woods/src/pieces.ts"]
-note = "lying pieces, boss hearts, the sun's arrows and Ruto's Letter give the seed's item; no heal"
+note = "lying pieces, boss hearts, the sun's arrows and Ruto's Letter give the seed's item; no heal. Unlike Willow Woods, a heart the game made too many stays (MaxLife is denied) and is paid with the next pieces (heartDebt, bug 284)"
 
 [[row]]
 items = ["oot_fill_start", "oot_pickup_qol", "oot_fill_note", "bug 79", "oot_infinite_ammo", "rando_ammo_pickups",
