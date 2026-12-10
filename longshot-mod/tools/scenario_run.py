@@ -15,7 +15,8 @@ What it does, in a folder of its own for each run (<test copy>/scenario-runs/<ti
   5. The game closed (--keep: left running, and the next run uses it).
 A scenario's head says what it needs: "// needs: rando_x=1" (the seed's settings: else SKIP), "// pins: <check> = <item>"
 (an item the seed must put at a check: else SKIP), "// expect-log: <regex>" (a line of the game's log while it ran: else
-FAIL), "// expect-text: <words>" (the same, plain words: no regex), "// within: <s>" (the whole scenario's time, 180),
+FAIL), "// expect-text: <words>" (the same, plain words: no regex), "// refuse-log: <regex>" (a line the log must
+never say while it ran: else FAIL), "// within: <s>" (the whole scenario's time, 180),
 "// skip: <why>" (not run: SKIP with the reason).
 "{{check:<the Checks page's name>}}" in a scenario is that check's record from the seed (JSON).
 --make-seed: a scenario whose needs or pins the test profile's seed does not meet gets a seed of its own, made in the
@@ -106,9 +107,9 @@ GAME_OVERS = 3       # (Try Again pressed at most this many times in a scenario)
 def heads(text):
     """a scenario's head: {"needs": [(key, value)], "pins": [(check, item)], "expect-log": [regex], "expect-text":
     [words], "within": seconds, "skip": why or None}"""
-    out = {"needs": [], "pins": [], "expect-log": [], "expect-text": [], "within": 180, "skip": None}
+    out = {"needs": [], "pins": [], "expect-log": [], "expect-text": [], "refuse-log": [], "within": 180, "skip": None}
     for line in text.splitlines():
-        m = re.match(r"//\s*(needs|pins|expect-log|expect-text|within|skip):\s*(.+?)\s*$", line)
+        m = re.match(r"//\s*(needs|pins|expect-log|expect-text|refuse-log|within|skip):\s*(.+?)\s*$", line)
         if not m:
             continue
         kind, words = m.groups()
@@ -118,7 +119,7 @@ def heads(text):
             check, eq, item = words.rpartition("=")
             if eq and check.strip() and item.strip():
                 out["pins"].append((check.strip(), item.strip()))
-        elif kind in ("expect-log", "expect-text"):
+        elif kind in ("expect-log", "expect-text", "refuse-log"):
             out[kind].append(words)
         elif kind == "skip":
             out["skip"] = words
@@ -136,6 +137,10 @@ def missed(head, lines):
     for want in head.get("expect-text", []):
         if not any(want in ln for ln in lines):
             return "the log never said %r" % want
+    for bad in head.get("refuse-log", []):
+        said = [ln for ln in lines if re.search(bad, ln)]
+        if said:
+            return "the log said /%s/ %d times (first: %s)" % (bad, len(said), said[0].strip()[:160])
     return ""
 
 

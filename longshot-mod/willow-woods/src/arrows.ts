@@ -8,6 +8,7 @@
 import { flags, state, update } from "longshot/game";
 import { held } from "longshot/items";
 import log from "longshot/log";
+import { keptDoorFlag } from "./bosses.ts";
 
 export const ARROWS: readonly [string, string][] = [
   ["IsGet.Pouch_Range_BowAndArrow_Fire", "Item_Arrow_Fire"],
@@ -31,7 +32,12 @@ function step(): void {
   if (st.mode !== "play" || st.loading) return;
   const isSet = (f: string): boolean | null => { try { return flags.has(f) ? flags.get(f) !== 0 : null; } catch { return null; } };
   const count = (i: string): number | null => { try { return held(i); } catch { return null; } };
-  for (const f of strayArrows(isSet, count, shelves)) {
+  // (bug 288, 2026-12-10: Boss shuffle's door flag is a borrowed arrow flag (Light); while bosses.ts keeps it set in the
+  //  room Link was sent to, putting it out each second fought it, 1,632 times in one run, and for that frame the room's
+  //  request could send him on, bug 228's kind. So the kept flag is left.)
+  const keptFlag = keptDoorFlag();
+  const leave = keptFlag ? new Set([...shelves, keptFlag]) : shelves;
+  for (const f of strayArrows(isSet, count, leave)) {
     try { flags.set(f, 0); log.info(`arrows: ${f} put out (no such arrow held: a seed's borrowed flag)`); } catch { /* (next second) */ }
   }
 }

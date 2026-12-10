@@ -45,7 +45,7 @@ def test_scenario_heads_and_fill():
     import scenario_run as sr
     head = sr.heads("// needs: rando_a=1 rando_b=2\n// expect-log: pieces: \\S+ for X\n// within: 60\ncode")
     assert head == {"needs": [("rando_a", "1"), ("rando_b", "2")], "pins": [], "expect-log": ["pieces: \\S+ for X"],
-                    "expect-text": [], "within": 60.0, "skip": None}, head
+                    "expect-text": [], "refuse-log": [], "within": 60.0, "skip": None}, head
     assert sr.unmet(head["needs"], {"rando_a": "1", "rando_b": "2"}) == ""
     assert "rando_b=2 (the seed has 0)" in sr.unmet(head["needs"], {"rando_a": "1", "rando_b": "0"})
     checks = [{"name": "Piece of Heart, Lon Lon Ranch", "id": "88", "at": [1, 2, 3]}]
@@ -236,6 +236,10 @@ def test_heads_pins_expect_text_and_skip():
     assert sr.missed(head, lines) == "", "plain words found, brackets and all"
     assert "never said" in sr.missed(head, ["holders: bombs given"])
     assert "never said /a\\[/" in sr.missed({"expect-log": ["a\\["], "expect-text": []}, ["a"]), "expect-log is still a regex"
+    refuse = sr.heads("// refuse-log: put out .no such")
+    assert refuse["refuse-log"] == ["put out .no such"], refuse
+    assert sr.missed(refuse, ["arrows: x put out (no such arrow held)"]).startswith("the log said /put out .no such/ 1 times"), "a refused line fails"
+    assert sr.missed(refuse, ["arrows: nothing"]) == "", "no refused line: passes"
     assert sr.scenario_head("health-boss")["skip"], "scn_health-boss has never passed: skipped by its head"
 
 
