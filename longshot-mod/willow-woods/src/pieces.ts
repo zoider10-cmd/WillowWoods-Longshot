@@ -10,8 +10,15 @@
 // A lying piece still heals Link as it is taken (bug 4 again on Longshot): as Willow Woods's game code did (host/hos_main.c
 // oot_piece_heal), for NO_HEAL seconds after it his life is not let rise over what it was before (player.set; a hit
 // taken meanwhile stands, and a fairy or a potion in those seconds is taken back too).
+// A heart the game made can't be taken back: PlayerStatus.MaxLife is on Longshot's deny list (no mod writes it; the
+// overnight run 2026-12-09, items-pieces: most life 16 -> 20, "(refused)"). So a heart made too many (a boss's Heart
+// Container holding another item: four pieces' worth; the fourth lying piece: the one piece that was not Link's) is owed,
+// kept with the save slot ("heartDebt", in pieces), and paid with the next pieces Link holds: each is taken as soon as it
+// is held, so the pieces never reach a fourth and make another heart while any is owed. By the run's end his hearts are
+// right; only for a while he has one early.
 
-import { flags, state, update } from "longshot/game";
+import { state, update } from "longshot/game";
+import { save } from "longshot/storage";
 import { read } from "longshot/content";
 import { checked, grant, held, remove } from "longshot/items";
 import { notify } from "longshot/ui";
@@ -55,22 +62,32 @@ export interface Life { pieces: number | null; maxLife: number | null; fire: num
 export const FIRE = "Item_Arrow_Fire";
 export const LETTER = "Item_Bottle_Letter";
 export const PIECE = "Obj_Heart_Piece";
-const HEART = 4;            // (PlayerStatus.MaxLife counts quarter hearts)
-export const MAX_LIFE = "PlayerStatus.MaxLife";
+const HEART = 4;            // (PlayerStatus.MaxLife counts quarter hearts; a heart is four pieces too)
+export const DEBT_KEY = "heartDebt";
 
 /** What to put back, from what Link had before the check and has now; null while the game has given nothing yet.
- *  remove: an item to take; maxLife: the most life to set again (a heart the game made); pieces: the pieces to have
- *  again (the fourth piece made a heart: none is left to take). */
-export function undoOf(own: Own, before: Life, after: Life): { remove?: string; maxLife?: number; pieces?: number } | null {
+ *  remove: an item to take; owe: pieces owed for a heart the game made, which no mod may take back (a boss's heart:
+ *  four; the fourth piece: one, as the three Link held are in that heart). */
+export function undoOf(own: Own, before: Life, after: Life): { remove?: string; owe?: number } | null {
   const up = (a: number | null, b: number | null) => a !== null && b !== null && a > b;
   if (own === "held") return {};   // (the game gave nothing Longshot keeps)
-  if (own === "container") return before.maxLife !== null && after.maxLife === before.maxLife + HEART ? { maxLife: before.maxLife } : null;
+  if (own === "container") return before.maxLife !== null && after.maxLife === before.maxLife + HEART ? { owe: HEART } : null;
   if (own === "sun") return up(after.fire, before.fire) ? { remove: FIRE } : null;
   if (own === "letter") return up(after.letter, before.letter) ? { remove: LETTER } : null;
   if (up(after.pieces, before.pieces)) return { remove: PIECE };
   if (before.pieces !== null && before.pieces > 0 && after.pieces === 0 && before.maxLife !== null && after.maxLife === before.maxLife + HEART)
-    return { maxLife: before.maxLife, pieces: before.pieces };   // (the fourth: a heart made of them)
+    return { owe: 1 };   // (the fourth: a heart made of them)
   return null;
+}
+
+/** The debt in pieces kept with the slot: a whole number from 0, anything else none. */
+export function readDebt(v: unknown): number {
+  return typeof v === "number" && Number.isInteger(v) && v > 0 ? v : 0;
+}
+
+/** The pieces to take now: as many as are owed and held. */
+export function toPay(owed: number, held: number | null): number {
+  return held === null || held <= 0 || owed <= 0 ? 0 : Math.min(owed, held);
 }
 
 /** The banner's words for the seed's item (bug 229, the owner 2026-12-07: "Add a banner"): the get window still says the
@@ -126,6 +143,31 @@ let inPlay = 0;
 const waiting: { s: Swap; before: Life; at: number }[] = [];
 let noHeal: { until: number; held: number; name: string; told: boolean } | null = null;
 let seconds = 0;
+let debt = 0;
+
+function loadDebt(): void {
+  try { debt = readDebt(save.get(DEBT_KEY)); } catch (e) { debt = 0; log.warn(`pieces: the heart debt not read: ${e}`); }
+  if (debt) log.info(`pieces: ${debt} pieces owed for a heart given too many`);
+}
+
+function keepDebt(): void {
+  try { save.set(DEBT_KEY, debt); } catch (e) { log.warn(`pieces: the heart debt not kept: ${e}`); }
+}
+
+/** Takes the pieces owed that Link holds now (in play only: a remove is taken there). */
+function payDebt(): void {
+  let have: number | null = null;
+  try { have = held(PIECE); } catch { have = null; }
+  const n = toPay(debt, have);
+  if (!n) return;
+  let paid = 0;
+  for (let i = 0; i < n; i++) { if (remove(PIECE)) paid++; else break; }
+  if (!paid) return;
+  debt -= paid;
+  keepDebt();
+  log.info(`pieces: ${paid} pieces taken for the heart given too many (${debt} still owed)`);
+  try { notify("This Piece of Heart pays for a heart you got early.", { key: "willow-woods:heart-debt", seconds: BANNER_SECONDS }); } catch { /* (no HUD now) */ }
+}
 
 function onChecked(e: { id: string }): void {
   const s = swaps.get(e.id);
@@ -147,16 +189,10 @@ function putRight(w: { s: Swap; before: Life }, last: boolean): boolean {
   const done: string[] = [];
   try {
     if (undo?.remove) done.push(`${undo.remove} taken back${remove(undo.remove) ? "" : " (the game refused)"}`);
-    if (undo?.maxLife !== undefined) {
-      const ok = flags.set(MAX_LIFE, undo.maxLife);
-      done.push(`most life ${after.maxLife} -> ${undo.maxLife}${ok ? "" : " (refused)"}`);
-      const life = player.state()?.life;
-      if (ok && life !== undefined && life !== null && life > undo.maxLife) flags.set("PlayerStatus.Life", undo.maxLife);
-    }
-    if (undo?.pieces) {   // (no flag keeps the count, 2026-12-07: they are given again, after the heart is taken)
-      void grant(PIECE, { count: undo.pieces }).then((r) => log.info(`pieces: ${undo.pieces} pieces given again: ${r}`),
-        (e) => log.warn(`pieces: the ${undo.pieces} pieces not given again: ${e}`));
-      done.push(`${undo.pieces} pieces given again`);
+    if (undo?.owe) {
+      debt += undo.owe;
+      keepDebt();
+      done.push(`most life ${w.before.maxLife} -> ${after.maxLife} stands (no mod may lower it): ${undo.owe} pieces owed, ${debt} in all`);
     }
   } catch (e) { log.warn(`pieces: ${w.s.name}: ${e}`); }
   const f = familyOf(w.s.swap.gives);
@@ -208,6 +244,7 @@ function step(f: { dt: number }): void {
     history.push(now);
     if (history.length > HISTORY) history.shift();
   }
+  if (debt && frame % EVERY === 0 && inPlay >= AFTER && !waiting.length) payDebt();
   for (let i = waiting.length - 1; i >= 0; i--) {
     const w = waiting[i];
     const last = frame - w.at > WAIT_MAX;
@@ -223,6 +260,8 @@ export function startPieces(seedId: string, list: readonly Swap[], isProgressive
   progressive = isProgressive;
   swaps = new Map(list.map((s) => [s.id, s]));
   pouchWatched = list.filter((s) => BY_POUCH[s.swap.own] && s.at && s.folder);
+  loadDebt();
+  save.loaded.on(() => loadDebt());
   checked.on(onChecked);
   update.on(step);
   log.info(`pieces: ${list.length} checks give the seed's item in their own's place`);

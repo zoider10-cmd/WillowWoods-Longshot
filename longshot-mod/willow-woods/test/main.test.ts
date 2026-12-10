@@ -6,7 +6,7 @@ import { AT_ONCE, atBreak, bundleBagless, isOwnPot, NO_POUCH, placesOf, potDone,
 import { LIMIT, skipsFor } from "../src/skips.ts";
 import { HINT_ROW, hintRows } from "../src/hints.ts";
 import { areaMarks, byArea, chestFlag, pieceWords, piecesHeld, shelfDone, squareDown } from "../src/checklist.tsx";
-import { bannerWords, guardLife, takenByPouch, undoOf, type Life, type Swap } from "../src/pieces.ts";
+import { bannerWords, guardLife, readDebt, takenByPouch, toPay, undoOf, type Life, type Swap } from "../src/pieces.ts";
 import { counts, played, readStats } from "../src/stats.ts";
 import { barHeight, barOf, isFoe } from "../src/health.ts";
 import { bossName, heartsOf, shareOf } from "../src/bossbar.tsx";
@@ -214,7 +214,7 @@ export default {
     assert.deepEqual(toRestore("title", copies, now), [], "a Load goes through the title: another playthrough's");
     assert.deepEqual(toRestore("play", copies, now), []);
     assert.deepEqual(toRestore(null, copies, now), []);
-    assert.ok(RECORD_KEYS.includes("keysGiven") && RECORD_KEYS.includes("pedestal") && RECORD_KEYS.length === 10);
+    assert.ok(RECORD_KEYS.includes("keysGiven") && RECORD_KEYS.includes("pedestal") && RECORD_KEYS.length === 11 && RECORD_KEYS.includes("heartDebt"));
   },
   "a Gold Skulltula's dungeon item: its check found by where Link takes it (the map's was never ticked)": (game, assert) => {
     const MAP = "Item_Dungeon_Map_ForestTemple";
@@ -375,14 +375,27 @@ export default {
     const was: Life = { pieces: 1, maxLife: 12, fire: 0, letter: 0 };
     assert.equal(undoOf("piece", was, was), null, "nothing yet: wait");
     assert.deepEqual(undoOf("piece", was, { ...was, pieces: 2 }), { remove: "Obj_Heart_Piece" });
-    assert.deepEqual(undoOf("piece", { ...was, pieces: 3 }, { ...was, pieces: 0, maxLife: 16 }), { maxLife: 12, pieces: 3 }, "the fourth: the heart it made");
-    assert.deepEqual(undoOf("container", was, { ...was, maxLife: 16 }), { maxLife: 12 });
+    assert.deepEqual(undoOf("piece", { ...was, pieces: 3 }, { ...was, pieces: 0, maxLife: 16 }), { owe: 1 }, "the fourth: its heart stands (MaxLife is denied), one piece owed");
+    assert.deepEqual(undoOf("container", was, { ...was, maxLife: 16 }), { owe: 4 }, "a boss's heart: four pieces owed");
     assert.deepEqual(undoOf("held", was, was), {}, "an ocarina's held item or the sword's pick-up: nothing to take back, at once");
     assert.equal(undoOf("container", was, { ...was, maxLife: 12 }), null);
     assert.deepEqual(undoOf("sun", was, { ...was, fire: 1 }), { remove: "Item_Arrow_Fire" });
     assert.equal(undoOf("sun", { ...was, fire: 1 }, { ...was, fire: 1 }), null, "had them already: none taken");
     assert.deepEqual(undoOf("letter", was, { ...was, letter: 1 }), { remove: "Item_Bottle_Letter" });
     assert.equal(undoOf("piece", { ...was, pieces: null }, was), null, "not known: nothing taken");
+
+  },
+
+  "a heart given too many is paid with the next pieces held, before they make another": (game, assert) => {
+    assert.equal(toPay(1, 0), 0, "none held: wait");
+    assert.equal(toPay(1, 1), 1);
+    assert.equal(toPay(4, 2), 2, "a boss's heart: the two held now, two more later");
+    assert.equal(toPay(0, 3), 0, "nothing owed");
+    assert.equal(toPay(2, null), 0, "not known: nothing taken");
+    assert.equal(readDebt(3), 3);
+    assert.equal(readDebt(undefined), 0);
+    assert.equal(readDebt(-1), 0);
+    assert.equal(readDebt("2"), 0);
   },
 
   "the run's stats: time played in the world, said in words; kept stats read safely": (game, assert) => {

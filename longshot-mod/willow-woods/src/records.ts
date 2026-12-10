@@ -15,9 +15,9 @@ import { save } from "longshot/storage";
 import log from "longshot/log";
 
 /** Every storage.save key the mod keeps (doors.ts, gifts.ts, hints.ts, holders.ts, junk.ts, keys.ts, main.ts,
- *  pedestal.ts, pots.ts, staleguard.ts). */
+ *  pedestal.ts, pieces.ts, pots.ts, staleguard.ts). */
 export const RECORD_KEYS: readonly string[] = ["doors", "gifts", "hints", "skull-bombs", "junk", "keysGiven", "startGiven",
-  "pedestal", "pots", "heldItems"];
+  "pedestal", "pots", "heldItems", "heartDebt"];
 const EVERY = 30;   // (frames between two copies)
 
 /** The records to put back at a save.loaded seen in `mode`: only after a menu Save (paused), each copied record the
