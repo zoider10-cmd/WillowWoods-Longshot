@@ -6,7 +6,7 @@
 // within: 3000
 import { state } from "longshot/game";
 import player from "longshot/player";
-import { age, control, quiet, go, note, shot, soft, until, wait, type Step } from "./scn_lib.ts";
+import { age, control, quiet, go, note, pressUntil, shot, soft, until, wait, type Step } from "./scn_lib.ts";
 
 type Check = { id: string; name: string; folder: string; ages: string; at: [number, number, number] };
 const ALL = {{checks}} as Check[];
@@ -20,7 +20,9 @@ function visit(folder: string, who: "C" | "A"): Step[] {
   let t0 = 0;
   return [
     wait(3),   // (teleports spaced)
-    soft(go(c.name, c.folder, c.at, c.ages)),
+    soft({ ...go(c.name, c.folder, c.at, c.ages), within: 25 }),   // (short: words waiting on arrival are pressed through below, before the runner calls it hung)
+    // (an arrival that gives a gift at once (Sheik in the meadow as an adult) waits for a press: A through its words)
+    soft(pressUntil(`${label}: any words closed`, ["A"], () => state().mode === "play" && !state().loading, 2.5, 20)),
     { say: `${label}: in control within 22 s`, start: () => { t0 = Date.now(); }, done: () => {
       const st = state();
       if (st.mode === "play" && !st.loading) return true;
