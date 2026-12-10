@@ -25,6 +25,6 @@ const steps: Step[] = [
   until("in play", () => state().mode === "play" && !state().loading, 30),
   wait(1),
   ...one("Item_Boomerang"),
-  ...one("Item_Longshot"),
+  ...one("Item_Hammer"),   // (not the Longshot: with Progressive items on it becomes the Hookshot first, progressive.ts; the retest 2026-12-10)
 ];
 export default steps;

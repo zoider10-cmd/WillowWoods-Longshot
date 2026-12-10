@@ -15,6 +15,7 @@ type Check = { id: string; name: string; folder: string; ages: string; at: [numb
 const ALL = {{checks}} as Check[];
 const SHELVES = ALL.filter((c) => c.shelf && c.folder === "KokiriForest");
 const SHOP = SHELVES[0]?.at;
+const RUPEE_WORTH: Record<string, number> = { Rupee_Green: 1, Rupee_Blue: 5, Rupee_Red: 20, Rupee_Purple: 50, Rupee_Gold: 200 };
 let rupees: number | null = null;
 let forSale: string[] = [];
 let keeper: [number, number, number] | null = null;
@@ -31,8 +32,11 @@ const counter = (): [number, number, number] | null => {
 const steps: Step[] = SHOP ? [
   note("shelves for sale", () => (forSale = SHELVES.filter((c) => flag(c.shelf!.flag) !== 0).map((c) => c.id)).length),
   skipIf("every Kokiri shelf is bought in this save", () => forSale.length === 0),
-  note("rupees", () => (rupees = player.state()?.rupees ?? null)),
   age("child"),
+  // (a full wallet can't take a shelf's rupee: the keeper says "Actually..." and nothing is paid, the retest 2026-12-10;
+  //  the wallet halved first, room for any shelf and the rupees for its price)
+  { say: "room in the wallet", done: () => { const r = player.state()?.rupees ?? 0; return r <= 100 ? true : player.set({ rupees: 100 }); } },
+  note("rupees", () => (rupees = player.state()?.rupees ?? null)),
   go("the Kokiri shop", "KokiriForest", SHOP, "C"),
   wait(1),
   put(counter, "2 m from the shopkeeper"),
@@ -48,7 +52,10 @@ const steps: Step[] = SHOP ? [
   skipIf("no sale happened (rupees the same): the shop's screens went another way", () => player.state()?.rupees === rupees),
   until("one shelf's flag out", () => out().length === 1 || (out().length > 1 ? `${out().length} shelves out` : false), 15),
   note("the shelf bought", () => out().map((c) => `${c.name}: ${c.shelf!.item}`)),
-  until("its price paid", () => (rupees ?? 0) - (player.state()?.rupees ?? 0) === out()[0]?.shelf!.price, 5),
+  // (a shelf of rupees gives its own back after the price: the Red Rupee for 10, 100 -> 110, the retest 2026-12-10)
+  until("its price paid", () => { const sh = out()[0]?.shelf; if (!sh) return false;
+    const back = RUPEE_WORTH[sh.item.replace(/^(TBox|Item)_/, "")] ?? 0;
+    return (rupees ?? 0) - (player.state()?.rupees ?? 0) === sh.price - back; }, 5),
   go("Hyrule Field (out of the shop's map)", "HyruleField", [-152.2, 162.0, 266.6], "C"),
   go("the Kokiri shop", "KokiriForest", SHOP, "C"),
   wait(3),

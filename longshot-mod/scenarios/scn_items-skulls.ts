@@ -11,7 +11,7 @@
 // within: 900
 import { damage, list } from "longshot/actors";
 import player from "longshot/player";
-import { age, control, quiet, give, go, look, note, press, put, release, shot, soft, until, wait, holdings, judges, flag, type Holdings, type Step } from "./scn_lib.ts";
+import { done, age, control, quiet, give, go, look, note, press, put, release, shot, soft, until, wait, holdings, judges, flag, type Holdings, type Step } from "./scn_lib.ts";
 
 type Check = { id: string; name: string; folder: string; ages: string; at: [number, number, number]; face?: [number, number, number] };
 const ALL = {{checks}} as Check[];
@@ -29,13 +29,18 @@ const skull = () => {
   return p ? list({ typePrefix: "Enemy_", near: { position: p, within: 14 }, nearest: true, limit: 16 }).find((a) => /Skulltula_Gold/i.test(a.type + (a.file ?? ""))) : undefined;
 };
 
+/** a step passed at once when the check is done already (its drop taken as it fell) */
+function unlessDone(id: string, st: Step): Step {
+  return { ...st, done: () => (done(id) === true ? true : st.done ? st.done() : true) };
+}
+
 function one(folder: string, p: [number, number, number], item: string): Step[] {
   const c = at(folder, p);
   const label = `skull ${folder} ${p.join(",")} (${item})`;
   if (!c) return [note(`${label}: NO SKULLTULA CHECK AT THIS PLACE`, () => null)];
   let before: Holdings | null = null, seen = new Set<string>();
   let drop: { key: string; file: string; position?: { x: number; y: number; z: number } } | null = null;
-  const near = () => { const q = player.state()?.position; return q ? list({ near: { position: q, within: 15 }, limit: 128 }) : []; };
+  const near = () => { const q = player.state()?.position; return q ? list({ near: { position: q, within: 15 }, nearest: true, limit: 128 }) : []; };   // (nearest: past 128 actors the drop was cut off, the retest 2026-12-10)
   return [
     note(`== ${label}`, () => c.name),
     { say: `${label}: what Link holds before`, done: () => { before = holdings(); return true; } },
@@ -57,13 +62,13 @@ function one(folder: string, p: [number, number, number], item: string): Step[] 
     soft(control(1, 30)),
     soft(until(`${label}: its drop there`, () => {
       drop = near().find((a) => (a.file ?? "").startsWith(item)) ?? near().find((a) => !seen.has(a.key) && /^(Item|Weapon|Armor|TBox|Tbox|Obj_ArrowBundle)_?/i.test(a.file ?? "")) ?? null;
-      return !!drop;
+      return !!drop || done(c.id) === true;   // (taken at once as the Skulltula fell by Link: its check done, nothing to see)
     }, 10)),
     note(`${label}: what it dropped`, () => drop?.file ?? "nothing"),
     note(`${label}: everything new near`, () => near().filter((a) => !seen.has(a.key)).map((a) => [a.type, a.file, a.position && +a.position.y.toFixed(1)])),
     wait(1.5),
     soft(look(() => (drop?.position ? [drop.position.x, drop.position.y, drop.position.z] : c.at), `${label}'s drop`, 1.6, 0.6)), wait(0.7), shot(`${item}-drop`), release(),
-    soft(put(() => { const d = drop && list({ key: drop.key })[0]; return d?.position ? [d.position.x, d.position.y - 0.5, d.position.z] : null; }, "at the drop")),
+    soft(unlessDone(c.id, put(() => { const d = drop && list({ key: drop.key })[0]; return d?.position ? [d.position.x, d.position.y - 0.5, d.position.z] : null; }, "at the drop"))),
     wait(1), press("A"),
     wait(3), shot(`${item}-get`),
     soft(control(2, 40)),

@@ -405,6 +405,8 @@ export function didWhat(item: string, b: Holdings, a: Holdings): boolean | strin
       if (was === null || now === null) return seen("the rupees not known");
       return now > was || (now === was && [99, 200, 500, 999].includes(now)) ? true : seen(`rupees ${was} -> ${now}`);
     }
+    case "Item_Bottle":
+      return true;   // (Longshot reads an empty bottle as 0 held, holders.ts bottleCount: the Checks page's mark judges it)
     case "Item_TriforcePiece":
       return true;   // (no pouch count: the Checks page's mark is the piece, judged with it)
     default:

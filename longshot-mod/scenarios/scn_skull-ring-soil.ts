@@ -9,7 +9,7 @@ import { damage, list } from "longshot/actors";
 import { state } from "longshot/game";
 import player from "longshot/player";
 import { pickUp } from "./dungeon_items_lib.ts";
-import { age, control, quiet, setFlag, go, holdings, judges, note, shot, soft, until, wait, type Holdings, type Step } from "./scn_lib.ts";
+import { put, age, control, quiet, setFlag, go, holdings, judges, note, shot, soft, until, wait, type Holdings, type Step } from "./scn_lib.ts";
 
 type Check = { id: string; name: string; folder: string; ages: string; at: [number, number, number] };
 const C = ({{checks}} as Check[]).find((c) => c.folder === "LostWood" && c.name === "Gold Skulltula, bean soil #1")!;
@@ -48,6 +48,10 @@ const steps: Step[] = [
   shot("after-kill"),
   // (bug 275 is fixed: the ring drops; the spawn probe that told the two apart is gone (2026-12-10). The ring picked up,
   //  then judged: the probe judged it never picked up, a miss every run)
+  // (here the slide ran into the rock beside the soil: Link put on the ring from the open side, then the slide)
+  soft(put(() => { const a = list({ file: RING, limit: 1 })[0]; return a?.position ? [a.position.x + 0.4, a.position.y, a.position.z - 0.4] : null; }, "on the ring's open side")),
+  wait(1),
+  soft(control(1, 30)),   // (taken there at once: its words pressed through)
   ...pickUp("the ring", () => { const a = list({ file: RING, limit: 1 })[0]; return a ? { key: a.key, file: RING, position: a.position } : null; }),
   soft(control(1, 30)),
   wait(2),
