@@ -4,10 +4,12 @@ test copy, one part after another, and a summary for the morning in the main che
 1. "Go there" to every check as young Link, then as the adult (scn_goto-all-child, scn_goto-all-adult), Link kept alive;
 2. every test scenario in a row (each its own seed, as the runner makes them), but the long sweeps and the probes;
 3. a soak: an hour of area changes with the frame and audio logs on (scn_sound-leak-fast, twice), its slow frames counted;
-4. the seed maker with pairs of settings changed together, and random seed numbers (no game: the seed maker refuses
+4. the scenarios again on Longshot's newest main, built from source when main moved (the owner, 2026-12-10: "Yes" to a
+   main pass next to the release's), and what passes on the release but not on main;
+5. the seed maker with pairs of settings changed together, and random seed numbers (no game: the seed maker refuses
    while the test game is open, so last).
 
-  py -I longshot-mod/tools/overnight.py [--only goto,scenarios,soak,seeds]
+  py -I longshot-mod/tools/overnight.py [--only goto,scenarios,soak,main,seeds]
 
 Each part's whole output is kept beside the summary (share/overnight-<date>/<part>.txt). Nothing of the owner's is
 touched: the runner works in the test copy and protects the owner's profiles and the shared grant file.
@@ -34,7 +36,11 @@ SHARE = "C:/Users/beerc/Hookshot/share"
 #  environment settings, and two another session keeps)
 SKIP = {"goto-all-child", "goto-all-adult", "visit-all", "visit-adult", "goto-flagged", "save-probe", "keyring-icon-probe",
         "shelf-dungeon-look", "nut-room", "well-room5", "items-shelves", "minimap", "listen", "night-sound"}
-SKIP_PREFIX = ("sound-leak",)
+SKIP_PREFIX = ("sound-leak", "probe-gap")   # (the gap probes: long, run one by one)
+# (Longshot's newest main, built from source: the checkout fetched, the build kept while main stays where it was)
+LONGSHOT_SRC = "C:/Users/beerc/Tools/longshot-main-src/upstream-main"
+RELEASE = os.path.expandvars("%LOCALAPPDATA%/Longshot/data/versions/30d08cb4698413e0/Longshot.exe")
+MAIN_POINTER = TEST_COPY + "/longshot-main-latest.txt"   # ("<Longshot.exe> <sha>": the last main that built)
 PAIRS = ("rando_chests,rando_keys,rando_keyrings,rando_maps,rando_boss_keys,rando_entrances,rando_boss_shuffle,"
          "rando_shops,rando_skulltulas,rando_songs,rando_triforce_hunt,rando_progressive")
 
@@ -111,6 +117,52 @@ def runner(args, out, hours, env=None):
     return code, time.time() - t
 
 
+def main_build(log):
+    """Longshot.exe built from Longshot's newest main (origin/main fetched), made again only when main moved: (path, sha,
+    note). A main that does not build (a77bf898c on 2026-12-10 stopped in Longshot's own content crate) leaves the last
+    main that did, named in the note. The recipe of the bug 257 and #3719 A/Bs: git archive with its folder prefix,
+    the release's from-source, then a build of the scenario profile, into longshot-main-<sha>; MAIN_POINTER names the
+    last good one."""
+    def git(*a):
+        return subprocess.run(["git", "-C", LONGSHOT_SRC] + list(a), capture_output=True, text=True).stdout.strip()
+    subprocess.run(["git", "-C", LONGSHOT_SRC, "fetch", "-q", "origin"], capture_output=True)
+    sha = git("rev-parse", "origin/main")
+    good = open(MAIN_POINTER).read().split() if os.path.isfile(MAIN_POINTER) else []
+    last = (good[0], good[1]) if len(good) == 2 and os.path.isfile(good[0]) else (None, None)
+    if len(sha) != 40:
+        return last[0], last[1], "origin/main not read: the last main built"
+    if last[1] == sha:
+        return last[0], sha, ""
+    out = "%s/longshot-main-%s" % (TEST_COPY, sha[:9])
+    exe, archive = out + "/Longshot.exe", TEST_COPY + "/longshot-main-latest-src.tar.gz"
+    with open(log, "w", encoding="utf-8") as f:
+        steps = [["git", "-C", LONGSHOT_SRC, "archive", "--format=tar.gz", "--prefix=longshot-%s/" % sha, "-o", archive, sha],
+                 [RELEASE, "from-source", "--archive", archive, "--commit", sha, "--out", out, "--output", "text"],
+                 [exe, "build", "--profile", TEST_COPY + "/scenario-profile", "--output", "text"]]
+        if os.path.isdir(out):
+            subprocess.run(["cmd", "/c", "rmdir", "/s", "/q", out.replace("/", "\\")], capture_output=True)
+        for st in steps:
+            f.write("$ %s\n" % " ".join(st)); f.flush()
+            if subprocess.run(st, stdout=f, stderr=subprocess.STDOUT, timeout=3 * 3600).returncode != 0:
+                subprocess.run(["cmd", "/c", "rmdir", "/s", "/q", out.replace("/", "\\")], capture_output=True)
+                why = "main %s did not build (%s stopped; %s)" % (sha[:9], os.path.basename(st[0]), log)
+                return last[0], last[1], why + (": the last main built instead" if last[0] else "")
+    open(MAIN_POINTER, "w").write("%s %s\n" % (exe, sha))
+    if last[0] and "/longshot-main-" in last[0].replace("\\", "/"):   # (the one before, made by this: its room back)
+        subprocess.run(["cmd", "/c", "rmdir", "/s", "/q", os.path.dirname(last[0]).replace("/", "\\")], capture_output=True)
+    return exe, sha, ""
+
+
+def by_name(res):
+    """{scenario: PASS, FAIL or SKIP} from the runner's result lines"""
+    out = {}
+    for r in res:
+        w = r.split()
+        if len(w) >= 2:
+            out[w[1]] = w[0]
+    return out
+
+
 def results(path):
     text = open(path, encoding="utf-8", errors="replace").read()
     return [l for l in text.splitlines() if re.match(r"^(PASS|FAIL|SKIP) ", l)], text
@@ -118,7 +170,7 @@ def results(path):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--only", default="goto,scenarios,soak,seeds")
+    p.add_argument("--only", default="goto,scenarios,soak,main,seeds")
     p.add_argument("--name", default="", help="the summary's name after overnight- (the date when left out)")
     a = p.parse_args()
     parts = a.only.split(",")
@@ -154,7 +206,7 @@ def main():
             lines += ["- " + r[:300] for r in res if not r.startswith("PASS")]
             lines += ["- checks that left Link elsewhere: %d" % len(bad)] + ["  - " + str(x)[:300] for x in bad[:80]] + [""]
             write()
-    if "scenarios" in parts:
+    def scenario_groups():
         listed = subprocess.run([sys.executable, "-I", "tools/scenario_run.py", "--list"], cwd=MOD_REPO, capture_output=True,
                                 text=True, encoding="utf-8", errors="replace").stdout.splitlines()
         names = [l.split()[0] for l in listed if l.strip() and "(skipped" not in l]
@@ -163,18 +215,50 @@ def main():
         #  the overnight run 2026-12-09 ran them on the test profile's save, 3 pieces held, and they missed)
         empty = [n for n in names if wants_empty(n)]
         names = [n for n in names if n not in empty]
-        res, t0 = [], time.time()
         groups = [(g, []) for g in (names[i:i + SCENARIOS_A_GROUP] for i in range(0, len(names), SCENARIOS_A_GROUP))]
         groups += [([n], ["--saves", EMPTY]) for n in empty]
+        return names + empty, groups
+
+    def run_scenarios(label, prefix, longshot=None):
+        names, groups = scenario_groups()
+        res, t0 = [], time.time()
         for n, (group, extra) in enumerate(groups, 1):
-            wait_if_paused(folder, "the scenarios, group %d of %d" % (n, len(groups)))
-            out = os.path.join(folder, "scenarios-%02d.txt" % n)
-            runner(["tools/scenario_run.py", "--make-seed"] + extra + group, out, 1.5)
+            wait_if_paused(folder, "%s, group %d of %d" % (label, n, len(groups)))
+            out = os.path.join(folder, "%s-%02d.txt" % (prefix, n))
+            use = ["--longshot", longshot] if longshot else []
+            runner(["tools/scenario_run.py", "--make-seed"] + use + extra + group, out, 1.5)
             res += results(out)[0]
-        secs = time.time() - t0
+        return names, res, time.time() - t0
+
+    release = None
+    if "scenarios" in parts:
+        names, res, secs = run_scenarios("the scenarios", "scenarios")
+        release = by_name(res)
         passed = sum(1 for r in res if r.startswith("PASS"))
         lines += ["## Every scenario (%d of them, %d min): %d passed" % (len(names), secs // 60, passed), ""]
         lines += ["- " + r[:300] for r in res if not r.startswith("PASS")] + [""]
+        write()
+    if "main" in parts:
+        wait_if_paused(folder, "the build of Longshot's main")
+        exe, sha, note = main_build(os.path.join(folder, "main-build.txt"))
+        if note:
+            lines += ["Longshot's main: " + note, ""]
+        if not exe:
+            lines += ["## On Longshot's main: not run (no main built yet)", ""]
+        else:
+            names, res, secs = run_scenarios("the scenarios on main", "main", exe)
+            on_main = by_name(res)
+            passed = sum(1 for r in res if r.startswith("PASS"))
+            lines += ["## Every scenario on Longshot's main @ %s (%d min): %d of %d passed" % (sha[:9], secs // 60, passed, len(names)), ""]
+            if release is not None:
+                worse = sorted(n for n, r in release.items() if r == "PASS" and on_main.get(n) == "FAIL")
+                better = sorted(n for n, r in release.items() if r == "FAIL" and on_main.get(n) == "PASS")
+                lines += ["Passes on the release (4.1), fails on main: a change coming in Longshot's next release, or a new "
+                          "Longshot bug (run it again first: a scenario can miss once):", ""]
+                lines += ["- " + r[:300] for r in res if r.split()[1:2] and r.split()[1] in worse] or ["- none"]
+                lines += ["", "Fails on the release, passes on main: %s" % (", ".join(better) or "none"), ""]
+            else:
+                lines += ["- " + r[:300] for r in res if not r.startswith("PASS")] + [""]
         write()
     if "soak" in parts:
         env = dict(os.environ, HOS_FPS_LOG="1", HOS_AUDIO_STATS="1")
