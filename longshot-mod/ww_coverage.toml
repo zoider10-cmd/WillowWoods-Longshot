@@ -200,9 +200,9 @@ note = "the pedestal's check gives the seed's item"
 
 [[row]]
 items = ["oot_sword_drop_step", "bug 106", "bug 185"]
-status = "todo"
-where = ["longshot-mod/scenarios/scn_pedestal.ts"]
-note = "check: an adult without the sword holds one after the trip; only noted by scn_pedestal"
+status = "not-needed"
+where = []
+note = "not on Longshot: after the mod's own trip an adult who never got the Master Sword holds none, in hand or pouch (seen 2026-12-09, scn_pedestal from a new game)"
 
 [[row]]
 items = ["oot_dungeon_recent", "oot_dungeon_owner", "oot_keyring", "oot_keyring_rest", "oot_dungeon_item",
@@ -266,9 +266,9 @@ note = "pots come back after the area is left; a pot gives its item once"
 
 [[row]]
 items = ["hos_oot_drop_list", "oot_pot_bag_held", "oot_pot_look_answer", "bug 139"]
-status = "todo"
-where = []
-note = "check: a bag-giving pot once Link holds the bag (its get scene played until he left)"
+status = "ported"
+where = ["longshot-mod/willow-woods/src/pots.ts"]
+note = "no get scene plays again once the bag is held (seen 2026-12-09, scn_pot-bag); a nut pot dropped a green rupee with the bag held: its nuts are the mod's to give (bug 280)"
 
 [[row]]
 items = ["oot_family_levels_path", "oot_family_levels_refresh", "oot_tier_shelf_add", "oot_tier_shelf_of",
@@ -342,9 +342,9 @@ note = "the Scarecrow's Song given"
 
 [[row]]
 items = ["oot_gerudo_card", "bug 189", "rando_gerudo_card"]
-status = "todo"
+status = "cant"
 where = []
-note = "check: the fortress never asks for the Card; Willow Woods's game side asked for the seed's event"
+note = "the mod API has no way to play the seed's event or move a quest: flags.set of Step_SageOfSpirit is refused (2026-12-09, scn_gerudo-set). The Card found elsewhere does nothing; the guards turn friendly at the carpenters' rescue, the game's own. The logic never asks for the Card"
 
 [[row]]
 items = ["hos_oot_cct_speed", "patch_cct_speed", "rando_fast_crawl"]
