@@ -109,7 +109,11 @@ export function go(name: string, folder: string, at: [number, number, number], a
   let arrived = false, tries = 0, from: string | null = null, retry = 0, loaded = false;
   const once = (): void => {
     tries++; from = state().map; retry = now + 8; loaded = false;
-    goThere({ name, folder, ages, at }, { travel: true, arrive: () => { arrived = true; } });
+    // (a trip only from another map: in the area's own map Link is put at once, as the Checks page does. Each was a trip
+    //  from the area's way in, the owner 2026-12-09: "he should be able to go there instantly if the checks are in the
+    //  same area". A dungeon's or a grotto's map other than the area's own is still travelled from.)
+    const m = state().map, here = m === folder || m === `${folder}_Child` || m === `${folder}_Adult`;
+    goThere({ name, folder, ages, at }, { travel: !here, arrive: () => { arrived = true; } });
   };
   return {
     say: `go to ${name}`,
