@@ -1,0 +1,7 @@
+#!/bin/sh
+# After each commit in this worktree: the commit reviewed in the background (longshot-mod/tools/review_commit.py), its
+# report in the main checkout's share/reviews. Set for this worktree alone: git config --worktree core.hooksPath.
+# REVIEW_SKIP=1 skips it.
+top=$(git rev-parse --show-toplevel)
+py -I "$top/longshot-mod/tools/review_commit.py" --spawn "$(git rev-parse HEAD)" >/dev/null 2>&1 || true
+exit 0
