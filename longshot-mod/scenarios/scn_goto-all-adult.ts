@@ -3,7 +3,7 @@
 // leaves him elsewhere (fallen out of the map and brought back, in a wall, a scene that never ends) is listed; the run
 // goes on. Shop shelves share a place: one per shop. From a new game (--saves an empty saves folder).
 // within: 9000
-import { state } from "longshot/game";
+import { flags, state } from "longshot/game";
 import player from "longshot/player";
 import log from "longshot/log";
 import { age, control, quiet, go, note, pressUntil, soft, until, wait, type Step } from "./scn_lib.ts";
@@ -15,12 +15,17 @@ const ALL = ({{checks}} as Check[]).filter((c) => c.ages.includes(WHO) && !(WHO 
   .filter((c) => { const k = c.folder + c.at.join(","); if (seenAt.has(k)) return false; seenAt.add(k); return true; })
   .sort((a, b) => (a.folder < b.folder ? -1 : a.folder > b.folder ? 1 : 0));
 const bad: string[] = [];
+// (Link kept alive: 20 hearts, refilled before and after each trip. Enemies by a check and the crater's heat killed him
+//  in the first sweep, 2026-12-09, and each death was listed as the check's)
+const heal: Step = { say: "hearts full", done: () => { try { player.set({ life: flags.get("PlayerStatus.MaxLife") }); } catch { /* (not in play) */ } return true; }, anyMode: true };
 
 function one(c: Check, first: boolean): Step[] {
   return [
     ...(first ? [wait(6)] : []),   // (a new area: the teleports spaced; within it Link is put at once)
+    heal,
     soft({ ...go(c.name, c.folder, c.at, c.ages), within: 25 }),
     soft(pressUntil(`${c.folder} ${c.name}: any words closed`, ["A"], () => state().mode === "play" && !state().loading, 2.5, 20)),
+    heal,
     wait(4),
     { say: `${c.folder} ${c.name}: where Link is`, done: () => {
       const st = state(), p = player.state()?.position;
@@ -37,6 +42,7 @@ function one(c: Check, first: boolean): Step[] {
 
 const steps: Step[] = [
   control(), ...quiet(), age(WHO === "C" ? "child" : "adult"), control(),
+  { say: "20 hearts", done: () => flags.set("PlayerStatus.MaxLife", 80), within: 10 },
   until("in play", () => state().mode === "play" && !state().loading, 30),
   note("checks to go to", () => ALL.length),
   ...ALL.flatMap((c, i) => one(c, i === 0 || ALL[i - 1].folder !== c.folder)),

@@ -4,6 +4,9 @@ variant is made the way the scenario runner makes a scenario's seed (scenario_ru
 never the test profile or the owner's), and a variant that is not made is listed with the seed maker's last words.
 
   py -I tools/seed_stress.py [--test-copy F:/Games/longshot-ww-test] [--only rando_x=1 ...] [--keep]
+  py -I tools/seed_stress.py --pairs rando_a,rando_b,...      every two of those changed together (each to its first
+                                                              other value)
+  py -I tools/seed_stress.py --seeds 20                       the base settings with 20 random seed numbers
 
 Made seeds are deleted again unless --keep (each is about 1 GB)."""
 import argparse
@@ -41,15 +44,36 @@ def main():
     p.add_argument("--test-copy", default="F:/Games/longshot-ww-test")
     p.add_argument("--only", nargs="*", default=[])
     p.add_argument("--keep", action="store_true")
+    p.add_argument("--pairs", default="", help="settings, by commas: every two of them changed together")
+    p.add_argument("--seeds", type=int, default=0, help="the base settings with this many random seed numbers")
     a = p.parse_args()
     with open(os.path.join(a.test_copy, "profile", R.SEED_INI), encoding="utf-8-sig", errors="replace") as f:
         base = dict(line.strip().split("=", 1) for line in f if "=" in line)
-    todo = [tuple(x.split("=", 1)) for x in a.only] or variants(base)
+    todo = [(tuple(x.split("=", 1)),) for x in a.only]
+    if a.pairs:
+        keys = [k.strip() for k in a.pairs.split(",") if k.strip()]
+        other = {}
+        for k in keys:
+            alts = [v for kk, v in variants(base) if kk == k]
+            if alts:
+                other[k] = alts[0]
+            else:
+                print("%s: no other value to try (not in the base, or one value): left out" % k)
+        names = [k for k in keys if k in other]
+        todo += [((x, other[x]), (y, other[y])) for i, x in enumerate(names) for y in names[i + 1:]]
+    if a.seeds:
+        import random
+        rng = random.Random(20261209)
+        todo += [(("rando_seed", str(rng.randrange(1, 2 ** 31 - 1))),) for _ in range(a.seeds)]
+    if not todo:
+        todo = [((k, v),) for k, v in variants(base)]
     bad = []
-    for n, (key, value) in enumerate(todo, 1):
+    for n, needs in enumerate(todo, 1):
+        words = " ".join("%s=%s" % kv for kv in needs)
+        key, value = words, ""
         # (the key: hex, as the runner's own, the seed's number is taken from it)
-        group = {"key": hashlib.sha256(("stress %s=%s" % (key, value)).encode()).hexdigest()[:12], "needs": [(key, value)], "pins": [],
-                 "names": ["stress %s=%s" % (key, value)]}
+        group = {"key": hashlib.sha256(("stress %s" % words).encode()).hexdigest()[:12], "needs": list(needs), "pins": [],
+                 "names": ["stress %s" % words]}
         home = os.path.join(a.test_copy, R.SEEDS, group["key"])
         shutil.rmtree(home, ignore_errors=True)
         t = time.time()
@@ -59,13 +83,13 @@ def main():
         except SystemExit as e:
             words = str(e).strip().splitlines()
             said = "NOT MADE: " + " / ".join(w.strip() for w in words[-3:])[:400]
-            bad.append((key, value, said))
-        print("%2d/%d %s=%s (base %s): %s (%d s)" % (n, len(todo), key, value, base.get(key), said, time.time() - t), flush=True)
+            bad.append((words, said))
+        print("%2d/%d %s: %s (%d s)" % (n, len(todo), words, said, time.time() - t), flush=True)
         if not a.keep:
             shutil.rmtree(home, ignore_errors=True)
     print("%d of %d variants not made" % (len(bad), len(todo)))
-    for key, value, said in bad:
-        print("  %s=%s: %s" % (key, value, said))
+    for words, said in bad:
+        print("  %s: %s" % (words, said))
     return 1 if bad else 0
 
 
