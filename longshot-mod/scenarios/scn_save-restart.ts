@@ -10,11 +10,11 @@
 // within: 900
 import { state } from "longshot/game";
 import { held } from "longshot/items";
-import { save } from "longshot/storage";
+import { global, save } from "longshot/storage";
 import player from "longshot/player";
 import { checkDone } from "./src/checklist.tsx";
 import { PULL_SPOT, atSword } from "./src/swordpull.ts";
-import { age, control, quiet, go, judge, note, press, pressUntil, relaunch, shot, turn, until, wait, type Step } from "./scn_lib.ts";
+import { age, control, flag, quiet, go, judge, note, press, pressUntil, relaunch, shot, turn, until, wait, type Step } from "./scn_lib.ts";
 import { pot, type Check } from "./dungeon_items_lib.ts";
 
 const ALL = {{checks}} as Check[];
@@ -26,6 +26,9 @@ const menuTo = (label: string, downs: number): Step[] => [
   ...Array.from({ length: downs }, () => [press("Down"), wait(0.6)]).flat(),
   press("A"), wait(2), shot(`${label}-asked`),
 ];
+const CAP = ["CaptionData.SerialNumber", "CaptionData.Date.Hour", "CaptionData.Date.Minute", "CaptionData.Date.Second", "CaptionData.IsAutoSave", "CaptionData.SelectedSavePathIndex"];
+const caption = () => [save.slot(), ...CAP.map((n) => flag(n))];
+const kept = () => { try { return global.keys().filter((k) => k.startsWith("menuSave:")).map((k) => [k, (global.get(k) as { caption?: string } | null)?.caption]); } catch (e) { return String(e); } };
 const inPlay = (words: string, s = 60): Step => until(words, () => state().mode === "play" && !state().loading, s, true);
 
 const steps: Step[] = [
@@ -43,11 +46,15 @@ const steps: Step[] = [
   note("records made", records),
   judge("the records are made", () => { const r = records(); return r[2] === true && r[3] === true ? true : JSON.stringify(r); }),
   // (saved by the menu: System, Save, then Up to Save over the preselected Cancel; then time for the disk)
+  note("caption before the save", caption),
   ...menuTo("save", 0),
   press("Up"), wait(0.8), shot("save-confirm"),
   press("A"), wait(4), shot("save-done"),
   pressUntil("back in play after the save", ["B"], () => state().mode === "play", 2, 20),
+  note("caption right after the save", caption),
   wait(6), shot("before-restart"),
+  note("caption before the restart", caption),
+  note("menu-save copies kept", kept),
   note("records before the restart", records),
   relaunch(),
 ];
@@ -58,6 +65,8 @@ export const after: Step[] = [
   wait(5), shot("after-restart"),
   note("where, after the restart", () => [state().map, state().age, save.slot()]),
   note("records after the restart", records),
+  note("caption after the restart", caption),
+  note("menu-save copies kept", kept),
   note("the Boomerang, the pot's check", () => [held("Item_Boomerang"), checkDone(P.id)]),
   judge("an adult, as saved", () => (state().age === "adult" ? true : `the age is ${state().age}`)),
   judge("the Boomerang is still held", () => ((held("Item_Boomerang") ?? 0) > 0 ? true : "not held")),

@@ -1,7 +1,7 @@
 // A small key counted from outside its dungeon, then a menu save and a reload (bug 282, 2026-12-09: Longshot keeps no
 // storage.save data with a menu save; keys.ts adds a key for each done check its record does not have). The Forest
-// Temple's key from Goron City's chest #1: counted once; saved by the pause menu; the Title Screen, which goes straight
-// back into the save (Skip title); the count read again after the reload.
+// Temple's key from Goron City's chest #1: counted once; saved by the pause menu; the menu's Load of the top
+// (newest) save; the count read again after the reload.
 // pins: Goron City: Chest (blue rupee) #1 = Item_Dungeon_SmallKey@ForestTemple#3
 // needs: rando_keys=2 rando_keyrings=0
 // within: 400
@@ -30,8 +30,12 @@ const steps: Step[] = [
   ...menuTo("save", 0), press("Up"), wait(0.8), press("A"), wait(4), shot("saved"),
   pressUntil("back in play after the save", ["B"], () => state().mode === "play", 2, 20),
   wait(3), note("keys, slot, record after the save", now),
-  ...menuTo("title", 4),
-  pressUntil("the save loaded again", ["Up", "A"], () => state().mode === "play" && !state().loading, 3, 90),
+  // (loaded by the menu's Load, the top save: the newest. Through the Title Screen, skip-title loaded its own slot, an
+  //  older one, seen in scn_save-reload 2026-12-10)
+  ...menuTo("load", 1),
+  press("A"), wait(1.5), press("Up"), wait(0.8), press("A"), wait(2),
+  until("the load begun", () => state().mode !== "paused" || state().loading, 20, true),
+  until("the save loaded again", () => state().mode === "play" && !state().loading, 90, true),
   wait(8), shot("reloaded"),
   note("keys, slot, record after the reload", now),
   judge("the key is counted once", () => (flags.get(KEYS) === after ? true : `${after} before the save, ${flags.get(KEYS)} after the reload`)),

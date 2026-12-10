@@ -8,10 +8,20 @@
 // (scn_save-modes).
 // So the records are copied twice a second, and at a save.loaded with the game paused (a menu Save) each record the
 // store no longer has is put back, before the other modules read theirs: this starts first. A load through the title,
-// or a new game, forgets the copies. What it cannot mend: Longshot still writes none of them into the menu save's slot,
-// so a game started again later and that save loaded has them as of the slot's last autosave, or none.
-import { state, update } from "longshot/game";
-import { save } from "longshot/storage";
+// or a new game, forgets the copies.
+// (2026-12-10, scn_save-restart: Longshot still writes none of them into the menu save's slot, so a game started again
+// and that save loaded had none: the pot's check unticked, the pedestal's record gone, so either could give again. The
+// owner: "Yes build it". So at each menu save the copies are also kept in storage.global, which Longshot writes to the
+// disk by itself, under the slot's number with the save's mark (what the game saved of Link: rupees, most life and
+// magic). At a load through the title of that slot, if the mark is the same, each record the slot's data lacks is put
+// back: the same save, so the same records. Another save in that slot since (another mark) puts back nothing.
+// A menu save is seen by the game's save caption changing (its date, written with every save) with the pause menu
+// open (an autosave, in play, has Longshot's own data); the copy is kept under the slot once save.slot() changes to
+// it, seconds later (more than 2 s in the test copy), or after 20 s when the save went to the same slot. A copy filed
+// at once went under the old slot (seen 2026-12-10), where an older save with the same mark could take it. The caption can't be the mark: after a restart the game
+// holds another save's caption (seen in scn_save-restart's notes, 2026-12-10).)
+import { flags, state, update } from "longshot/game";
+import { global, save } from "longshot/storage";
 import log from "longshot/log";
 
 /** Every storage.save key the mod keeps (doors.ts, gifts.ts, hints.ts, holders.ts, junk.ts, keys.ts, main.ts,
@@ -27,7 +37,64 @@ export function toRestore(mode: string | null, copies: ReadonlyMap<string, unkno
   return [...copies.keys()].filter((k) => { const v = now(k); return v === null || v === undefined; });
 }
 
+/** What a menu save leaves in storage.global for its slot: the save's caption and the records as of the save. */
+export interface MenuSaveCopy { caption: string; records: Record<string, unknown> }
+export const menuSaveKey = (slot: number): string => `menuSave:${slot}`;
+
+/** The records to put back from a menu save's copy at a load through the title: only when the loaded save's caption is
+ *  the copy's (the same save), each record the slot's data lacks. */
+export function fromMenuSave(kept: unknown, caption: string | null, now: (key: string) => unknown): string[] {
+  if (!caption || !kept || typeof kept !== "object") return [];
+  const k = kept as Partial<MenuSaveCopy>;
+  if (k.caption !== caption || !k.records || typeof k.records !== "object") return [];
+  return Object.keys(k.records).filter((key) => RECORD_KEYS.includes(key) && k.records![key] !== null && k.records![key] !== undefined)
+    .filter((key) => { const v = now(key); return v === null || v === undefined || (isEmpty(v) && !isEmpty(k.records![key])); });
+}
+// (a module may start its record empty at the load: pots.ts's [] read as kept, and the pot's record was not put back,
+//  scn_save-restart 2026-12-10)
+const isEmpty = (v: unknown): boolean => (Array.isArray(v) ? v.length === 0 : !!v && typeof v === "object" && Object.keys(v).length === 0);
+
+// (no age: at the load Sequence_IsChildhood still reads the title's 1, the save's 0 set later; seen 2026-12-10)
+const MARK = ["PlayerStatus.CurrentRupee", "PlayerStatus.MaxLife", "PlayerStatus.MPMax"];
+const CAPTION = ["CaptionData.SerialNumber", "CaptionData.Date.Year", "CaptionData.Date.Month", "CaptionData.Date.Day",
+  "CaptionData.Date.Hour", "CaptionData.Date.Minute", "CaptionData.Date.Second"];
+/** The game's values of `names` as one text (null: one unread) */
+function read(names: readonly string[]): string | null {
+  const parts: number[] = [];
+  for (const n of names) {
+    let v: number | null = null;
+    try { v = flags.has(n) ? Number(flags.get(n)) : null; } catch { v = null; }
+    if (v === null || Number.isNaN(v)) return null;
+    parts.push(v);
+  }
+  return parts.join(".");
+}
+/** The just-written save's caption (it changes with every save) */
+const caption = (): string | null => read(CAPTION);
+/** What the game saved of Link, the same at the save and at its load: the save's mark */
+const mark = (): string | null => read(MARK);
+
 const copies = new Map<string, unknown>();
+let lastCaption: string | null | undefined;   // (undefined: not read since the last load)
+let keepAt = -1;   // (the second (clock) a seen menu save's copy is kept at; -1: none waiting)
+let clock = 0;
+let lastSlot: number | null | undefined;                              // (the frame a seen save's copy is kept at; -1: none waiting)
+
+// (2026-12-10, the test copy on Longshot 4.1: a menu save fires no save.loaded any more, so the save is seen by its
+//  caption: the game writes a new one with every save, a menu save's or an autosave's. Then the records as of now are
+//  kept for that slot; an autosave's slot gets Longshot's own data too, and fromMenuSave fills only what is missing.)
+function keepForRestart(): void {
+  let slot: number | null = null;
+  try { slot = save.slot(); } catch { slot = null; }
+  if (slot === null) return;
+  const m = mark();
+  if (!m) { log.warn(`records: a save to slot ${slot}: no copy kept (its mark unread)`); return; }
+  copy();
+  try {
+    global.set(menuSaveKey(slot), { caption: m, records: Object.fromEntries(copies) } as never);
+    log.info(`records: a save to slot ${slot}: ${copies.size} records kept for a restart (mark ${m})`);
+  } catch (e) { log.warn(`records: the save's copy not kept: ${e}`); }
+}
 let frame = 0;
 let lastMode: string | null = null;
 
@@ -47,14 +114,36 @@ export function startRecords(): void {
   save.loaded.on(() => {
     let mode: string | null = null;
     try { mode = state().mode; } catch { mode = null; }
-    if (mode !== "paused") { copies.clear(); return; }   // (a load through the title, or a new game: another playthrough)
-    const back = toRestore(mode, copies, (k) => { try { return save.get(k); } catch { return null; } });
+    const readRec = (k: string): unknown => { try { return save.get(k); } catch { return null; } };
+    let slot: number | null = null;
+    try { slot = save.slot(); } catch { slot = null; }
+    if (mode !== "paused") {   // (a load through the title, or a new game: another playthrough, or a menu save's)
+      copies.clear();
+      lastCaption = undefined; keepAt = -1; lastSlot = undefined;
+      if (slot === null) return;
+      let kept: unknown = null;
+      try { kept = global.get(menuSaveKey(slot)); } catch { kept = null; }
+      if (!kept) return;
+      const cap = mark();
+      const back = fromMenuSave(kept, cap, readRec);
+      const recs = (kept as MenuSaveCopy).records ?? {};
+      for (const k of back) {
+        try { save.set(k, recs[k] as never); } catch (e) { log.warn(`records: ${k} not put back from the menu save's copy: ${e}`); }
+      }
+      log.info(back.length
+        ? `records: slot ${slot} was a menu save (Longshot #3718): ${back.length} records put back from its copy (${back.join(", ")})`
+        : `records: slot ${slot}'s menu-save copy not used (its mark ${(kept as MenuSaveCopy).caption}, the save's ${cap}${cap === (kept as MenuSaveCopy).caption ? ", nothing missing" : ""})`);
+      return;
+    }
+    const back = toRestore(mode, copies, readRec);
     for (const k of back) {
       try { save.set(k, copies.get(k) as never); } catch (e) { log.warn(`records: ${k} not put back: ${e}`); }
     }
     if (back.length) log.info(`records: a pause-menu save handed the records over empty (Longshot #3718): ${back.length} put back (${back.join(", ")})`);
+
   });
-  update.on(() => {
+  update.on((f: { dt: number }) => {
+    clock += f.dt;
     let st;
     try { st = state(); } catch { return; }
     // (in play and in the pause menu, and at once as the menu opens: a record written in the half second before a
@@ -62,7 +151,20 @@ export function startRecords(): void {
     const opened = st.mode === "paused" && lastMode === "play";
     lastMode = st.mode;
     if (++frame % EVERY && !opened) return;
-    if ((st.mode === "play" || st.mode === "paused") && !st.loading) copy();
+    if ((st.mode === "play" || st.mode === "paused") && !st.loading) {
+      copy();
+      const cap = caption();
+      if (lastCaption === undefined) lastCaption = cap;
+      else if (cap && cap !== lastCaption) { lastCaption = cap; if (st.mode === "paused") keepAt = clock + 20; }
+      let slot: number | null = null;
+      try { slot = save.slot(); } catch { slot = null; }
+      if (lastSlot === undefined) lastSlot = slot;
+      else if (slot !== null && slot !== lastSlot) { lastSlot = slot; if (keepAt >= 0) keepAt = clock; }
+    }
+    if (keepAt >= 0 && clock >= keepAt && (st.mode === "play" || st.mode === "paused") && !st.loading) {
+      keepAt = -1;
+      keepForRestart();
+    }
   });
   log.info("records: the playthrough's records are kept through a pause-menu save");
 }
