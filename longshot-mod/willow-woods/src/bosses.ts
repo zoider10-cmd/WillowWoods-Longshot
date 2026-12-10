@@ -103,8 +103,10 @@ function watchDoor(): void {
   lastMap = st.map;
 }
 
-/** The boss doors' flag while it is kept set (Link in the boss room he was sent to), else null: arrows.ts leaves it. */
-export function keptDoorFlag(): string | null { return kept ? doorFlag : null; }
+/** The boss doors' flag while it is kept set (Link in the boss room he was sent to), or while a load is not yet decided
+ *  (the first frame in play after it: arrows.ts may run before watchDoor; the review of be2633c8), else null: arrows.ts
+ *  leaves it. watchDoor puts it out once decided when it should not stay. */
+export function keptDoorFlag(): string | null { return kept || loading || lastMap === null ? doorFlag : null; }
 
 /** Starts keeping the boss doors' flag (a seed with Boss shuffle). */
 export function startBossDoors(): void {
