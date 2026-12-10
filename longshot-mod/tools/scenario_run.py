@@ -523,6 +523,9 @@ class Verdict:
         elif kind in ("PASS", "FAIL", "SKIP"):
             if self.result is None:
                 self.result, self.why = kind, rest
+        elif kind == "RELAUNCH":
+            self.still_since = None
+            return ("RELAUNCH", 0)
         elif kind == "PRESS":
             buttons, _, frames = rest.partition(" ")
             return (buttons, int(frames or 6))
@@ -606,6 +609,11 @@ class Game:
             subprocess.Popen([self.longshot, "--profile", self.profile, "--output", "text", "mod", "run", ".", "--eval"],
                              cwd=self.dev, stdout=log, stderr=subprocess.STDOUT,
                              creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
+        return self.to_play(t0, said)
+
+    def to_play(self, t0, said):
+        """from boot to play: the intro pressed through, the title's Continue (none when the profile loads the newest
+        save itself)"""
         # (the test profile may skip the title and load the newest save itself, a setting of Longshot's the owner
         #  turned on 2026-12-08; then no A is pressed, which would act in play)
         at, seen, allowed = None, set(), False
@@ -627,6 +635,16 @@ class Game:
         out = self.bridge("wait", "in_play", "--timeout", "150", timeout=170)
         said("in play")
         time.sleep(2)   # (the map's first frames: the mod's scripts settle)
+        return out
+
+    def relaunch(self):
+        """the game started again by its builder (Longshot's `mod relaunch`, as the Insert menu's Restart now: a new
+        process on the same arguments and log), then brought into play; what the bridge said"""
+        t0 = time.time()
+        said = lambda what: print("    %5.1f s  %s (after the relaunch)" % (time.time() - t0, what), flush=True)
+        out = self.bridge("relaunch", "--timeout", "300", timeout=330)
+        said("relaunched: %s" % (out[-200:] or "ok"))
+        self.to_play(t0, said)
         return out
 
     def stop(self):
@@ -779,6 +797,10 @@ def run_one(game, name, ini, checks, out_dir, seed=None, items=None):
         f.write(text)
     with open(os.path.join(game.dev, "scn_go.ts"), "w", encoding="utf-8", newline="\n") as f:
         f.write('import { run } from "./scn_lib.ts";\nimport steps from "./scn_%s.ts";\nrun("%s", steps);\n' % (name, run))
+    # (a scenario's part after the game is started again: its `after` steps, run under the same name once in play)
+    with open(os.path.join(game.dev, "scn_go_after.ts"), "w", encoding="utf-8", newline="\n") as f:
+        f.write('import { run } from "./scn_lib.ts";\nimport * as scn from "./scn_%s.ts";\n'
+                'run("%s", ((scn as { after?: unknown }).after ?? []) as Parameters<typeof run>[1]);\n' % (name, run))
     for _ in range(40):   # (the mod reloads as its folder changes: the eval waits for it)
         if sum("reloading (its files changed)" in ln for ln in game.lines()) > reloads:
             break
@@ -800,6 +822,15 @@ def run_one(game, name, ini, checks, out_dir, seed=None, items=None):
                 continue
             if m:
                 ask = v.line(m.group(1), time.time())
+                if ask and ask[0] == "RELAUNCH":
+                    # (the scenario asks for the game started again: relaunched, in play, then its `after` steps)
+                    game.relaunch()
+                    time.sleep(3)
+                    said = game.bridge("eval", "-f", "scn_go_after.ts", timeout=60)
+                    if "threw" in said or "rror" in said:
+                        v.result, v.why = "FAIL", "the part after the relaunch did not start: " + said[-300:]
+                    v.notes.append("relaunched; the part after it started")
+                    break
                 if ask:
                     game.bridge("press", ask[0], "--frames", str(ask[1]), timeout=60)
         seen = len(lines)

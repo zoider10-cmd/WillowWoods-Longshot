@@ -43,6 +43,13 @@ export function wait(s: number): Step {
   return { say: `wait ${s} s`, start: () => { until = now + s; }, done: () => now >= until, within: s + 5, anyMode: true };
 }
 
+/** the game started again (2026-12-10: Longshot's `mod relaunch`, the Insert menu's Restart now): the runner restarts
+ *  it, brings it into play (the profile loads the newest save, or the title's Continue), then runs the scenario's
+ *  exported `after` steps under the same name. The last step of a scenario's first part. */
+export function relaunch(): Step {
+  return { say: "the game started again", start: () => say("RELAUNCH"), done: () => false, within: 900, anyMode: true };
+}
+
 /** a step done when `test` is true (a string from it: failed, why); `anyMode`: started in a scene or a talk too */
 export function until(words: string, test: () => boolean | string, within = 20, anyMode = false): Step {
   return { say: words, done: test, within, anyMode };
