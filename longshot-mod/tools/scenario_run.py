@@ -662,7 +662,11 @@ def prepare(test_copy, saves, installed, source=None):
             shutil.copytree(os.path.join(src_profile, name), os.path.join(profile, name),
                             ignore=shutil.ignore_patterns("willow-woods") if name == "mods" else None)
     shutil.copytree(saves or os.path.join(test_copy, "profile", "saves"), os.path.join(profile, "saves"))
-    shutil.rmtree(dev, ignore_errors=True)
+    for _ in range(60):   # (the game before may still be closing and hold its files: two runs in a row, 2026-12-09)
+        shutil.rmtree(dev, ignore_errors=True)
+        if not os.path.exists(dev):
+            break
+        time.sleep(0.5)
     shutil.copytree(os.path.join(src_profile, "mods", "willow-woods"), dev)
     if not installed:
         shutil.rmtree(os.path.join(dev, "src"))

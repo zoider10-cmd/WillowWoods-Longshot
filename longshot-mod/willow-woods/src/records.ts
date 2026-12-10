@@ -29,7 +29,11 @@ export function toRestore(mode: string | null, copies: ReadonlyMap<string, unkno
 
 const copies = new Map<string, unknown>();
 let frame = 0;
+let lastMode: string | null = null;
 
+// (a record is never cleared to null by the modules that keep one: each writes an array, an object or true. So a
+//  missing value is the store's empty handover, never a record taken away, and a copy is only ever replaced by a newer
+//  value: the review of cd3a5eb1, F2)
 function copy(): void {
   for (const k of RECORD_KEYS) {
     let v: unknown;
@@ -51,10 +55,14 @@ export function startRecords(): void {
     if (back.length) log.info(`records: a pause-menu save handed the records over empty (Longshot #3718): ${back.length} put back (${back.join(", ")})`);
   });
   update.on(() => {
-    if (++frame % EVERY) return;
     let st;
     try { st = state(); } catch { return; }
-    if (st.mode === "play" && !st.loading) copy();
+    // (in play and in the pause menu, and at once as the menu opens: a record written in the half second before a
+    //  menu save was otherwise put back as it was before it, and a key counted again: the review of cd3a5eb1, F1)
+    const opened = st.mode === "paused" && lastMode === "play";
+    lastMode = st.mode;
+    if (++frame % EVERY && !opened) return;
+    if ((st.mode === "play" || st.mode === "paused") && !st.loading) copy();
   });
   log.info("records: the playthrough's records are kept through a pause-menu save");
 }
