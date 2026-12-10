@@ -36,7 +36,11 @@ SHARE = "C:/Users/beerc/Hookshot/share"
 #  environment settings, and two another session keeps)
 SKIP = {"goto-all-child", "goto-all-adult", "visit-all", "visit-adult", "goto-flagged", "save-probe", "keyring-icon-probe",
         "shelf-dungeon-look", "nut-room", "well-room5", "items-shelves", "minimap", "listen", "night-sound"}
-SKIP_PREFIX = ("sound-leak", "probe-gap")   # (the gap probes: long, run one by one)
+SKIP_PREFIX = ("sound-leak", "probe-")   # (the probes: long, run one by one)
+# (the boss tests other than Gohma: drafts that fail until each boss's last blow is found (share/design-boss-tests.md);
+#  up to 25 min each, twice a night with the main pass: run one by one until they pass. The review of 083e0f42)
+SKIP |= {"boss-king-dodongo", "boss-barinade", "boss-phantom-ganon", "boss-volvagia", "boss-morpha", "boss-bongo-bongo",
+         "boss-twinrova", "boss-gohma-rewards"}
 # (Longshot's newest main, built from source: the checkout fetched, the build kept while main stays where it was)
 LONGSHOT_SRC = "C:/Users/beerc/Tools/longshot-main-src/upstream-main"
 RELEASE = os.path.expandvars("%LOCALAPPDATA%/Longshot/data/versions/30d08cb4698413e0/Longshot.exe")
@@ -143,7 +147,12 @@ def main_build(log):
             subprocess.run(["cmd", "/c", "rmdir", "/s", "/q", out.replace("/", "\\")], capture_output=True)
         for st in steps:
             f.write("$ %s\n" % " ".join(st)); f.flush()
-            if subprocess.run(st, stdout=f, stderr=subprocess.STDOUT, timeout=3 * 3600).returncode != 0:
+            try:
+                code = subprocess.run(st, stdout=f, stderr=subprocess.STDOUT, timeout=3 * 3600).returncode
+            except subprocess.TimeoutExpired:   # (the review of bf244473: uncaught, it stopped the whole night)
+                f.write(chr(10) + "(stopped after 3 hours)" + chr(10))
+                code = -1
+            if code != 0:
                 subprocess.run(["cmd", "/c", "rmdir", "/s", "/q", out.replace("/", "\\")], capture_output=True)
                 why = "main %s did not build (%s stopped; %s)" % (sha[:9], os.path.basename(st[0]), log)
                 return last[0], last[1], why + (": the last main built instead" if last[0] else "")
@@ -238,6 +247,16 @@ def main():
         lines += ["## Every scenario (%d of them, %d min): %d passed" % (len(names), secs // 60, passed), ""]
         lines += ["- " + r[:300] for r in res if not r.startswith("PASS")] + [""]
         write()
+    if "soak" in parts:
+        env = dict(os.environ, HOS_FPS_LOG="1", HOS_AUDIO_STATS="1")
+        for n in (1, 2):
+            wait_if_paused(folder, "soak %d" % n)
+            out = os.path.join(folder, "soak-%d.txt" % n)
+            code, secs = runner(["tools/scenario_run.py", "--saves", EMPTY, "sound-leak-fast"], out, 1, env)
+            res, text = results(out)
+            scan = [l.strip() for l in text.splitlines() if re.search(r"log scan|^\s+(WARN|ERROR|FAULT|SLOW)", l)]
+            lines += ["## Soak %d (%d min)" % (n, secs // 60), ""] + ["- " + r[:300] for r in res] + ["  - " + s[:300] for s in scan[:15]] + [""]
+            write()
     if "main" in parts:
         wait_if_paused(folder, "the build of Longshot's main")
         exe, sha, note = main_build(os.path.join(folder, "main-build.txt"))
@@ -260,16 +279,6 @@ def main():
             else:
                 lines += ["- " + r[:300] for r in res if not r.startswith("PASS")] + [""]
         write()
-    if "soak" in parts:
-        env = dict(os.environ, HOS_FPS_LOG="1", HOS_AUDIO_STATS="1")
-        for n in (1, 2):
-            wait_if_paused(folder, "soak %d" % n)
-            out = os.path.join(folder, "soak-%d.txt" % n)
-            code, secs = runner(["tools/scenario_run.py", "--saves", EMPTY, "sound-leak-fast"], out, 1, env)
-            res, text = results(out)
-            scan = [l.strip() for l in text.splitlines() if re.search(r"log scan|^\s+(WARN|ERROR|FAULT|SLOW)", l)]
-            lines += ["## Soak %d (%d min)" % (n, secs // 60), ""] + ["- " + r[:300] for r in res] + ["  - " + s[:300] for s in scan[:15]] + [""]
-            write()
     if "seeds" in parts:
         for label, args, hours in (("pairs of settings", ["--pairs", PAIRS], 4), ("random seeds", ["--seeds", "20"], 2)):
             wait_if_paused(folder, "the seed maker, %s" % label)
