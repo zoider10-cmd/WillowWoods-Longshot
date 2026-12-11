@@ -42,7 +42,10 @@ let since = EVERY;
 let said = "";
 let bools: boolean | null = null;   // (the Bools' byte checked against the game's own values: once)
 
-update.on((f) => {
+/** The song given to a save without one from now on: a look every EVERY seconds in play. */
+export function startSong(): void {
+  log.info("free scarecrow: on (a save without a song of its own is given L R L R L)");
+  update.on((f) => {
   since += f.dt;
   if (since < EVERY) return;
   since = 0;
@@ -64,4 +67,5 @@ update.on((f) => {
     log.warn(`free scarecrow: ${e}`);
     since = -30;   // (a fault: not again for half a minute)
   }
-});
+  });
+}

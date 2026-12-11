@@ -42,11 +42,19 @@ function stage(): void {
   }
 }
 let stageOk = false;
-update.on(stage);
+let on = false;
 
+/** Young Link's tunics from now on: the names kept, and the tunic worn read as his age's. */
+export function startTunics(): void {
+  on = true;
+  log.info("tunics: on (young Link's own actor of the tunic worn)");
+  update.on(stage);
+}
+
+// (the site is heard from the start, as a mod's hooks are placed at its load; it does nothing until startTunics)
 let said = 0;
 listen("tunics.equipText", (a) => {
-  if (Number(a.hash) >>> 0 !== EQUIP_ARMOR) return;
+  if (!on || Number(a.hash) >>> 0 !== EQUIP_ARMOR) return;
   const at = Number(a.text);
   try {
     const now = text(at), age = state().age, want = nameFor(now, age);

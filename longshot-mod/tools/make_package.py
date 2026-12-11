@@ -33,7 +33,7 @@ REPO = os.path.dirname(HERE)
 TOOLS = ("longshot_play.py", "seed_builder.py", "update_check.py", "longshot_seed.py", "seed_to_mod.py", "skip_table.py", "make_exefs_patches.py", "exefs_patches.toml", "ring_fix.py", "vine_catch.py", "map_pictures.py")
 # (Willow Woods's map picture finder, beside map_pictures.py in the package: the repository's nx2)
 NX2 = ("map_assets.py", "wheel_assets.py")
-MODS = ("willow-woods", "willow-woods-wheel", "willow-woods-boots", "willow-woods-settings", "willow-woods-start", "willow-woods-crawl", "willow-woods-scarecrow", "willow-woods-pots", "willow-woods-clock", "willow-woods-quests", "willow-woods-tunics",
+MODS = ("willow-woods", "willow-woods-patches", "willow-woods-fixes", "willow-woods-settings", "willow-woods-start",
         "willow-woods-seed-script")   # (the seed mod's script: copied into each seed's mod, longshot_seed.give_seed_mod)
 # (a mod's folders that are this PC's alone: the seed's data and the map pictures, made of the game; the API's types and
 # the tests, a developer's; a code patch's file, written again by its tool as the mods are installed)

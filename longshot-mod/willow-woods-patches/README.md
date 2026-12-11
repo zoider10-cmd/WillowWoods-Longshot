@@ -1,13 +1,17 @@
-# Willow Woods: code patches (Longshot mod, an option)
+# Willow Woods: code patches (Longshot mod)
 
-The R wheel fix (`../willow-woods-wheel`, bug 57) and the day and night fix (`../willow-woods-clock`, bug 58) as one
-mod: `exefs/<main's build id>.ips` with both instructions, made by `python -I ../tools/make_exefs_patches.py
-willow-woods-patches exefs` from the same rows of `../tools/exefs_patches.toml` (its `[[joined]]` entry), so the two
-can never say different things.
+Willow Woods's changes to the game's own instructions, as one mod: `exefs/<main's build id>.ips`, made by
+`python -I ../tools/make_exefs_patches.py willow-woods-patches exefs` from `../tools/exefs_patches.toml` (its
+`[[joined]]` entry: the rows of the three patches it is made of, in their order, so they can never differ):
 
-Longshot asks the player to accept each mod with code patches once, and again whenever its code changes. These two
-always go together and rarely change, so as one mod they ask once instead of twice. It is installed only by
-`longshot_seed.py --one-patch-mod`, which turns the two separate mods off beside it (one word written by two mods is
-not wanted); without that option the separate mods stay as they were. See `../REVIEW-BRANCH.md`.
+- the R item wheel opens when Link holds one usable item (bug 57; the table's `willow-woods-wheel` rows);
+- the day goes on past 15:00 before Zelda's escape has played (bug 58; `willow-woods-clock`);
+- young Link may wear the Iron and Hover Boots and the Goron and Zora Tunics, and the Equipment page lets him pick a
+  tunic (`willow-woods-tunics`: the boots' patch with the tunics let through too). Whether he has them to wear is the
+  seed's (Either age's items, Either age's tunics); his look in a tunic is the game fixes mod's (`../willow-woods-fixes`).
+
+Longshot asks the player to accept a mod with code patches once, and again whenever its code changes. Until
+2026-12-10 these were three mods (and the boots a fourth, its patch the tunics' without the tunics): one mod is one
+Allow, and they rarely change.
 
 Longshot and its mod API are by the MagicBeanDev team and Longshot's contributors (GPL-3.0-or-later).

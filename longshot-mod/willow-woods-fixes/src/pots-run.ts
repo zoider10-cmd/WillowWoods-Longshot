@@ -7,7 +7,6 @@
 
 import { flags, state, update } from "longshot/game";
 import { read, write } from "longshot/memory";
-import { json } from "longshot/files";
 import log from "longshot/log";
 import { inFolder, makeWhole, type Mem } from "./pots.ts";
 
@@ -38,9 +37,9 @@ function broken(id: string): boolean {
   try { return flags.placement(id) === true; } catch { return false; }
 }
 
-const name = "pots";   // (a name built, not written out: mod check asks a written path to be in the folder)
-json(`data/${name}.json`).then((v) => {
-  pots = (v ?? {}) as Record<string, string[]>;
+/** The pots of the shuffle (the seed's: {folder: [pot ids]}) made whole from now on, once Link has left their area. */
+export function startPots(of: Record<string, string[]>): void {
+  pots = of;
   log.info(`pots come back: ${Object.values(pots).reduce((n, l) => n + l.length, 0)} pots in ${Object.keys(pots).length} areas`);
   update.on((f) => {
     let st: { map: string | null; mode: string };
@@ -61,4 +60,4 @@ json(`data/${name}.json`).then((v) => {
       log.info(`pots come back: left ${left.join(", ")}: ${n} broken pots whole again`);
     } catch (e) { log.warn(`pots come back: ${e}`); }
   });
-}, () => log.info("pots come back: no data/pots.json (the seed has no pots of the shuffle)"));
+}

@@ -13,7 +13,10 @@ import { ANCHOR, FASTER, between, isCrawl, snapshotFor, type P } from "./crawl.t
 let was: boolean | null = null;
 let said = false;
 
-update.on(() => {
+/** Link crawls faster from now on: the snapshot published as he starts and stops crawling. */
+export function startCrawl(): void {
+  log.info(`fast crawl: on (${FASTER} times as fast through a crawlspace)`);
+  update.on(() => {
   const me = list({ type: "Player" })[0];
   const body = me ? (animation(me.actor) ?? []).find((a) => a.slot === 0)?.name : null;
   let now = false;
@@ -26,4 +29,5 @@ update.on(() => {
   was = now;
   publish(snapshotFor(now));
   if (now && !said) { said = true; log.info(`fast crawl: Link crawls (${body}): ${FASTER} times as fast`); }
-});
+  });
+}

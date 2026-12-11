@@ -99,53 +99,49 @@ def test_set_mods():
     profile = {"mods": [{"id": "local/willow-woods-seed-old", "path": "mods/x", "on": True},
                         {"id": "willowwoods/willow-woods", "path": "mods/willow-woods", "on": False, "granted": ["storage"]},
                         {"id": "other/mod", "path": "mods/other", "on": True}]}
-    have = {"willow-woods", "willow-woods-wheel", "willow-woods-boots"}
+    profile["mods"] += [{"id": "willowwoods/child-boots", "path": "mods/willow-woods-boots", "on": True},
+                        {"id": "willowwoods/fast-crawl", "path": "mods/willow-woods-crawl", "on": False, "granted": ["hooks.change"]}]
+    have = {"willow-woods", "willow-woods-patches", "willow-woods-fixes"}
     mods = longshot_seed.set_mods(profile, False, have)["mods"]
     by = {m["id"]: m for m in mods}
     assert mods[0] == {"id": "willowwoods/seed", "path": "mods/willow-woods-seed", "on": True}
     assert "local/willow-woods-seed-old" not in by, "a Willow Woods seed of before is taken out of the list"
     assert by["willowwoods/willow-woods"]["on"] is True and by["willowwoods/willow-woods"]["granted"] == ["storage"]
     assert by["other/mod"]["on"] is True, "another mod is left"
-    assert by["willowwoods/wheel-fix"]["on"] is True
-    clock = {m["id"]: m for m in longshot_seed.set_mods(profile, False, have | {"willow-woods-clock"})["mods"]}
-    assert clock["willowwoods/day-clock"]["on"] is True, "the day's 15:00 fix: always on, as the wheel's"
-    assert by["willowwoods/child-boots"]["on"] is False, "the boots' patch with Either age's items alone"
+    assert by["willowwoods/code-patches"]["on"] is True and by["willowwoods/game-fixes"]["on"] is True, "both always on"
+    assert "willowwoods/child-boots" not in by and "willowwoods/fast-crawl" not in by, "the mods they were made of: out"
     assert "willowwoods/seed-settings" not in by, "a mod the profile has no folder of is not listed"
-    assert {m["id"]: m for m in longshot_seed.set_mods(profile, True, have)["mods"]}["willowwoods/child-boots"]["on"] is True
-    have_crawl = have | {"willow-woods-crawl"}
-    crawl = lambda setting: {m["id"]: m for m in longshot_seed.set_mods(profile, None, have_crawl, setting)["mods"]}["willowwoods/fast-crawl"]["on"]
-    assert crawl(True) is True and crawl(False) is False, "the crawl's mod on with Link crawls faster alone"
-    assert crawl(None) is False, "no setting known: a mod not listed before starts off"
-    song = lambda setting: {m["id"]: m for m in longshot_seed.set_mods(profile, None, have | {"willow-woods-scarecrow"}, None, setting)["mods"]}["willowwoods/free-scarecrow"]["on"]
-    assert song(True) is True and song(False) is False and song(None) is False, "the song's mod on with Free Scarecrow's Song alone"
-    have_tunics = have | {"willow-woods-tunics"}
-    tun = lambda items, setting: {m["id"]: m["on"] for m in longshot_seed.set_mods(profile, items, have_tunics, tunics=setting)["mods"]}
-    assert tun(True, True) == tun(False, True) and tun(True, True)["willowwoods/child-tunics"] is True
-    assert tun(True, True)["willowwoods/child-boots"] is False, "the tunics' patch holds the boots': the boots' mod off beside it"
-    assert tun(True, False)["willowwoods/child-boots"] is True and tun(True, False)["willowwoods/child-tunics"] is False
-    assert "willow-woods-tunics" in longshot_seed.PATCH_MODS and "willow-woods-boots" in longshot_seed.PATCH_MODS
+    assert [m["id"] for m in longshot_seed.set_mods(profile, None, have)["mods"]][-2:] == ["willowwoods/code-patches", "willowwoods/game-fixes"]
+    assert longshot_seed.PATCH_MODS == ("willow-woods-patches",)
     import tempfile
     with tempfile.TemporaryDirectory() as d:
         assert longshot_seed.scarecrow_free(d) is False
         open(os.path.join(d, "scarecrow_free.txt"), "w").close()
         assert longshot_seed.scarecrow_free(d) is True
     assert longshot_seed.scarecrow_free(os.path.join(d, "gone")) is None
-    pots_on = lambda setting: {m["id"]: m for m in longshot_seed.set_mods(profile, None, have | {"willow-woods-pots"}, None, None, setting)["mods"]}["willowwoods/pots-return"]["on"]
-    assert pots_on(True) is True and pots_on(False) is False, "the pots' mod on for a seed with pots"
     with tempfile.TemporaryDirectory() as d:
-        seed, mod = os.path.join(d, "seed"), os.path.join(d, "willow-woods-pots")
+        seed = os.path.join(d, "seed")
         os.makedirs(seed)
-        os.makedirs(mod)
         with open(os.path.join(seed, "checks.txt"), "w", encoding="utf-8") as f:
             f.write("# head\nKakariko Village|Pot #17|KakarikoVillage|A|1 2 3|-|c2924ed4052c6496|Item_Token_Gold\n"
                     "Market|Pot #29|Market|C|1 2 3|-|b8084eb27380ee0e|Item_Scale_Gold\nMarket|A chest|Market|C|1 2 3|-|00000000000000a1|X\n")
         with open(os.path.join(seed, "pot_looks.txt"), "w", encoding="utf-8") as f:
             f.write("# head\nObj_PotR403|c2924ed4052c6496|Obj_Pot_A_08|\nObj_PotR383|b8084eb27380ee0e|Obj_Pot_A_08|\n")
-        assert longshot_seed.write_pots(mod, seed) is True
+        assert longshot_seed.write_fixes(seed, {"rando_fast_crawl": "1", "rando_ganon_bridge": "1"}) == ["crawl", "pots", "steps"]
         import json
-        with open(os.path.join(mod, "data", "pots.json"), encoding="utf-8") as f:
-            assert json.load(f) == {"KakarikoVillage": ["c2924ed4052c6496"], "Market": ["b8084eb27380ee0e"]}
-        assert longshot_seed.write_pots(os.path.join(d, "none"), seed) is None, "no such mod in the profile"
+        with open(os.path.join(seed, "data", "fixes.json"), encoding="utf-8") as f:
+            assert json.load(f) == {"crawl": True, "scarecrow": False, "tunics": False,
+                                    "pots": {"KakarikoVillage": ["c2924ed4052c6496"], "Market": ["b8084eb27380ee0e"]},
+                                    "steps": {"bridge": 1, "medallions": 6, "gate": False}}
+        os.remove(os.path.join(seed, "pot_looks.txt"))
+        assert longshot_seed.fixes_of({"rando_ageless_tunics": "1"}, seed) == {"crawl": False, "scarecrow": False, "tunics": False,
+                                                                              "pots": None, "steps": None}, "no actor of his tunic: the tunics off"
+        actor = os.path.join(seed, *longshot_seed.TUNIC_ACTOR.split("/"))
+        os.makedirs(os.path.dirname(actor))
+        open(actor, "wb").close()
+        assert longshot_seed.fixes_of({"rando_ageless_tunics": "1"}, seed)["tunics"] is True
+        assert longshot_seed.write_fixes(os.path.join(d, "none"), {}) == [], "no seed's folder: nothing written"
+
 
 
 def test_start_items():
@@ -287,7 +283,7 @@ def test_first_run_lists_no_seed():
     by = {m["id"]: m for m in longshot_seed.set_mods(profile, None, have)["mods"]}
     assert "willowwoods/seed" not in by, "no seed is made yet: its mod is not listed"
     assert by["local/willow-woods-seed-old"]["on"] is True, "and another seed is left as it is"
-    assert by["willowwoods/child-boots"]["on"] is True, "the boots' patch left as it was"
+    assert "willowwoods/child-boots" not in by, "a mod of before is out of the list, a seed made or not"
     assert "willowwoods/seed-settings" not in by and "willowwoods/start-items" not in by, "the pages are mods no more"
 
 
@@ -632,10 +628,6 @@ def test_steps():
     assert longshot_seed.steps_of({"rando_ganon_bridge": "2", "rando_bridge_medallions": "2", "rando_letter": "2"}) ==         {"bridge": 2, "medallions": 4, "gate": True}
     assert longshot_seed.steps_of({"rando_ganon_bridge": "1", "rando_letter": "1"}) == {"bridge": 1, "medallions": 6, "gate": False},         "Letter shuffled is the seed maker's alone"
     assert longshot_seed.steps_of({"rando_ganon_bridge": "7"})["bridge"] == 0
-    profile = {"mods": []}
-    have = {"willow-woods", "willow-woods-quests"}
-    on = lambda steps: {m["id"]: m for m in longshot_seed.set_mods(profile, None, have, None, None, None, steps)["mods"]}["willowwoods/story-steps"]["on"]
-    assert on(True) is True and on(False) is False
 
 
 def test_left_out():
@@ -1132,11 +1124,12 @@ def test_exefs_patches():
     }
     table = make_exefs_patches.load()
     assert make_exefs_patches.mods(table[2]) == list(before) + ["willow-woods-patches"], "every code patch mod has its rows"
-    # (the joined mod's file: the wheel's word, then the clock's, in one IPS32 file)
+    # (the joined mod's file: the wheel's word, then the clock's, then the tunics' (the boots' with the tunics), in one
+    # IPS32 file: the only code patch mod a profile has since 2026-12-10)
     one = make_exefs_patches.ips_for("willow-woods-patches", build, table)
-    assert one == b"IPS32" + bytes.fromhex(before["willow-woods-wheel"])[5:-4] + bytes.fromhex(before["willow-woods-clock"])[5:-4] + b"EEOF"
+    assert one == b"IPS32" + b"".join(bytes.fromhex(before[m])[5:-4] for m in ("willow-woods-wheel", "willow-woods-clock", "willow-woods-tunics")) + b"EEOF"
     before["willow-woods-patches"] = one.hex()
-    assert set(longshot_seed.PATCH_MODS) == set(before), "the seed maker writes every mod's file"
+    assert longshot_seed.PATCH_MODS == ("willow-woods-patches",), "the seed maker writes the one mod's file"
     for mod, hexed in before.items():
         assert make_exefs_patches.ips_for(mod, build, table).hex() == hexed, mod
         assert make_exefs_patches.ips_for(mod, build.lower(), table).hex() == hexed, "a build id in either case"
@@ -1166,31 +1159,24 @@ def test_exefs_patches():
     assert {"make_exefs_patches.py", "exefs_patches.toml"} <= set(make_package.TOOLS), "the package's seed maker writes the files"
 
 
-def test_one_patch_mod():
-    # (--one-patch-mod: the wheel's and the clock's patches as one mod, one acceptance; off by default, and then nothing
-    # changes from the install of before: the joined mod is neither copied nor listed)
+def test_fewer_mods():
+    # (2026-12-10, the owner: fewer mods installed. The copy puts the code patches and game fixes mods in, with the
+    # patch file, and takes the mods they were made of out of a profile that has them)
     repo = os.path.join(HERE, "..")
-    profile = {"mods": []}
     with tempfile.TemporaryDirectory() as d:
         mods_dir = os.path.join(d, "mods")
+        for _id, folder in longshot_seed.OLD_MODS:
+            os.makedirs(os.path.join(mods_dir, folder))
+        os.makedirs(os.path.join(mods_dir, "someone-elses"))
         done = longshot_seed.copy_mods(repo, mods_dir)
-        assert "willow-woods-patches" not in done and {"willow-woods-wheel", "willow-woods-clock"} <= set(done)
-        have = set(os.listdir(mods_dir))
-        on = {m["id"]: m["on"] for m in longshot_seed.set_mods(json.loads(json.dumps(profile)), False, have)["mods"]}
-        assert on["willowwoods/wheel-fix"] is True and on["willowwoods/day-clock"] is True and "willowwoods/code-patches" not in on
-        done = longshot_seed.copy_mods(repo, mods_dir, one_patch_mod=True)
-        assert "willow-woods-patches" in done and "willow-woods-wheel" not in done and "willow-woods-clock" not in done
+        assert done == ["willow-woods", "willow-woods-patches", "willow-woods-fixes"]
+        assert sorted(os.listdir(mods_dir)) == ["someone-elses", "willow-woods", "willow-woods-fixes", "willow-woods-patches"]
         assert os.listdir(os.path.join(mods_dir, "willow-woods-patches", "exefs")) == ["E0F3CCFAF50065AE4EA01EB5AEB13B1A45DA3348.ips"]
-        have = set(os.listdir(mods_dir))
-        on = {m["id"]: m["on"] for m in longshot_seed.set_mods(json.loads(json.dumps(profile)), False, have)["mods"]}
-        assert on["willowwoods/code-patches"] is True, "the joined mod on"
-        assert on["willowwoods/wheel-fix"] is False and on["willowwoods/day-clock"] is False, "never beside the two it holds"
-        # (the option dropped: the joined mod taken out of the profile, the two on again)
-        longshot_seed.copy_mods(repo, mods_dir)
-        have = set(os.listdir(mods_dir))
-        assert "willow-woods-patches" not in have
-        on = {m["id"]: m["on"] for m in longshot_seed.set_mods(json.loads(json.dumps(profile)), False, have)["mods"]}
-        assert on["willowwoods/wheel-fix"] is True and on["willowwoods/day-clock"] is True
+        assert os.path.isfile(os.path.join(mods_dir, "willow-woods-fixes", "rules.toml"))
+        assert os.path.isfile(os.path.join(mods_dir, "willow-woods-fixes", "sites.toml"))
+        assert not os.path.exists(os.path.join(mods_dir, "willow-woods-fixes", "test")), "tests stay out of a profile"
+        assert longshot_seed.retire_old_mods(mods_dir) == [], "once"
+
 
 
 def ts_const(source, name):

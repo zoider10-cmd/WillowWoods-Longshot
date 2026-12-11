@@ -76,16 +76,15 @@ multiplayer = "all"
 [game]
 builds = ["*"]
 """
-MODS = (("willowwoods/willow-woods", "willow-woods"), ("willowwoods/wheel-fix", "willow-woods-wheel"),
-        ("willowwoods/child-boots", "willow-woods-boots"), ("willowwoods/fast-crawl", "willow-woods-crawl"),
-        ("willowwoods/free-scarecrow", "willow-woods-scarecrow"), ("willowwoods/pots-return", "willow-woods-pots"),
-        ("willowwoods/day-clock", "willow-woods-clock"), ("willowwoods/story-steps", "willow-woods-quests"),
-        ("willowwoods/child-tunics", "willow-woods-tunics"), ("willowwoods/code-patches", "willow-woods-patches"))
-# (the wheel's and the clock's patches as one mod, so a profile asks for one acceptance instead of two: copied only
-# with --one-patch-mod, and then the two it is made of are listed off. Without it, it is not copied, and a copy of
-# before is taken out of the profile, so the separate mods are on as they always were)
-ONE_PATCH_MOD = "willow-woods-patches"
-JOINED = ("willow-woods-wheel", "willow-woods-clock")
+MODS = (("willowwoods/willow-woods", "willow-woods"), ("willowwoods/code-patches", "willow-woods-patches"),
+        ("willowwoods/game-fixes", "willow-woods-fixes"))
+# (the mods the code patches and game fixes mods were made of, until 2026-12-10, the owner: "condensing the amount of
+# mods installed". A profile that has them: their lines out of profile.json and their folders out of its mods folder,
+# each written by this tool alone (retire_old_mods))
+OLD_MODS = (("willowwoods/wheel-fix", "willow-woods-wheel"), ("willowwoods/child-boots", "willow-woods-boots"),
+            ("willowwoods/fast-crawl", "willow-woods-crawl"), ("willowwoods/free-scarecrow", "willow-woods-scarecrow"),
+            ("willowwoods/pots-return", "willow-woods-pots"), ("willowwoods/day-clock", "willow-woods-clock"),
+            ("willowwoods/story-steps", "willow-woods-quests"), ("willowwoods/child-tunics", "willow-woods-tunics"))
 # (the settings' and the starting items' pages: their mod.toml files declare the seed builder's rows, and the values
 # are the seed builder's own, PICKED in the seed maker's folder. They are no longer mods of the profile: in Longshot's
 # menu their drop-downs could not be opened, and reading their 130 rows ran Longshot's menu past its time each frame,
@@ -97,7 +96,7 @@ RANDO = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__))
 # (the code patch mods, whose IPS files tools/make_exefs_patches.py writes from tools/exefs_patches.toml as they are
 # copied: the tunics' is the boots' patch with the tunics let through too. One table since 2026-12-08: before, each had
 # its own maker, make_wheel_patch.py and the others, now kept as wrappers of it)
-PATCH_MODS = ("willow-woods-wheel", "willow-woods-boots", "willow-woods-clock", "willow-woods-tunics", ONE_PATCH_MOD)
+PATCH_MODS = ("willow-woods-patches",)
 # (the seed's actor of young Link's plain tunic, the newest of his tunics' actors: a seed made with Either age's tunics
 # has it, tools/rando/rando_seed.py TUNIC_CHILD)
 TUNIC_ACTOR = "romfs/Pack/Actor/Armor_Child_Normal.pack.zs"
@@ -466,19 +465,6 @@ def pots_of(seed_dir):
     return out
 
 
-def write_pots(pots_mod, seed_dir):
-    """the pots mod's data/pots.json from the seed: whether the seed has pots of the shuffle (None: no seed's folder or
-    no such mod in the profile)"""
-    if not os.path.isdir(seed_dir) or not os.path.isdir(pots_mod):
-        return None
-    pots = pots_of(seed_dir)
-    os.makedirs(os.path.join(pots_mod, "data"), exist_ok=True)
-    with open(os.path.join(pots_mod, "data", "pots.json"), "w", encoding="utf-8", newline="\n") as f:
-        json.dump(pots, f, separators=(",", ":"))
-        f.write("\n")
-    return bool(pots)
-
-
 def qol_of(ini):
     """the three settings the script mod carries out itself (its src/qol.ts), as its data/qol.json has them"""
     number = lambda key: int(ini.get(key, "0")) if ini.get(key, "0").isdigit() else 0
@@ -496,16 +482,26 @@ def steps_of(ini):
             "gate": number("rando_letter") == 2}
 
 
-def write_steps(steps_mod, ini):
-    """data/steps.json of the story steps mod, from the seed's settings; whether the mod has work (None: no mod)"""
-    if not os.path.isdir(steps_mod):
-        return None
+def fixes_of(ini, seed_dir):
+    """the game fixes mod's choice for a seed (its src/choose.ts reads it): Link crawls faster, Free Scarecrow's Song,
+    young Link's tunics (with the seed's actor of his tunic), the pots of the shuffle and the story steps' settings
+    (null when neither is on)"""
     steps = steps_of(ini)
-    os.makedirs(os.path.join(steps_mod, "data"), exist_ok=True)
-    with open(os.path.join(steps_mod, "data", "steps.json"), "w", encoding="utf-8", newline="\n") as f:
-        json.dump(steps, f)
+    return {"crawl": ini.get("rando_fast_crawl") == "1", "scarecrow": bool(scarecrow_free(seed_dir)),
+            "tunics": ini.get("rando_ageless_tunics") == "1" and os.path.isfile(os.path.join(seed_dir, *TUNIC_ACTOR.split("/"))),
+            "pots": pots_of(seed_dir) or None, "steps": steps if steps["bridge"] or steps["gate"] else None}
+
+
+def write_fixes(seed_dir, ini):
+    """the seed mod's data/fixes.json (fixes_of): written at each start, new seed or kept; the fixes on, by name"""
+    if not os.path.isdir(seed_dir):
+        return []
+    fixes = fixes_of(ini, seed_dir)
+    os.makedirs(os.path.join(seed_dir, "data"), exist_ok=True)
+    with open(os.path.join(seed_dir, "data", "fixes.json"), "w", encoding="utf-8", newline="\n") as f:
+        json.dump(fixes, f, separators=(",", ":"))
         f.write("\n")
-    return bool(steps["bridge"] or steps["gate"])
+    return [k for k in ("crawl", "scarecrow", "tunics", "pots", "steps") if fixes[k]]
 
 
 def write_qol(script_mod, ini):
@@ -617,44 +613,25 @@ def seed_flags(ini, seed_dir):
     return out
 
 
-def set_mods(profile, ageless_items, have, crawl=None, scarecrow=None, pots=None, steps=None, tunics=None, colours=None):
+def set_mods(profile, ageless_items, have, colours=None):
     """profile.json's list as the seed asks: the seed's mod first and on, other Willow Woods seeds off, each Willow Woods
-    mod the profile has (have: their folders) on, the boots' with Either age's items alone, the crawl's with Link crawls
-    faster alone, the song's with Free Scarecrow's Song alone, the story steps' with Ganon's Castle bridge or Kakariko
-    gate Open alone, the tunics' with a seed of Either age's tunics alone, and then the boots' off: its patch is in the
-    tunics' (crawl, scarecrow, pots, steps, tunics None: left as it is). The colours' mod (COLOURS_MOD) last, on, when
-    colours is true; out of the list when false, or when the profile has it no more. The granted lists are kept."""
+    mod the profile has (have: their folders) on (which game fixes are on is the seed's: write_fixes), the mods they were
+    made of (OLD_MODS) out of the list. The colours' mod (COLOURS_MOD) last, on, when colours is true; out of the list
+    when false, or when the profile has it no more. The granted lists are kept."""
     mods = list(profile.get("mods", []))
     if ageless_items is not None:   # (a seed is made: its mod first and on, the seeds' entries of before out)
         mods = [m for m in mods if m.get("id") != SEED_MOD[0] and not str(m.get("id", "")).startswith(OLD_SEED_IDS)]
         mods.insert(0, {"id": SEED_MOD[0], "path": SEED_MOD[1], "on": True})
+    old = {mod_id for mod_id, _folder in OLD_MODS}
+    mods = [m for m in mods if m.get("id") not in old]
     for mod_id, folder in MODS:
         if folder not in have:
             continue
-        was = next((m for m in mods if m.get("id") == mod_id), None)
-        if folder == "willow-woods-boots":
-            on = ageless_items if ageless_items is not None else bool(was and was.get("on"))
-            if tunics:
-                on = False
-        elif folder == "willow-woods-tunics":
-            on = tunics if tunics is not None else bool(was and was.get("on"))
-        elif folder == "willow-woods-crawl":
-            on = crawl if crawl is not None else bool(was and was.get("on"))
-        elif folder == "willow-woods-scarecrow":
-            on = scarecrow if scarecrow is not None else bool(was and was.get("on"))
-        elif folder == "willow-woods-pots":
-            on = pots if pots is not None else bool(was and was.get("on"))
-        elif folder == "willow-woods-quests":
-            on = steps if steps is not None else bool(was and was.get("on"))
-        elif folder in JOINED:
-            on = ONE_PATCH_MOD not in have   # (its words are in the joined mod's file: never both on)
-        else:
-            on = True
         entry = next((m for m in mods if m.get("id") == mod_id), None)
         if entry is None:
-            mods.append({"id": mod_id, "path": "mods/" + folder, "on": on})
+            mods.append({"id": mod_id, "path": "mods/" + folder, "on": True})
         else:
-            entry["on"] = on
+            entry["on"] = True
     if colours is not None or COLOURS_MOD[1].split("/")[-1] not in have:
         # (its line kept as Longshot left it, moved last: a player's "off" in the Mods tab stays. A line Longshot marked
         # "copied" is one it found unlisted (list_mods took it out at each Play before 2026-12-08): on again, as picked)
@@ -668,9 +645,9 @@ def set_mods(profile, ageless_items, have, crawl=None, scarecrow=None, pots=None
     return profile
 
 
-def list_mods(profile_path, mods_dir, ageless_items, crawl=None, scarecrow=None, pots=None, steps=None, tunics=None, colours=None):
+def list_mods(profile_path, mods_dir, ageless_items, colours=None):
     """profile.json's list set for the Willow Woods mods the profile has (set_mods), the file before kept beside it.
-    ageless_items None: no seed is made yet, so the seed's mod is not listed and the boots' is left as it is."""
+    ageless_items None: no seed is made yet, so the seed's mod is not listed."""
     with open(profile_path, encoding="utf-8") as f:
         profile = json.load(f)
     # (the folders' names alone: COLOURS_MOD's is "mods/willow-woods-colours", and set_mods looks for its last part. Before
@@ -678,7 +655,7 @@ def list_mods(profile_path, mods_dir, ageless_items, crawl=None, scarecrow=None,
     # unlisted at the next start, put it back "copied" and off: the owner's "it starts off on every launch")
     have = {folder.split("/")[-1] for _id, folder in MODS + (COLOURS_MOD,) if os.path.isdir(os.path.join(mods_dir, folder.split("/")[-1]))}
     before = json.dumps(profile, sort_keys=True)
-    profile = set_mods(profile, ageless_items, have, crawl, scarecrow, pots, steps, tunics, colours)
+    profile = set_mods(profile, ageless_items, have, colours)
     if json.dumps(profile, sort_keys=True) == before:
         return
     shutil.copyfile(profile_path, profile_path + ".before-seed")
@@ -727,18 +704,28 @@ def make_colours(romfs, work, mods_dir, rando, chosen):
     return True
 
 
-def copy_mods(repo, mods_dir, one_patch_mod=False):
+def retire_old_mods(mods_dir):
+    """the folders of the mods the code patches and game fixes mods were made of (OLD_MODS) taken out of a profile's
+    mods folder: written by this tool alone. The folders taken out"""
+    gone = []
+    for _mod_id, folder in OLD_MODS:
+        path = os.path.join(mods_dir, folder)
+        if os.path.isdir(path):
+            shutil.rmtree(path)
+            gone.append(folder)
+    return gone
+
+
+def copy_mods(repo, mods_dir):
     """this repository's Willow Woods mods into the profile's mods folder (the script mod's data and maps left), the
-    code patch mods' patch files made; the folders copied. one_patch_mod: the joined patch mod (ONE_PATCH_MOD) in
-    place of the mods it is made of, which stay in the profile but are listed off (set_mods); without it, the joined
-    mod is not copied and a copy of before is taken out"""
+    code patch mod's patch file made, the mods of before (OLD_MODS) taken out; the folders copied"""
     done = []
+    gone = retire_old_mods(mods_dir)
+    if gone:
+        print("mods of before taken out (their parts are in the code patches and game fixes mods now): %s" % ", ".join(gone))
     for _mod_id, folder in MODS:
         src = os.path.join(repo, folder)
-        if folder == ONE_PATCH_MOD and not one_patch_mod:
-            shutil.rmtree(os.path.join(mods_dir, folder), ignore_errors=True)   # (written by this tool alone)
-            continue
-        if folder in JOINED and one_patch_mod or not os.path.isdir(src):
+        if not os.path.isdir(src):
             continue
         dst = os.path.join(mods_dir, folder)
         os.makedirs(dst, exist_ok=True)
@@ -771,8 +758,6 @@ def main(argv=None):
     p.add_argument("--menu-settings", action="store_true", help="the settings picked in Longshot's menu (needs --longshot)")
     p.add_argument("--if-changed", action="store_true", help="with --menu-settings: a seed is made only when the settings are not the last seed's")
     p.add_argument("--play", action="store_true", help="then the profile's game is started (needs --longshot)")
-    p.add_argument("--one-patch-mod", action="store_true", help="with --mods: the wheel's and the clock's code patches as one mod "
-                   "(willow-woods-patches, one acceptance) in place of their two (REVIEW-BRANCH.md; not tried in the game)")
     a = p.parse_args(argv)
     profile_path = os.path.join(a.profile, "profile.json")
     if not os.path.isfile(profile_path):
@@ -791,7 +776,7 @@ def main(argv=None):
     mods_dir = os.path.join(a.profile, "mods")
     os.makedirs(mods_dir, exist_ok=True)
     if a.mods:
-        print("mods copied: %s" % ", ".join(copy_mods(a.mods, mods_dir, a.one_patch_mod)))
+        print("mods copied: %s" % ", ".join(copy_mods(a.mods, mods_dir)))
         list_mods(profile_path, mods_dir, None)   # (listed before Longshot is asked for their settings)
     colours = None   # (the seed builder's colours: --menu-settings)
     undo = [None]   # (the options file as it was before the menu's settings were written in it, while no seed is made)
@@ -829,9 +814,8 @@ def main(argv=None):
             write_qol(kept_seed, made_with)
             game_files = a.romfs or os.path.join(work, "romfs")
             coloured = make_colours(game_files, work, mods_dir, a.rando, colours) if os.path.isdir(game_files) else None
-            list_mods(profile_path, mods_dir, None, made_with.get("rando_fast_crawl") == "1",   # (the crawl's, the song's, the pots' mods by the seed)
-                      scarecrow_free(kept_seed), write_pots(os.path.join(mods_dir, "willow-woods-pots"), kept_seed),
-                      write_steps(os.path.join(mods_dir, "willow-woods-quests"), made_with), colours=coloured)
+            print("game fixes on for this seed: %s" % (", ".join(write_fixes(kept_seed, made_with)) or "none"))
+            list_mods(profile_path, mods_dir, None, colours=coloured)
             try:   # (a seed made before the pots' record: its data says which checks are pots now)
                 marked = seed_to_mod.add_pots(kept_seed, kept_seed)
                 if marked:
@@ -936,11 +920,9 @@ def main(argv=None):
     if line:
         print(line)
     ageless_items = bool(re.search(r"\b(1)\b", ini.get("rando_ageless_items", "0"))) or ini.get("rando_ageless") == "2"
-    tunics = ini.get("rando_ageless_tunics") == "1" and os.path.isfile(os.path.join(seed_dir, *TUNIC_ACTOR.split("/")))
     coloured = make_colours(romfs, work, mods_dir, a.rando, colours) if colours is not None else None
-    list_mods(profile_path, mods_dir, ageless_items, ini.get("rando_fast_crawl") == "1", scarecrow_free(seed_dir),
-              write_pots(os.path.join(mods_dir, "willow-woods-pots"), seed_dir), write_steps(os.path.join(mods_dir, "willow-woods-quests"), ini),
-              tunics, coloured)
+    print("game fixes on for this seed: %s" % (", ".join(write_fixes(seed_dir, ini)) or "none"))
+    list_mods(profile_path, mods_dir, ageless_items, coloured)
     print("seed %s is the profile's seed now (%d checks): %s" % (data["seed"], len(data["checks"]), data["stamp"]))
     print("start a new game in Longshot; a save of another seed does not fit this one")
     play(a)

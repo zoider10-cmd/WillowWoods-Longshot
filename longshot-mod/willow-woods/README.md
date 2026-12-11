@@ -4,8 +4,10 @@ The Willow Woods randomizer's game side as a Longshot 4.0 mod (stage 2 of `share
 its mod API are by the MagicBeanDev team and Longshot's contributors (GPL-3.0-or-later).
 
 Use it beside a seed's mod: the folder `tools/rando/rando_seed.py` writes (`mods/rando-seed`), added to the same Longshot
-profile, with `../willow-woods-wheel` (the R item wheel's fix, bug 57: a code patch, kept apart so this
-script can change without a new code warning to accept). This mod then gives:
+profile, with `../willow-woods-patches` (Willow Woods's code patches: the R item wheel's fix, the day's clock, young
+Link's boots and tunics) and `../willow-woods-fixes` (the settings that write the game's memory: crawl, Scarecrow's
+Song, pots, story steps, tunics), each kept apart so this script can change without a new code warning to accept.
+This mod then gives:
 
 - **the seed's starting items**, once to a save that lacks them;
 - **the flags a setting keeps set** in a save made before it (Open Door of Time);
