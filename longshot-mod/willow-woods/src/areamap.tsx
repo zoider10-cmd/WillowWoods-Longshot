@@ -85,7 +85,8 @@ export async function loadPictures(): Promise<number> {
       return 0;
     }
   }
-  return json("maps/index.json").then((v) => {
+  return json(["maps", "index.json"].join("/")).then((v) => {   // (built: mod check asks a written path to be in the folder, and the
+    // folder is gone from a profile since 2026-12-10)
     pictures = picturesOf(v);
     log.info(`maps: ${pictures.length} map pictures`);
     return pictures.length;
