@@ -547,6 +547,29 @@ def test_prepare_seed_from():
             assert f.read() == made and not os.path.exists(os.path.join(seed, "src")), "the test profile's own untouched"
 
 
+
+def test_own_from_seed_mod():
+    """--seed-from own on a seed written into the seed mod alone (2026-12-10): the dev mod gets the seed mod's seed and
+    qol as its own data/, a dev mod with a seed of its own keeps it"""
+    import tempfile
+    import scenario_run as sr
+    import seed_to_mod
+    with tempfile.TemporaryDirectory() as d:
+        dev, seed = os.path.join(d, "dev"), os.path.join(d, "seed")
+        os.makedirs(dev)
+        os.makedirs(os.path.join(seed, "data"))
+        many = [{"id": "c%d" % n} for n in range(seed_to_mod.SEED_MOD_PART + 1)]
+        seed_to_mod.write_seed(seed, {"seed": "9", "checks": many})
+        with open(os.path.join(seed, "data", "qol.json"), "w") as f:
+            f.write("{}")
+        seed_to_mod.write_no_seed(dev)
+        sr.own_from_seed_mod(dev, seed)
+        assert seed_to_mod.read_mod_data(dev) == {"seed": "9", "checks": many}
+        assert os.path.isfile(os.path.join(dev, "data", "qol.json"))
+        seed_to_mod.write_seed(seed, {"seed": "10", "checks": []})
+        sr.own_from_seed_mod(dev, seed)
+        assert seed_to_mod.read_mod_data(dev)["seed"] == "9", "its own kept"
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_") and callable(fn):

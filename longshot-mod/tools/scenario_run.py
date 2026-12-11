@@ -718,6 +718,7 @@ def prepare(test_copy, saves, installed, source=None, seed_from="mod"):
     profile = os.path.join(test_copy, "scenario-profile")
     dev = os.path.join(test_copy, "dev-scenario")
     kept = granted(os.path.join(profile, "profile.json"))
+    kept_seed = granted(os.path.join(profile, "profile.json"), SEED_MOD_ID)
     shutil.rmtree(profile, ignore_errors=True)
     os.makedirs(profile)
     for name in ("profile.json", "trust.json"):
@@ -725,6 +726,8 @@ def prepare(test_copy, saves, installed, source=None, seed_from="mod"):
             shutil.copy2(os.path.join(src_profile, name), profile)
     if kept:
         grant_again(os.path.join(profile, "profile.json"), kept)
+    if kept_seed:
+        grant_again(os.path.join(profile, "profile.json"), kept_seed, SEED_MOD_ID)
     for name in ("settings", "mods"):
         if os.path.isdir(os.path.join(src_profile, name)):
             shutil.copytree(os.path.join(src_profile, name), os.path.join(profile, name),
@@ -742,7 +745,8 @@ def prepare(test_copy, saves, installed, source=None, seed_from="mod"):
         # (the repository's whole manifest: its src may read a setting, or use a permission, the installed copy's lacks:
         # health_bars, 2026-12-07, "declares no setting")
         shutil.copy2(os.path.join(REPO, "willow-woods", "mod.toml"), os.path.join(dev, "mod.toml"))
-        # (and the seed's data given what this code adds to a kept seed: the checks' ways, 2026-12-07)
+        # (and the seed's data given what this code adds to a kept seed: the checks' ways, 2026-12-07; the seed mod's own
+        # since 2026-12-10, below)
         seed = os.path.join(src_profile, "mods", "willow-woods-seed")
         if os.path.isdir(seed):
             import seed_to_mod
@@ -752,7 +756,10 @@ def prepare(test_copy, saves, installed, source=None, seed_from="mod"):
     # script, as every seed made before, so the mod reads its own data/: --seed-from)
     import seed_to_mod
     seed_mod = os.path.join(profile, "mods", "willow-woods-seed")
+    if not installed and os.path.isdir(seed_mod):
+        seed_to_mod.add_pots(seed_mod, seed_mod)   # (a seed written into the seed mod alone, 2026-12-10: its data there)
     if seed_from == "own":
+        own_from_seed_mod(dev, seed_mod)
         seed_to_mod.unscript_seed_mod(seed_mod)
         print("the seed read from the Willow Woods mod's own data/ (the seed mod has no script)", flush=True)
     else:
@@ -767,32 +774,55 @@ def prepare(test_copy, saves, installed, source=None, seed_from="mod"):
     if asks:
         print("NEEDS ALLOW: the game will ask the player to allow %s for Willow Woods (Longshot's menu, Mods tab)"
               % ", ".join(asks), flush=True)
+    seed_asks = to_allow(os.path.join(seed_mod, "mod.toml"), granted(os.path.join(profile, "profile.json"), SEED_MOD_ID) or kept_seed)         if os.path.isfile(os.path.join(seed_mod, "mod.toml")) else []
+    if seed_asks:
+        print("NEEDS ALLOW: the game will ask the player to allow %s for the Willow Woods seed (Longshot's menu, Mods tab)"
+              % ", ".join(seed_asks), flush=True)
     return profile, dev
 
 
 MOD_ID = "willowwoods/willow-woods"
+SEED_MOD_ID = "willowwoods/seed"
 
 
-def granted(profile_json):
-    """what the player granted the Willow Woods mod in the last scenario profile (the game's own question, answered
-    by them: the owner allowed actors.write there, 2026-12-07); None when that profile or its entry is missing"""
+def own_from_seed_mod(dev, seed_mod):
+    """--seed-from own on a seed written into the seed mod alone (2026-12-10): the dev mod given the seed mod's seed and
+    qol as its own data/, as a seed of before had them, so it can be read from there; nothing when the dev mod has a
+    seed already"""
+    import seed_to_mod
+    if seed_to_mod.read_mod_data(dev) not in (None, seed_to_mod.NO_SEED):
+        return
+    data = seed_to_mod.read_mod_data(seed_mod)
+    if data is None:
+        return
+    seed_to_mod.write_seed(dev, data)
+    qol = os.path.join(seed_mod, "data", "qol.json")
+    if os.path.isfile(qol):
+        shutil.copyfile(qol, os.path.join(dev, "data", "qol.json"))
+
+
+def granted(profile_json, mod_id=None):
+    """what the player granted the Willow Woods mod (or mod_id) in the last scenario profile (the game's own question,
+    answered by them: the owner allowed actors.write there, 2026-12-07); None when that profile or its entry is missing"""
+    mod_id = mod_id or MOD_ID
     try:
         with open(profile_json, encoding="utf-8") as f:
             mods = json.load(f).get("mods", [])
     except (OSError, ValueError):
         return None
     for m in mods:
-        if m.get("id") == MOD_ID and m.get("granted"):
+        if m.get("id") == mod_id and m.get("granted"):
             return list(m["granted"])
     return None
 
 
-def grant_again(profile_json, grants):
-    """the new scenario profile given the grants the player made in the last one, so the game does not ask each run"""
+def grant_again(profile_json, grants, mod_id=None):
+    """the new scenario profile given the grants the player made in the last one (the Willow Woods mod's, or mod_id's),
+    so the game does not ask each run"""
     with open(profile_json, encoding="utf-8") as f:
         data = json.load(f)
     for m in data.get("mods", []):
-        if m.get("id") == MOD_ID:
+        if m.get("id") == (mod_id or MOD_ID):
             m["granted"] = sorted(set(m.get("granted", [])) | set(grants))
     with open(profile_json, "w", encoding="utf-8", newline="\n") as f:
         json.dump(data, f, indent=2)

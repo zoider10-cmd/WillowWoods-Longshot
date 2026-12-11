@@ -15,6 +15,7 @@ import { get, set } from "longshot/settings";
 import log from "longshot/log";
 import { FAMILIES, familyOf, levelsNow } from "./progressive.ts";
 import { mapOfFile, planText, PLAN_SETTING, shelfActor, type ShelfChange } from "./shelfplan.ts";
+import { seedMod, type SeedLib } from "./seedfiles.ts";
 
 /** A shelf of a family the seed has: its map file, its actor (the seed's), the item the seed put there. */
 export interface Shelf { file: string; actor: string; item: string }
@@ -113,10 +114,23 @@ function swapHere(): void {
   }
 }
 
-/** The plan kept: what Link has now. */
+let keeper: SeedLib | null = null;   // (the seed mod, when it keeps the plan: since 2026-12-10, seedfiles.ts seedMod)
+let handed: string | null = null;    // (the plan last handed to it)
+
+/** The plan kept: what Link has now. By the seed mod when it keeps it (its own setting, which its content module reads
+ *  at the next start), else in this mod's own setting, as before (content.ts). */
 function keep(): void {
   const text = wanted;
-  if (text === null || text === get(PLAN_SETTING)) return;
+  if (text === null) return;
+  if (keeper?.setPlan) {
+    if (text === handed) return;
+    handed = text;
+    keeper.setPlan(text).then(
+      (changed) => { if (changed) log.info(`shelves: the plan is now ${text} (kept by the seed mod; the shelves change at the next start)`); },
+      (e) => { handed = null; log.warn(`shelves: the seed mod did not keep the plan: ${e}`); });
+    return;
+  }
+  if (text === get(PLAN_SETTING)) return;
   try {
     set(PLAN_SETTING, text);
     log.info(`shelves: the plan is now ${text} (the shelves change at the next start)`);
@@ -128,7 +142,11 @@ export function startShelves(seed: string, list: readonly Shelf[]): void {
   if (!list.length) return;
   shelves = list;
   seedId = seed;
-  update.on(step);
+  seedMod().then((lib) => {
+    keeper = lib;
+    log.info(`shelves: the plan is kept by ${lib ? "the seed mod" : "this mod"}`);
+    update.on(step);
+  });
   saveWriting.on(() => log.info("shelves: the game saves"));   // (to learn whether saveWriting is seen: above)
   log.info(`shelves: ${list.length} shelves of a family`);
 }

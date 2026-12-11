@@ -14,8 +14,12 @@ What it does:
   2. The seed: rando_seed.py (this repository's tools/rando unless --rando names another) run with those settings (it reads them from the file), writing the seed's
      mod into that folder, which is then the profile's mods/willow-woods-seed, with a manifest of its own (the one
      before kept in the seed maker's folder as previous-seed).
-  3. The script mod's data: seed_to_mod.py's seed.json (with Skip cutscenes, skip_table.py's lists in it) into the profile's mods/willow-woods (--mods: the mods copied from
-     this repository first: willow-woods, and the code patch mods with their patch files made).
+  3. The seed's data: seed_to_mod.py's seed.json (with Skip cutscenes, skip_table.py's lists in it), the settings'
+     qol.json, the Checks page's map pictures and Triforce Hunt's patches into the seed's mod, with the script that hands
+     them to the Willow Woods mod (willow-woods-seed-script). Since 2026-12-10 nothing is written into the profile's
+     mods/willow-woods, which is the Willow Woods mod as released (--mods: the mods copied from this repository first:
+     willow-woods, and the code patch mods with their patch files made); a seed kept from before has its data moved out
+     of it into the seed's mod.
      --if-changed: no seed is made while the settings (and a typed seed number) are the last seed's; --play: Longshot
      then starts the profile's game. Together: what the Willow Woods launcher's Play does.
   4. The profile's list (profile.json, the one before kept as profile.json.before-seed): the seed's mod on, any other
@@ -97,7 +101,7 @@ PATCH_MODS = ("willow-woods-wheel", "willow-woods-boots", "willow-woods-clock", 
 # (the seed's actor of young Link's plain tunic, the newest of his tunics' actors: a seed made with Either age's tunics
 # has it, tools/rando/rando_seed.py TUNIC_CHILD)
 TUNIC_ACTOR = "romfs/Pack/Actor/Armor_Child_Normal.pack.zs"
-# (the script mod's files a copy leaves: the seed's own data, written after, and what a player's run made)
+# (the script mod's folders a copy leaves: the repository's are the tests' seed, a profile's a seed of before 2026-12-10)
 KEEP = ("data", "maps")
 # (the RomFS folders the seed maker reads nothing of: a seed made without them was the same in every file as one made
 # with the whole RomFS, the owner's settings, 864 checks, 2026-12-06. Model and Tex are read: the pots' looks.)
@@ -304,17 +308,72 @@ def write_seed_manifest(seed_dir, seed):
         f.write(SEED_MANIFEST % (SEED_MOD[0], re.sub(r"[^0-9A-Za-z -]", "", str(seed))[:20] or "?"))
 
 
-def give_seed_mod(script_mod, seed_dir, repo=None):
-    """The seed mod given the seed's data files and the script that hands them over to the Willow Woods mod
-    (seed_to_mod.script_seed_mod; the script from repo, this repository or a package's mods). The script mod keeps its
-    own copy, which the Willow Woods mod reads when the seed mod has no script. The line to print."""
+def give_seed_mod(script_mod, seed_dir, repo=None, take=True):
+    """The seed mod given the script that hands the seed over to the Willow Woods mod (seed_to_mod.script_seed_mod; the
+    script from repo, this repository or a package's mods) and its seed files: with take, the script mod's when it still
+    holds a seed (one kept from before 2026-12-10), else (and for a new seed, take False) the seed mod's own. Then the script mod's seed files are taken out of it
+    (clear_script_mod): the seed is the seed mod's alone. The line to print."""
     try:
-        names = seed_to_mod.script_seed_mod(script_mod, seed_dir, seed_to_mod.seed_script(repo))
+        names = seed_to_mod.script_seed_mod(script_mod if take else None, seed_dir, seed_to_mod.seed_script(repo))
     except OSError as e:
-        return "the seed mod: no script added (%s); the Willow Woods mod reads its own copy of the seed" % e
+        return "the seed mod: no script added (%s)" % e
     if names is None:
-        return "the seed mod: no script added (no script or no seed found); the Willow Woods mod reads its own copy of the seed"
-    return "the seed mod: its script and %d data files added (the Willow Woods mod reads the seed from it)" % len(names)
+        return "the seed mod: no script added (no script or no seed found)"
+    moved = clear_script_mod(script_mod, seed_dir) if script_mod else []
+    return "the seed mod: its script and %d data files added (the Willow Woods mod reads the seed from it)%s" % (
+        len(names), "; moved out of the Willow Woods mod: %s" % ", ".join(moved) if moved else "")
+
+
+# (what the seed maker wrote into the script mod before 2026-12-10, the seed's and this PC's: since then the seed mod's)
+SCRIPT_MOD_WRITTEN = ("data", "maps", "patches")
+
+
+def clear_script_mod(script_mod, seed_dir):
+    """The script mod's folders the seed maker wrote before 2026-12-10 (SCRIPT_MOD_WRITTEN) taken out of it, its map
+    pictures first kept in the seed maker's folder (map_cache), so they are not made again; its data/ left with the seed
+    file a package ships (seed_to_mod.NO_SEED: no seed here, the seed mod has it). The names taken out."""
+    gone = []
+    for name in SCRIPT_MOD_WRITTEN:
+        path = os.path.join(script_mod, name)
+        if not os.path.isdir(path):
+            continue
+        if name == "maps" and map_pictures.made(path):
+            cache = map_cache(seed_dir)
+            if cache and not map_pictures.made(cache):
+                shutil.rmtree(cache, ignore_errors=True)
+                shutil.copytree(path, cache)
+        if name == "data" and seed_to_mod.read_mod_data(script_mod) in (None, seed_to_mod.NO_SEED):
+            continue   # (no seed in it: a package's, or this one's done before)
+        shutil.rmtree(path, ignore_errors=True)
+        gone.append(name)
+        if name == "data":
+            seed_to_mod.write_no_seed(script_mod)
+    return gone
+
+
+def map_cache(seed_dir):
+    """the map pictures' copy kept once a profile, in the seed maker's folder beside the seed's mod's profile: maps/ of
+    <profile>/WORK (made from the player's game once: map_pictures.py), copied into each seed's mod"""
+    profile = os.path.dirname(os.path.dirname(os.path.abspath(seed_dir)))
+    return os.path.join(profile, WORK, "maps")
+
+
+def give_pictures(romfs, seed_dir, rando):
+    """the Checks page's map pictures into the seed's mod (its maps/): made from the player's game once a profile, into
+    the seed maker's folder (map_cache), then copied. Never in the way of the seed: without them the page draws its
+    marks alone. The line to print, or None when there is nothing to say."""
+    cache = map_cache(seed_dir)
+    try:
+        n, new = map_pictures.make(romfs, os.path.dirname(cache), rando) if romfs and os.path.isdir(romfs) else (map_pictures.made(cache), False)
+    except Exception as e:
+        return "the Checks page's maps: no pictures (%s: %s); its marks alone" % (type(e).__name__, e)
+    if not n:
+        return None
+    out = os.path.join(seed_dir, "maps")
+    if not map_pictures.made(out):
+        shutil.rmtree(out, ignore_errors=True)
+        shutil.copytree(cache, out)
+    return "the Checks page's maps: %d pictures made from your game" % n if new else None
 
 
 def rows(values):
@@ -450,7 +509,8 @@ def write_steps(steps_mod, ini):
 
 
 def write_qol(script_mod, ini):
-    """data/qol.json of the script mod, from the seed's settings: written at each start, new seed or kept"""
+    """data/qol.json of a mod (the seed mod's since 2026-12-10), from the seed's settings: written at each start, new
+    seed or kept"""
     if not os.path.isdir(script_mod):
         return
     os.makedirs(os.path.join(script_mod, "data"), exist_ok=True)
@@ -683,7 +743,9 @@ def copy_mods(repo, mods_dir, one_patch_mod=False):
         dst = os.path.join(mods_dir, folder)
         os.makedirs(dst, exist_ok=True)
         for name in os.listdir(src):
-            if name in KEEP and os.path.exists(os.path.join(dst, name)) or name in ("types", "test", "node_modules"):
+            # (the script mod's data and maps: never this repository's (the tests' seed) in a profile, nor a player's
+            # copy touched here: give_seed_mod moves a seed of before out of it)
+            if name in KEEP or name in ("types", "test", "node_modules"):
                 continue
             a, b = os.path.join(src, name), os.path.join(dst, name)
             if os.path.isdir(a):
@@ -759,26 +821,33 @@ def main(argv=None):
         if a.if_changed and a.seed is None and os.path.isdir(os.path.join(a.profile, *SEED_MOD[1].split("/")))                 and not settings_changed(made_with, picked, typed):
             print("the settings are the seed's own: seed %s kept" % made_with.get("rando_seed", "?"))
             # (a seed made before ring_fix.py or vine_catch.py: its mod gets the parts it lacks now)
-            write_qol(os.path.join(mods_dir, "willow-woods"), made_with)
             kept_seed = os.path.join(a.profile, *SEED_MOD[1].split("/"))
+            script_mod = os.path.join(mods_dir, "willow-woods")
+            # (a seed kept from before 2026-12-10: its data is the script mod's: the seed mod's first, as the rest below
+            # adds to it there)
+            print(give_seed_mod(script_mod, kept_seed, a.mods))
+            write_qol(kept_seed, made_with)
             game_files = a.romfs or os.path.join(work, "romfs")
             coloured = make_colours(game_files, work, mods_dir, a.rando, colours) if os.path.isdir(game_files) else None
             list_mods(profile_path, mods_dir, None, made_with.get("rando_fast_crawl") == "1",   # (the crawl's, the song's, the pots' mods by the seed)
                       scarecrow_free(kept_seed), write_pots(os.path.join(mods_dir, "willow-woods-pots"), kept_seed),
                       write_steps(os.path.join(mods_dir, "willow-woods-quests"), made_with), colours=coloured)
             try:   # (a seed made before the pots' record: its data says which checks are pots now)
-                marked = seed_to_mod.add_pots(os.path.join(mods_dir, "willow-woods"), os.path.join(a.profile, *SEED_MOD[1].split("/")))
+                marked = seed_to_mod.add_pots(kept_seed, kept_seed)
                 if marked:
                     print("the seed's pots: %d marked in the mod's data (a pot gives its item once)" % marked)
             except (OSError, ValueError, KeyError) as e:
                 print("the seed's pots are not marked in the mod's data (%s)" % e)
             try:   # (a seed made before Free Scarecrow's Song's flags: its data gets them, seed_flags)
-                added = seed_to_mod.add_flags(os.path.join(mods_dir, "willow-woods"), seed_flags(made_with, kept_seed))
+                added = seed_to_mod.add_flags(kept_seed, seed_flags(made_with, kept_seed))
                 if added:
                     print("the seed's flags: %d added to the mod's data" % added)
             except (OSError, ValueError, KeyError) as e:
                 print("the seed's flags are not added to the mod's data (%s)" % e)
-            print(give_seed_mod(os.path.join(mods_dir, "willow-woods"), kept_seed, a.mods))
+            seed_to_mod.triforce_patches(script_mod, "triforce" in (seed_to_mod.read_mod_data(kept_seed) or {}), kept_seed)
+            line = give_pictures(game_files, kept_seed, a.rando)
+            if line:
+                print(line)
             if os.path.isdir(game_files):
                 for line in hook_fixes(game_files, os.path.join(a.profile, *SEED_MOD[1].split("/")), a.rando):
                     print(line)
@@ -855,18 +924,16 @@ def main(argv=None):
     said = re.search(r"bosses' rooms led elsewhere \(the flag ([A-Za-z0-9_.]+)\)", ran.stdout)
     if said:
         data["bossFlag"] = said.group(1)
-    seed_to_mod.write_seed(script_mod, data)
-    write_qol(script_mod, ini)
-    # (the Checks page's map pictures, made from the player's own game once a profile: map_pictures.py. Never in the way of
-    # the seed: without them the page draws its marks alone)
-    try:
-        n, new = map_pictures.make(romfs, script_mod, a.rando)
-        if new:
-            print("the Checks page's maps: %d pictures made from your game" % n)
-    except Exception as e:
-        print("the Checks page's maps: no pictures (%s: %s); its marks alone" % (type(e).__name__, e))
-    seed_to_mod.triforce_patches(script_mod, "triforce" in data)
-    print(give_seed_mod(script_mod, seed_dir, a.mods))
+    # (the seed's data, settings, map pictures and patches: the seed mod's alone since 2026-12-10, so the Willow Woods
+    # mod's folder stays as released, as Longshot's mod index asks)
+    seed_to_mod.write_seed(seed_dir, data)
+    write_qol(seed_dir, ini)
+    # (the Checks page's map pictures, made from the player's own game once a profile: map_pictures.py, give_pictures)
+    line = give_pictures(romfs, seed_dir, a.rando)
+    if line:
+        print(line)
+    seed_to_mod.triforce_patches(script_mod, "triforce" in data, seed_dir)
+    print(give_seed_mod(script_mod, seed_dir, a.mods, take=False))
     ageless_items = bool(re.search(r"\b(1)\b", ini.get("rando_ageless_items", "0"))) or ini.get("rando_ageless") == "2"
     tunics = ini.get("rando_ageless_tunics") == "1" and os.path.isfile(os.path.join(seed_dir, *TUNIC_ACTOR.split("/")))
     coloured = make_colours(romfs, work, mods_dir, a.rando, colours) if colours is not None else None

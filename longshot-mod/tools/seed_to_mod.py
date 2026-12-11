@@ -285,14 +285,17 @@ def read_seed(folder):
 TRIFORCE_PATCHES = "triforce-patches"
 
 
-def triforce_patches(mod, on):
-    """the mod's patches/ holds the Triforce Hunt's patches when on, and none of them when not; the file names written"""
+def triforce_patches(mod, on, out=None):
+    """out's patches/ (the seed mod's since 2026-12-10; left out, the mod's own, as before) holds the Triforce Hunt's
+    patches (mod's TRIFORCE_PATCHES folder: the Willow Woods mod's, which ships them) when on, and none of them when not;
+    the file names written"""
     src = os.path.join(mod, TRIFORCE_PATCHES)
+    out_mod = out or mod
     names = []
     for root, _, files in os.walk(src):
         for name in files:
             rel = os.path.relpath(os.path.join(root, name), src)
-            out = os.path.join(mod, "patches", rel)
+            out = os.path.join(out_mod, "patches", rel)
             if on:
                 os.makedirs(os.path.dirname(out), exist_ok=True)
                 shutil.copyfile(os.path.join(root, name), out)
@@ -343,9 +346,10 @@ def over_limits(data, files=None):
 
 
 def write_seed(mod, data):
-    """the seed's data files written into the script mod's data folder, an earlier seed's parts removed; seed.json's path.
-    A seed past Longshot's limits (over_limits) stops with its words before anything is written."""
-    files = seed_files(data)
+    """the seed's data files written into a mod's data folder (the seed mod's since 2026-12-10, in its smaller parts:
+    SEED_MOD_PART; the script mod's, as before), an earlier seed's parts removed; seed.json's path. A seed past Longshot's
+    limits (over_limits) stops with its words before anything is written."""
+    files = seed_files(data, SEED_MOD_PART if is_seed_mod(mod) else PART)
     bad = over_limits(data, files)
     if bad:
         raise SystemExit("the seed's data is past Longshot's limits, so the mod could not read it:\n- " + "\n- ".join(bad))
@@ -358,6 +362,19 @@ def write_seed(mod, data):
         with open(os.path.join(folder, name), "w", encoding="utf-8", newline="\n") as f:
             f.write(text)
     return os.path.join(folder, "seed.json")
+
+
+# (the seed file a package's Willow Woods mod ships, and the script mod keeps once its seed is the seed mod's: no seed
+# here. make_package.py SEED_NONE, the same)
+NO_SEED = {"seed": "none", "stamp": "no seed made yet", "startItems": [], "flags": {}, "checks": []}
+
+
+def write_no_seed(mod):
+    """mod's data/seed.json: NO_SEED"""
+    os.makedirs(os.path.join(mod, "data"), exist_ok=True)
+    with open(os.path.join(mod, "data", "seed.json"), "w", encoding="utf-8", newline="\n") as f:
+        json.dump(NO_SEED, f)
+        f.write("\n")
 
 
 def read_mod_data(mod):
@@ -423,7 +440,20 @@ def add_pots(mod, seed):
 # first (willow-woods/src/seedfiles.ts). The script mod's own data/ is still written as before, and read when the seed
 # mod has no script: both are kept until the seed is written into the seed mod alone (a later step). ----
 SEED_SCRIPT = "willow-woods-seed-script"   # (its folder in this repository, and in a package's mods/)
-SEED_SCRIPT_LINES = ('runtime = "js"', 'entry = "src/main.ts"', 'exports = ["part", "format"]')
+# (2026-12-10, step 2: the seed mod also keeps the shop shelves' plan, a content module and a setting of its own, and
+# draws the Checks page's map pictures, in the Willow Woods mod's slot: willow-woods-seed-script/src/plan.ts, picture.tsx)
+SEED_SCRIPT_LINES = ('runtime = "js"', 'entry = "src/main.ts"', 'content = "src/content.ts"',
+                     'exports = ["part", "format", "plan", "setPlan", "pictures", "showPictures"]',
+                     'permissions = ["content.add", "ui.settings"]')
+SEED_SETTINGS = """[[settings]]
+id = "shelf_plan"
+type = "text"
+label = "Shop shelves (kept by the mod)"
+help = "Which tier each shop shelf of a family shows, kept by the Willow Woods mod from what Link has. It changes the shelves at the next start: leave it as it is."
+default = ""
+restart = true
+"""
+SEED_MOD_ID = "willowwoods/seed"
 SEED_MOD_PART = 150   # (checks a part of the seed mod's copy: script_seed_mod)
 SEED_DATA = re.compile(r"(seed|qol|checks-\d+)\.json")
 
@@ -439,17 +469,31 @@ def seed_script(*roots):
     return None
 
 
+def is_seed_mod(mod):
+    """whether a mod folder is the seed mod (its mod.toml's id SEED_MOD_ID)"""
+    try:
+        with open(os.path.join(mod, "mod.toml"), encoding="utf-8") as f:
+            return bool(re.search(r'^id = "%s"' % re.escape(SEED_MOD_ID), f.read(), re.M))
+    except OSError:
+        return False
+
+
 def script_seed_mod(script_mod, seed_mod, script):
-    """The seed mod given the script mod's seed files (data/seed.json, its checks' parts, qol.json: copied, an earlier
-    seed's left out) and the script (copied as src/main.ts), and its mod.toml the lines that run it (SEED_SCRIPT_LINES).
-    The data first and the manifest last, so a copy stopped halfway leaves a seed mod with no script, which the Willow
-    Woods mod passes over for its own data. The names copied; None when there is nothing to give: no seed mod's
-    mod.toml, no script, or no seed in the script mod."""
+    """The seed mod given its script (script's src folder copied as its src/: main.ts, content.ts and their modules), its
+    mod.toml the lines that run it (SEED_SCRIPT_LINES, SEED_SETTINGS), and its seed files: the script mod's (data/seed.json,
+    its checks' parts, qol.json: copied, an earlier seed's left out) when it has a seed (script_mod None: none), else its
+    own, as the seed maker writes them since 2026-12-10. The data first and the manifest last, so a copy stopped halfway
+    leaves a seed mod with no script, which the Willow Woods mod passes over for its own data. The seed mod's data files'
+    names; None when there is nothing to give: no seed mod's mod.toml, no script, or no seed in either."""
     manifest = os.path.join(seed_mod, "mod.toml")
-    src = os.path.join(script_mod, "data")
-    if not os.path.isfile(manifest) or not script or not os.path.isfile(script) or not os.path.isfile(os.path.join(src, "seed.json")):
+    src = os.path.join(script_mod, "data") if script_mod else None
+    if not os.path.isfile(manifest) or not script or not os.path.isfile(script):
         return None
     data = os.path.join(seed_mod, "data")
+    if not (src and os.path.isfile(os.path.join(src, "seed.json")) and read_mod_data(script_mod) != NO_SEED):
+        if not os.path.isfile(os.path.join(data, "seed.json")):
+            return None
+        return finish_seed_mod(seed_mod, script)
     os.makedirs(data, exist_ok=True)
     for name in os.listdir(data):
         if SEED_DATA.fullmatch(name):
@@ -463,9 +507,22 @@ def script_seed_mod(script_mod, seed_mod, script):
             f.write(text)
     if os.path.isfile(os.path.join(src, "qol.json")):
         shutil.copyfile(os.path.join(src, "qol.json"), os.path.join(data, "qol.json"))
+    return finish_seed_mod(seed_mod, script)
+
+
+def finish_seed_mod(seed_mod, script):
+    """the seed mod's script (script's folder's .ts and .tsx files, its src/ as a whole) and manifest lines; its data
+    files' names"""
+    data = os.path.join(seed_mod, "data")
     names = sorted(n for n in os.listdir(data) if SEED_DATA.fullmatch(n))
-    os.makedirs(os.path.join(seed_mod, "src"), exist_ok=True)
-    shutil.copyfile(script, os.path.join(seed_mod, "src", "main.ts"))
+    folder = os.path.join(seed_mod, "src")
+    shutil.rmtree(folder, ignore_errors=True)
+    os.makedirs(folder)
+    here = os.path.dirname(script)
+    for name in sorted(os.listdir(here)):
+        if name.endswith((".ts", ".tsx")):
+            shutil.copyfile(os.path.join(here, name), os.path.join(folder, name))
+    manifest = os.path.join(seed_mod, "mod.toml")
     with open(manifest, encoding="utf-8") as f:
         text = f.read()
     text = manifest_scripted(text)
@@ -476,7 +533,11 @@ def script_seed_mod(script_mod, seed_mod, script):
 
 def manifest_scripted(text, on=True):
     """a seed mod's mod.toml with the script's lines (SEED_SCRIPT_LINES) at the end of its top-level keys, before its
-    first table ([game]), or (on False) without them; the same text again when it is so already"""
+    first table ([game]), and its settings (SEED_SETTINGS) at the end, or (on False) without them; the same text again
+    when it is so already"""
+    text = text.replace("\n" + SEED_SETTINGS, "\n")
+    if text.endswith("\n\n"):
+        text = text.rstrip("\n") + "\n"
     keys = {line.split("=")[0].strip() for line in SEED_SCRIPT_LINES}
     lines = [line for line in text.splitlines() if line.split("=")[0].strip() not in keys]
     if on:
@@ -484,6 +545,7 @@ def manifest_scripted(text, on=True):
         while at > 0 and not lines[at - 1].strip():
             at -= 1
         lines[at:at] = list(SEED_SCRIPT_LINES)
+        return "\n".join(lines) + "\n\n" + SEED_SETTINGS
     return "\n".join(lines) + "\n"
 
 

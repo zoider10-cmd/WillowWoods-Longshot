@@ -5,8 +5,10 @@
 // longshot/mods (by the MagicBeanDev team and Longshot's contributors, GPL-3.0-or-later). When that mod is not there, or
 // has no script (a seed made before 2026-12-10, and the seed mods of every release until then), or does not have the
 // seed, this mod's own data/ is read, as it always was. Both are kept working: the seed maker writes both for now.
-// Still read from this mod's own folder alone: the map pictures (areamap.tsx: an <Image> or d.image draws a PNG of the
-// mod's own folder only) and the shelf plan's seed id (content.ts: the content module runs before any mod's script).
+// Since 2026-12-10 (step 2: the seed maker writes nothing into this mod's folder) a seed mod's script of format 2 also
+// keeps the shop shelves' plan (shelves.ts hands it over; the seed mod's content module changes the shelves) and draws
+// the Checks page's map pictures in this mod's slot (areamap.tsx): seedMod(). With a seed mod of before, both stay this
+// mod's own, as they were (content.ts, maps/).
 import { json } from "longshot/files";
 import { load } from "longshot/mods";
 import log from "longshot/log";
@@ -16,9 +18,13 @@ export const SEED_MOD = "willowwoods/seed";
 /** A data file by its name (seed, checks-0, qol): its value, or a rejection when there is none. */
 export type Reader = (name: string) => Promise<unknown>;
 /** The seed mod's exports, as load() gives them: each call a Promise. */
-export interface SeedLib { part?: (name: string) => Promise<unknown>; format?: () => Promise<unknown> }
+export interface SeedLib {
+  part?: (name: string) => Promise<unknown>; format?: () => Promise<unknown>;
+  plan?: () => Promise<unknown>; setPlan?: (text: string) => Promise<unknown>;
+  pictures?: () => Promise<unknown>; showPictures?: (view: unknown) => Promise<unknown>;
+}
 export type From = "seed mod" | "own data";
-export interface Source { from: From; seed: unknown; read: Reader; why: string }
+export interface Source { from: From; seed: unknown; read: Reader; why: string; lib?: SeedLib }
 
 /** Those of the seed's files this mod's own may stand in for: the settings, read even with no seed at all, as before. */
 export const ALSO_OWN: readonly string[] = ["qol"];
@@ -44,7 +50,7 @@ export async function pickSource(lib: SeedLib | null, own: Reader, alsoOwn: read
           if (alsoOwn.includes(name)) return own(name);
           throw new Error(`the seed mod has no data/${name}.json`);
         };
-        return { from: "seed mod", seed, read, why: "the seed mod's script handed it over" };
+        return { from: "seed mod", seed, read, why: "the seed mod's script handed it over", lib };
       }
       why = "the seed mod has no data/seed.json";
     } catch (e) {
@@ -76,4 +82,26 @@ export function seedSource(): Promise<Source> {
 export function seedFile(name: string): Promise<unknown> {
   return seedSource().then((s) => name === "seed" ? s.seed : s.read(name),
     (e) => ALSO_OWN.includes(name) ? ownFile(name) : Promise.reject(e));
+}
+
+/** The seed mod's script when the seed is read from it and it keeps the shelves' plan and draws the map pictures (its
+ *  format 2 or later, 2026-12-10); null else (a seed mod of before, or none): those stay this mod's own. */
+export async function seedMod(): Promise<SeedLib | null> {
+  try {
+    return libOf(await seedSource());
+  } catch {
+    return null;
+  }
+}
+
+/** A source's seed mod script, when it is of format 2 or later (seedMod). */
+export async function libOf(s: Source): Promise<SeedLib | null> {
+  const lib = s.from === "seed mod" ? s.lib : undefined;
+  if (!lib || typeof lib.format !== "function") return null;
+  try {
+    const f = await lib.format();
+    return typeof f === "number" && f >= 2 && typeof lib.setPlan === "function" && typeof lib.showPictures === "function" ? lib : null;
+  } catch {
+    return null;
+  }
 }

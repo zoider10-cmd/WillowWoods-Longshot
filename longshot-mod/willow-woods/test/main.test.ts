@@ -19,7 +19,7 @@ import { atOrPast, dueMarks } from "../src/played.ts";
 import { strayArrows } from "../src/arrows.ts";
 import { isTrip } from "../src/pedestal.ts";
 import { afterPress, ageMap, ANSWER, atSword, PULL_SPOT, SWORD } from "../src/swordpull.ts";
-import { pickSource, type Reader, type SeedLib } from "../src/seedfiles.ts";
+import { libOf, pickSource, type Reader, type SeedLib } from "../src/seedfiles.ts";
 import { gives, saleOf, shopAt, type Have as SaleHave, type ShelfCheck } from "../src/sales.ts";
 import { afterWords, inLogic, missingWords, wayHeld, type Have } from "../src/logic.ts";
 import { RECORD_KEYS, fromMenuSave, markOf, sameGameHandedOver, toRestore } from "../src/records.ts";
@@ -27,7 +27,7 @@ import { strands, inFolder, mapFor, SETTLE_SAME, SETTLE_TRAVEL, yawTo } from "..
 import { startWin, WON_FLAG } from "../src/win.ts";
 import { shown } from "../src/junk.ts";
 import { bossesFoundIn, doorLine, doorsFoundIn, inBossRoom, type Door } from "../src/doors.ts";
-import { checkOfLabel, mapSpot, fit, mapChecks, markShape, pictureRect, picturesFor, spread, type MapCheck, type Picture } from "../src/areamap.tsx";
+import { checkOfLabel, mapSpot, fit, mapChecks, markShape, pictureRect, picturesFor, placed, spread, type MapCheck, type Picture } from "../src/areamap.tsx";
 import { bossDungeon, look, rodeOut, warpOutDoor, warpOutPlace } from "../src/warp.ts";
 import { chestOpened, dropFix, FAMILIES, familyOf, level, netGives, nextOf, ruleGives } from "../src/progressive.ts";
 import { mapOfFile, parsePlan, planText, shelfActor } from "../src/shelfplan.ts";
@@ -737,6 +737,42 @@ export default {
     assert.ok(game.logs.some((l) => /shelves: 0 shelves changed/.test(l.text)), "another seed's plan");
   } },
   // ---- Where the seed is read from (src/seedfiles.ts, 2026-12-10): the player's seed mod first, else this mod's own data/ ----
+
+  "a seed mod of format 2 keeps the shelves' plan and draws the map pictures; one of before, neither (step 2, 2026-12-10)": async (game, assert) => {
+    const read: Reader = async () => null;
+    const two: SeedLib = { part: async () => ({}), format: async () => 2, setPlan: async () => true, showPictures: async () => true,
+      plan: async () => "", pictures: async () => [] };
+    assert.equal(await libOf({ from: "seed mod", seed: {}, read, why: "", lib: two }), two);
+    assert.equal(await libOf({ from: "seed mod", seed: {}, read, why: "", lib: { ...two, format: async () => 1 } }), null, "format 1");
+    assert.equal(await libOf({ from: "seed mod", seed: {}, read, why: "", lib: { part: two.part, format: two.format } }), null, "no setPlan");
+    assert.equal(await libOf({ from: "own data", seed: {}, read, why: "", lib: two }), null, "the seed read from this mod's own");
+    assert.equal(await libOf({ from: "seed mod", seed: {}, read, why: "", lib: { ...two, format: async () => { throw new Error("x"); } } }), null);
+  },
+
+  "the map pictures' places in the box, as the seed mod's slot draws them": (game, assert) => {
+    const p = { folder: "F", ages: "CA", src: "maps/F.png", x: 0, z: 0, size: 100, w: 200, h: 100 };
+    assert.deepEqual(placed([p], (x, z) => [x + 50, z + 25]), [{ src: "maps/F.png", x: 0, y: 0, w: 100, h: 50 }]);
+  },
+
+  "a stand-in seed mod of format 2: the shelves' plan handed to it, the map pictures read from it": { fake: true, run: async (game, assert) => {
+    const plans: string[] = [];
+    const files: Record<string, unknown> = {
+      seed: { seed: "two", startItems: [], flags: {}, progressive: true, checks: [{ area: "A", name: "Chest one", id: "c0" }],
+        shelves: [{ file: "f", actor: "Shop_W", item: "Item_Wallet_Large" }] },
+    };
+    game.fakeMod("willowwoods/seed", { exports: {
+      part: (name: string) => (files[name] ?? null) as never, format: () => 2,
+      setPlan: (text: string) => { plans.push(text); return true; }, plan: () => "",
+      pictures: () => [{ folder: "F", ages: "CA", src: "maps/F.png", x: 0, z: 0, size: 100, w: 200, h: 100 }] as never,
+      showPictures: () => true,
+    } });
+    game.enterMap("test-field").setPlayer({ life: 12, maxLife: 12 });
+    await game.waitFor(() => game.logs.some((l) => l.text === "shelves: the plan is kept by the seed mod"), 900);
+    await game.waitFor(() => game.logs.some((l) => l.text.startsWith("maps: ")), 900);
+    const said = game.logs.map((l) => l.text);
+    assert.ok(said.includes("maps: 1 map pictures (the seed mod's, drawn by it)"), said.join(" | "));
+    assert.deepEqual(game.faults, []);
+  } },
 
   "no seed mod (every profile and release before 2026-12-10): the seed is this mod's own data/, as before": { fake: true, run: async (game, assert) => {
     game.enterMap("test-field").setPlayer({ life: 12, maxLife: 12 });

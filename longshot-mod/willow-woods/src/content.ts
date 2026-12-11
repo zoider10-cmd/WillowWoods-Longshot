@@ -1,9 +1,10 @@
 // Willow Woods's content module: run once as the game starts (no game, no save), it changes each shop shelf of a
 // family to the tier the plan names (shelfplan.ts; written by the running mod, shelves.ts, from Link's levels when he
 // last played). The seed's id comes from this mod's own data/seed.json: a plan of another seed changes nothing.
-// (Still this mod's own file, not the seed mod's as the running mod reads it, src/seedfiles.ts: the content module runs
-// before any mod's script, and reads only its own folder. Read at the call, not imported, so the mod still starts when
-// the file is not there: then no shelf is changed, the safe way, as a plan can't be told to be this seed's.)
+// (Kept for a seed mod of before 2026-12-10, whose seed is this mod's own data/. Since then the seed mod keeps the plan
+// and changes the shelves in its own content module (willow-woods-seed-script/src/content.ts), and this mod's data/ holds
+// no seed: this changes nothing. Read at the call, not imported, so the mod still starts when the file is not there:
+// then no shelf is changed, the safe way, as a plan can't be told to be this seed's.)
 import { change } from "longshot/content";
 import { get } from "longshot/settings";
 import log from "longshot/log";
