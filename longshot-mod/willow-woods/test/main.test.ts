@@ -19,7 +19,7 @@ import { atOrPast, dueMarks } from "../src/played.ts";
 import { strayArrows } from "../src/arrows.ts";
 import { isTrip } from "../src/pedestal.ts";
 import { afterPress, ageMap, ANSWER, atSword, PULL_SPOT, SWORD } from "../src/swordpull.ts";
-import { libOf, pickSource, type Reader, type SeedLib } from "../src/seedfiles.ts";
+import { libOf, pickSource, waitVerdict, WAIT_IN_PLAY, type Reader, type SeedLib } from "../src/seedfiles.ts";
 import { gives, saleOf, shopAt, type Have as SaleHave, type ShelfCheck } from "../src/sales.ts";
 import { afterWords, inLogic, missingWords, wayHeld, type Have } from "../src/logic.ts";
 import { RECORD_KEYS, fromMenuSave, markOf, sameGameHandedOver, toRestore } from "../src/records.ts";
@@ -747,6 +747,14 @@ export default {
     assert.equal(await libOf({ from: "seed mod", seed: {}, read, why: "", lib: { part: two.part, format: two.format } }), null, "no setPlan");
     assert.equal(await libOf({ from: "own data", seed: {}, read, why: "", lib: two }), null, "the seed read from this mod's own");
     assert.equal(await libOf({ from: "seed mod", seed: {}, read, why: "", lib: { ...two, format: async () => { throw new Error("x"); } } }), null);
+  },
+
+  "a seed mod not running yet is waited for, until it runs or Link has played a while without it": (game, assert) => {
+    assert.equal(waitVerdict(true, 0), "running");
+    assert.equal(waitVerdict(false, 0), null, "at the title: wait (the player may be allowing it)");
+    assert.equal(waitVerdict(false, WAIT_IN_PLAY - 1), null);
+    assert.equal(waitVerdict(false, WAIT_IN_PLAY), "gave up");
+    assert.equal(waitVerdict(true, WAIT_IN_PLAY + 5), "running");
   },
 
   "the map pictures' places in the box, as the seed mod's slot draws them": (game, assert) => {

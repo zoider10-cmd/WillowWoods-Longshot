@@ -10,7 +10,8 @@
 // the Checks page's map pictures in this mod's slot (areamap.tsx): seedMod(). With a seed mod of before, both stay this
 // mod's own, as they were (content.ts, maps/).
 import { json } from "longshot/files";
-import { load } from "longshot/mods";
+import { load, running } from "longshot/mods";
+import { state, update } from "longshot/game";
 import log from "longshot/log";
 
 export const SEED_MOD = "willowwoods/seed";
@@ -65,11 +66,42 @@ export async function pickSource(lib: SeedLib | null, own: Reader, alsoOwn: read
 
 let chosen: Promise<Source> | null = null;
 
+/** Frames in play with no seed mod running before this mod gives up waiting for one (a seed mod waiting for the
+ *  player's grant, since it asks for permissions: 2026-12-10, the test copy's first run, where the player granted them at
+ *  the title and this mod had read no seed by then). One: the game asks at the title, before play, and a seed read later
+ *  than the first frame of play would miss what is done as Link arrives (the mod tests: a save's flags, a stone's talk). */
+export const WAIT_IN_PLAY = 1;
+
+/** Whether to stop waiting for the seed mod: it runs (true, "running"), or Link has been in play WAIT_IN_PLAY frames
+ *  without it ("gave up"); null: wait on. `inPlay` the frames in play so far. */
+export function waitVerdict(isRunning: boolean, inPlay: number): "running" | "gave up" | null {
+  if (isRunning) return "running";
+  return inPlay >= WAIT_IN_PLAY ? "gave up" : null;
+}
+
+/** The seed mod's exports: at once when it runs, else when it starts (after the player grants its permissions, at the
+ *  title or the start of play), or null once Link has played WAIT_IN_PLAY frames without it (no seed mod, one off). */
+function seedModLoaded(): Promise<SeedLib | null> {
+  const loaded = () => load(SEED_MOD).catch((e) => { log.info(`seed files: ${SEED_MOD} not loaded (${e})`); return null; }) as Promise<SeedLib | null>;
+  return loaded().then((lib) => lib ?? new Promise<SeedLib | null>((done) => {
+    log.info(`seed files: ${SEED_MOD} is not running yet: waiting for it (it may wait for the player to allow it)`);
+    let inPlay = 0;
+    const sub = update.on(() => {
+      if (state().mode === "play") inPlay++;
+      const v = waitVerdict(running(SEED_MOD), inPlay);
+      if (!v) return;
+      sub.off();
+      if (v === "running") loaded().then(done);
+      else done(null);
+    });
+  }));
+}
+
 /** The seed's source, chosen once (the first caller's), and said in the log. */
 export function seedSource(): Promise<Source> {
   if (!chosen) {
-    chosen = load(SEED_MOD).catch((e) => { log.info(`seed files: ${SEED_MOD} not loaded (${e})`); return null; })
-      .then((lib) => pickSource(lib as SeedLib | null, ownFile))
+    chosen = seedModLoaded()
+      .then((lib) => pickSource(lib, ownFile))
       .then((s) => {
         log.info(`seed files: read from ${s.from === "seed mod" ? `the seed mod (${SEED_MOD})` : "this mod's own data/"}: ${s.why}`);
         return s;
@@ -105,3 +137,4 @@ export async function libOf(s: Source): Promise<SeedLib | null> {
     return null;
   }
 }
+
