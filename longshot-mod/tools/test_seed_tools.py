@@ -1159,6 +1159,15 @@ def test_exefs_patches():
     assert {"make_exefs_patches.py", "exefs_patches.toml"} <= set(make_package.TOOLS), "the package's seed maker writes the files"
 
 
+def test_seed_mod_is_a_dependency():
+    # (Longshot's load() opens only a mod the manifest names: the game fixes mod without the line read no seed, every
+    # fix off, in the test copy 2026-12-10, while its own tests passed)
+    import tomllib
+    for folder in ("willow-woods", "willow-woods-fixes"):
+        with open(os.path.join(HERE, "..", folder, "mod.toml"), "rb") as f:
+            assert "? willowwoods/seed" in tomllib.load(f).get("dependencies", []), folder
+
+
 def test_fewer_mods():
     # (2026-12-10, the owner: fewer mods installed. The copy puts the code patches and game fixes mods in, with the
     # patch file, and takes the mods they were made of out of a profile that has them)

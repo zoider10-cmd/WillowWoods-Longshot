@@ -797,7 +797,11 @@ def prepare(test_copy, saves, installed, source=None, seed_from="mod"):
     for mod_id, folder in OTHER_MODS:
         toml = os.path.join(profile, "mods", folder, "mod.toml")
         if os.path.isfile(toml):
-            asks = to_allow(toml, granted(os.path.join(profile, "profile.json"), mod_id) or kept_other.get(mod_id))
+            # (an unsafe permission or a code patch's exefs is kept in trust.json, a safe one in profile.json)
+            have = (granted(os.path.join(profile, "profile.json"), mod_id) or kept_other.get(mod_id) or []) + [
+                p for m in trusted(os.path.join(profile, "trust.json"), [mod_id])
+                for p in m.get("granted", []) + (["exefs"] if m.get("accepted") else [])]   # (a code warning accepted: its exefs)
+            asks = to_allow(toml, have)
             if asks:
                 print("NEEDS ALLOW: the game will ask the player to allow %s for %s (Longshot's menu, Mods tab)"
                       % (", ".join(asks), mod_id), flush=True)

@@ -10,10 +10,13 @@
 // needs: rando_fast_crawl=1
 // needs: rando_free_scarecrow=1
 // needs: rando_pots=1
+import { running } from "longshot/mods";
 import { age, control, expect, flag, give, has, judge, note, until, wait, type Step } from "./scn_lib.ts";
 
 const steps: Step[] = [
   control(),
+  // (the gate's and the bridge's flags are the Willow Woods mod's too, as a seed's open flags: the fixes mod must run)
+  expect("the game fixes mod runs (accepted in the Mods tab)", () => running("willowwoods/game-fixes")),
   age("child"),
   control(),
   wait(3),
