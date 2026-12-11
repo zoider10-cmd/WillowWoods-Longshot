@@ -487,6 +487,29 @@ def test_runner_plan_dry_run():
         assert sorted(os.listdir(copy)) == ["profile"], "nothing written"
 
 
+def test_a_runtime_runs_user_folders_are_set_aside_once():
+    # (the review of 11537a57: the builder's folder came both as extra and from runtime_users, and the second rename of
+    #  the moved folder failed)
+    import tempfile
+    import scenario_run as sr
+    with tempfile.TemporaryDirectory() as d:
+        rt = os.path.join(d, "build-windows", "rt-x")
+        for f in (os.path.join(rt, "builds", "a", "user"), os.path.join(d, "build-windows", "builds", "b", "user"),
+                  os.path.join(rt, "user")):
+            os.makedirs(f)
+        open(os.path.join(d, "build-windows", "longshot-builder.exe"), "w").close()
+        was = sr.RUNTIME
+        sr.RUNTIME = rt
+        try:
+            builder = sr.Game(None, None, None, None).longshot
+            moved = sr.set_users_aside(versions=os.path.join(d, "none"), extra=[os.path.dirname(builder), rt])
+        finally:
+            sr.RUNTIME = was
+        assert len(moved) == 3, moved
+        assert not any(os.path.isdir(os.path.join(p, "user")) for p in (rt, os.path.join(rt, "builds", "a"),
+                                                                       os.path.join(d, "build-windows", "builds", "b")))
+
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_") and callable(fn):

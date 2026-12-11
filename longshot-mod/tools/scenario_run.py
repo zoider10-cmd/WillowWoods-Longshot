@@ -84,8 +84,14 @@ def runtime_users():
 def set_users_aside(versions=VERSIONS, extra=()):
     """each build's user folder moved aside (user.from-driven-runs-<time>); the new names"""
     stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
-    moved = []
+    moved, seen = [], set()
     for u in builds_user(versions, extra) + runtime_users():
+        # (each folder once: a --runtime run's extra is the builder's folder, which runtime_users looks in too, and a
+        #  second rename of the moved folder failed: the review of 11537a57)
+        key = os.path.normcase(os.path.normpath(os.path.abspath(u)))
+        if key in seen or not os.path.isdir(u):
+            continue
+        seen.add(key)
         to = u + ".from-driven-runs-" + stamp
         n = 1
         while os.path.exists(to):
