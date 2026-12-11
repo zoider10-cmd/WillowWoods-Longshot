@@ -536,7 +536,8 @@ def manifest_scripted(text, on=True):
     """a seed mod's mod.toml with the script's lines (SEED_SCRIPT_LINES) at the end of its top-level keys, before its
     first table ([game]), and its settings (SEED_SETTINGS) at the end, or (on False) without them; the same text again
     when it is so already"""
-    text = text.replace("\n" + SEED_SETTINGS, "\n")
+    # (the shelves' settings table, this one or an earlier one's: every line of it up to a blank line or the next table)
+    text = re.sub(r'\n*\[\[settings\]\]\nid = "shelf_plan"\n(?:[^\[\n][^\n]*\n)*', "\n", text)
     if text.endswith("\n\n"):
         text = text.rstrip("\n") + "\n"
     keys = {line.split("=")[0].strip() for line in SEED_SCRIPT_LINES}
