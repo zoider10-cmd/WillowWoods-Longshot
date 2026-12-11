@@ -17,7 +17,7 @@ import { json } from "longshot/files";
 import log from "longshot/log";
 import { skips } from "longshot/rules";
 import { skipsFor } from "./skips.ts";
-import { startRecords } from "./records.ts";
+import { setRecordsSeed, startRecords } from "./records.ts";
 import { checkDone, mountChecklist, startChecklist, type Check, type Triforce } from "./checklist.tsx";
 import type { Hint } from "./hints.ts";
 import type { Door } from "./doors.ts";
@@ -195,6 +195,7 @@ update.on(() => { const next = starts.shift(); if (next) next(); });
 
 readSeed().then((v) => {
   seed = v;
+  setRecordsSeed(seed.seed);   // (before the parts that read records start: a load waiting for it puts them back now)
   log.info(`seed ${seed.seed}: ${seed.startItems.length} starting items, ${Object.keys(seed.flags).length} flags, ${seed.checks?.length ?? 0} checks${seed.triforce ? `, Triforce Hunt ${seed.triforce.need} of ${seed.triforce.total}` : ""}`);
   const s = seed;
   if (s.progressive) starts.push(() =>
