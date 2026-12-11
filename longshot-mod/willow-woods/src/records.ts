@@ -44,9 +44,12 @@ export function toRestore(mode: string | null, copies: ReadonlyMap<string, unkno
 }
 
 /** Whether a save.loaded in `mode` hands back the game this session's copies are of (a menu Save on a Longshot that
- *  fires one): paused, and the game's mark now the mark at the last copy. Anything else is a load through the title. */
+ *  fires one): paused, unless both marks are read and differ (another save loaded from the menu). A mark unread at
+ *  either end keeps the hand-over bug 282 was built for: the copies put back, the waiting copy kept (the review of
+ *  7dbb904d, F1). Anything not paused is a load through the title. */
 export function sameGameHandedOver(mode: string | null, copiesMark: string | null, markNow: string | null): boolean {
-  return mode === "paused" && !!copiesMark && markNow === copiesMark;
+  if (mode !== "paused") return false;
+  return !copiesMark || !markNow || markNow === copiesMark;
 }
 
 /** What a menu save leaves in storage.global for its slot: the save's mark and the records as of the save. */
@@ -161,10 +164,11 @@ export function startRecords(): void {
     try { mode = state().mode; } catch { mode = null; }
     let slot: number | null = null;
     try { slot = save.slot(); } catch { slot = null; }
-    // (paused: a menu Save on a Longshot that fires save.loaded for one, the same game handed over empty. Only when the
-    //  game still has the mark of the last copy: a menu Load seen paused (it goes through the title on 4.1, seen
-    //  2026-12-10 in scn_save-keys: "slot 5 was a menu save") would be another save, given this session's records of
-    //  checks done after it, the review of 6a987f71, F3. Such a load is one through the title)
+    // (paused: a menu Save on a Longshot that fires save.loaded for one, the same game handed over empty. Not when both
+    //  marks are read and differ: a menu Load seen paused (it goes through the title on 4.1, seen 2026-12-10 in
+    //  scn_save-keys: "slot 5 was a menu save") would be another save, given this session's records of checks done
+    //  after it, the review of 6a987f71, F3. Such a load is one through the title. This paused path is not seen in the
+    //  game on Longshot 4.1, which fires no save.loaded at a menu save)
     if (!sameGameHandedOver(mode, copiesMark, mark())) { loadedThroughTitle(slot); return; }
     const back = toRestore(mode, copies, readRec);
     for (const k of back) {

@@ -228,7 +228,8 @@ export default {
     // (F3: a save.loaded seen paused puts this session's copies back only into the game they are of)
     assert.ok(sameGameHandedOver("paused", M, M), "a menu Save handing the same game over");
     assert.ok(!sameGameHandedOver("paused", M, markOf("1305684517", "50.12.0")), "a menu Load of an older save seen paused: a load through the title");
-    assert.ok(!sameGameHandedOver("paused", null, M), "nothing copied yet");
+    assert.ok(sameGameHandedOver("paused", null, M), "nothing copied yet: the hand-over as before");
+    assert.ok(sameGameHandedOver("paused", M, null), "the mark unread at the hand-over: the copies put back as before (the review of 7dbb904d)");
     assert.ok(!sameGameHandedOver("title", M, M), "a load through the title");
     assert.deepEqual(toRestore("play", copies, now), []);
     assert.deepEqual(toRestore(null, copies, now), []);
