@@ -132,6 +132,10 @@ def test_detail_picks_the_telling_line():
     assert cc.first_detail("compiling\nok\nthread 'x' panicked at src/a.rs\nmore") == "thread 'x' panicked at src/a.rs"
     assert cc.first_detail("one\nlast line\n") == "last line"
     assert cc.first_detail(None) == ""
+    tb = ("Traceback (most recent call last):\n  File \"t.py\", line 3, in <module>\n"
+          "    raise TimeoutExpired(self.args, orig_timeout)\n"
+          "subprocess.TimeoutExpired: Command 'x' timed out after 180 seconds\n")
+    assert cc.first_detail(tb).startswith("subprocess.TimeoutExpired"), cc.first_detail(tb)
 
 
 if __name__ == "__main__":

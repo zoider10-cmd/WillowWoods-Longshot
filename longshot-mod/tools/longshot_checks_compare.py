@@ -111,7 +111,9 @@ def first_detail(text):
     """The first telling line of a check's output"""
     lines = [ln.strip() for ln in (text or "").splitlines() if ln.strip()]
     for ln in lines:
-        if re.search(r"error|assert|fail|traceback|panicked|not found|missing", ln, re.I):
+        if ln.startswith(("Traceback", "File ", "raise ")):   # (a Python traceback's frames: its last line says why)
+            continue
+        if re.search(r"error|assert|fail|panicked|not found|missing|timed out|expired", ln, re.I):
             return ln[:200]
     return (lines[-1] if lines else "")[:200]
 
@@ -201,7 +203,7 @@ def markdown(r):
                    + ", ".join("`%s`" % e["name"] for e in r["flaky"]) + ".")
     if r["also_on_main"]:
         out.append("")
-        out.append("<details><summary>%d failing on main too (Windows lacks their Linux tools)</summary>\n"
+        out.append("<details><summary>%d failing on main too</summary>\n"
                    % len(r["also_on_main"]))
         out += ["- `%s`" % e["name"] for e in r["also_on_main"]]
         out.append("\n</details>")
