@@ -449,6 +449,7 @@ SEED_SETTINGS = """[[settings]]
 id = "shelf_plan"
 type = "text"
 label = "Shop shelves (kept by the mod)"
+maxLength = 4096
 help = "Which tier each shop shelf of a family shows, kept by the Willow Woods mod from what Link has. It changes the shelves at the next start: leave it as it is."
 default = ""
 restart = true

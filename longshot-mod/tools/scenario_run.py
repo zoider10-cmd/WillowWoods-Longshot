@@ -191,10 +191,14 @@ def options(path):
     return out
 
 
-def seed_data(mod_dir):
-    """the seed's data from the mod's folder (seed.json, its checks' parts joined)"""
+def seed_data(mod_dir, seed_mod=None):
+    """the seed's data from the mod's folder (seed.json, its checks' parts joined), else (it holds none: every profile's
+    Willow Woods mod since 2026-12-10) seed_mod's"""
     import seed_to_mod
-    return seed_to_mod.read_mod_data(mod_dir) or {}
+    data = seed_to_mod.read_mod_data(mod_dir)
+    if (data is None or data == seed_to_mod.NO_SEED) and seed_mod:
+        data = seed_to_mod.read_mod_data(seed_mod)
+    return data or {}
 
 
 # ---- A seed made for a scenario (--make-seed, --plan): the owner, 2026-12-08, "creating a new seed that fits our need
@@ -1065,7 +1069,7 @@ def main():
             kept = False   # (a later group starts a game of its own)
             home = source or src_profile
             ini = options(os.path.join(home, SEED_INI))
-            seed = seed_data(game.dev)
+            seed = seed_data(game.dev, os.path.join(profile, SEED_MOD))
             checks = seed.get("checks", [])
             items = seed_checks(os.path.join(home, SEED_MOD))
             for name in group["names"]:
