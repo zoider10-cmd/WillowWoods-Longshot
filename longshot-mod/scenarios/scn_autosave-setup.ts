@@ -1,7 +1,8 @@
 // The setup for the owner's autosave check of Longshot #3766 (2026-12-10): run with --keep; the Forest Temple's key from
 // Goron City's chest #1 counted (the mod raises SmallKeyNum 0 -> 1 with game.flags.set), then the game is the owner's:
-// they walk Link out through a real doorway (the game autosaves there; Go there's trip doesn't), and the game is
-// restarted and the count read again.
+// they walk Link out through a real doorway (the game autosaves there; Go there's trip doesn't), then load that autosave
+// from the pause menu (a restart's skip-title loads the profile's own slot, not the autosave), and the count is read
+// again.
 // Longshot and its mod API are by the MagicBeanDev team and Longshot's contributors.
 // pins: Goron City: Chest (blue rupee) #1 = Item_Dungeon_SmallKey@ForestTemple#3
 // needs: rando_keys=2 rando_keyrings=0

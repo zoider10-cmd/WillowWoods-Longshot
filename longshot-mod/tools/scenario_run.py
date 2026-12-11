@@ -70,11 +70,22 @@ def builds_user(versions=VERSIONS, extra=()):
     return out
 
 
+def runtime_users():
+    """with --runtime: a user folder the runtime or the builder beside it made (none seen in 2026-12-10's runs, which
+    hand the game the scenario profile; looked for so a later Longshot that makes one can't carry a run's settings into
+    the next: the review of 26d35f9d, F1)"""
+    if not RUNTIME:
+        return []
+    dirs = [RUNTIME, os.path.dirname(RUNTIME)]
+    out = [os.path.join(d, "user") for d in dirs if os.path.isdir(os.path.join(d, "user"))]
+    return out + builds_user(versions=os.devnull, extra=dirs)
+
+
 def set_users_aside(versions=VERSIONS, extra=()):
     """each build's user folder moved aside (user.from-driven-runs-<time>); the new names"""
     stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
     moved = []
-    for u in builds_user(versions, extra):
+    for u in builds_user(versions, extra) + runtime_users():
         to = u + ".from-driven-runs-" + stamp
         n = 1
         while os.path.exists(to):
@@ -566,9 +577,11 @@ class Game:
         self.runtime = RUNTIME
         if self.runtime:
             # (dev.py puts the checkout's builder beside its runtimes, build-windows/longshot-builder.exe)
-            self.longshot = next((b for b in (os.path.join(d, "longshot-builder.exe")
-                                              for d in (self.runtime, os.path.dirname(self.runtime))) if os.path.isfile(b)),
-                                 os.path.join(os.path.dirname(self.runtime), "longshot-builder.exe"))
+            found = [b for b in (os.path.join(d, "longshot-builder.exe") for d in (self.runtime, os.path.dirname(self.runtime)))
+                     if os.path.isfile(b)]
+            if not found:   # (the review of 26d35f9d, F3: said, not a bare FileNotFoundError later)
+                raise SystemExit("no longshot-builder.exe in %s or the folder above it" % self.runtime)
+            self.longshot = found[0]
 
     def mod(self, *args):
         """the command line of a mod command for this game"""
@@ -1034,7 +1047,9 @@ def main():
         print(owner)
     with open(os.path.join(out_dir, "report.md"), "w", encoding="utf-8", newline="\n") as f:
         f.write("# Scenario run %s\n\n" % os.path.basename(out_dir))
-        f.write("Longshot: %s\n\n" % a.longshot)
+        # (a --runtime run names the runtime and its builder, not --longshot's build: the review of 26d35f9d, F2)
+        f.write(("Runtime: %s (its builder: %s)\n\n" % (RUNTIME, Game(None, None, None, None).longshot)) if RUNTIME
+                else "Longshot: %s\n\n" % a.longshot)
         for name, result, why, steps, notes in results:
             f.write("- **%s** %s%s\n" % (result, name, ": " + why if why else ""))
             for n in notes:
