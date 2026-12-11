@@ -301,7 +301,12 @@ function skip(why: string): void { if (!ended) { ended = true; say(`SKIP ${why}`
 
 /** the scenario run: its steps one after another, its verdict in the log */
 export function run(id: string, steps: readonly Step[]): void {
+  // (the game keeps this module between the runner's evals: a second scenario in the same game found `ended` true from
+  //  the first and never stepped, seen 2026-12-10 (save-keys, then save-keys-autosave). Each run starts afresh, and an
+  //  earlier run's frame handler, still registered, stands down once another run has begun)
   RUN = id;
+  ended = false;
+  const mine = (): boolean => RUN === id;
   watchSlowest();
   let i = -1, started = false, deadline = 0, beat = 0;
   say(`START ${steps.length} steps`);
@@ -317,7 +322,7 @@ export function run(id: string, steps: readonly Step[]): void {
   };
   next();
   update.on((f: { dt: number }) => {
-    if (ended) return;
+    if (ended || !mine()) return;
     now += f.dt;
     const st = state();
     if (now >= beat) {
