@@ -309,13 +309,14 @@ def triforce_patches(mod, on):
 PART = 500
 
 
-def seed_files(data):
-    """the script mod's data files for a seed: {file name: its text}. seed.json, and the checks' parts when they are many"""
+def seed_files(data, part=PART):
+    """the script mod's data files for a seed: {file name: its text}. seed.json, and the checks' parts when they are many
+    (more than part: part a file)"""
     dump = lambda value: json.dumps(value, separators=(",", ":")) + "\n"
     checks = data.get("checks", [])
-    if len(checks) <= PART:
+    if len(checks) <= part:
         return {"seed.json": dump(data)}
-    parts = [checks[at:at + PART] for at in range(0, len(checks), PART)]
+    parts = [checks[at:at + part] for at in range(0, len(checks), part)]
     files = {"seed.json": dump(dict(data, checks=[], checkParts=len(parts)))}
     for n, part in enumerate(parts):
         files["checks-%d.json" % n] = dump(part)
@@ -423,6 +424,7 @@ def add_pots(mod, seed):
 # mod has no script: both are kept until the seed is written into the seed mod alone (a later step). ----
 SEED_SCRIPT = "willow-woods-seed-script"   # (its folder in this repository, and in a package's mods/)
 SEED_SCRIPT_LINES = ('runtime = "js"', 'entry = "src/main.ts"', 'exports = ["part", "format"]')
+SEED_MOD_PART = 150   # (checks a part of the seed mod's copy: script_seed_mod)
 SEED_DATA = re.compile(r"(seed|qol|checks-\d+)\.json")
 
 
@@ -452,9 +454,16 @@ def script_seed_mod(script_mod, seed_mod, script):
     for name in os.listdir(data):
         if SEED_DATA.fullmatch(name):
             os.remove(os.path.join(data, name))
-    names = sorted(n for n in os.listdir(src) if SEED_DATA.fullmatch(n))
-    for name in names:
-        shutil.copyfile(os.path.join(src, name), os.path.join(data, name))
+    # (the checks in smaller parts than the script mod's: the seed mod's script turns each part it hands over into JSON in
+    # one frame, and a part of 500 checks, ~140 KB, took it 3.1 ms, past the 2 ms Longshot warns about, the test copy
+    # 2026-12-10; SEED_MOD_PART's ~40 KB about a third of that)
+    files = seed_files(read_mod_data(script_mod), SEED_MOD_PART)
+    for name, text in files.items():
+        with open(os.path.join(data, name), "w", encoding="utf-8", newline="\n") as f:
+            f.write(text)
+    if os.path.isfile(os.path.join(src, "qol.json")):
+        shutil.copyfile(os.path.join(src, "qol.json"), os.path.join(data, "qol.json"))
+    names = sorted(n for n in os.listdir(data) if SEED_DATA.fullmatch(n))
     os.makedirs(os.path.join(seed_mod, "src"), exist_ok=True)
     shutil.copyfile(script, os.path.join(seed_mod, "src", "main.ts"))
     with open(manifest, encoding="utf-8") as f:

@@ -1294,8 +1294,15 @@ def test_seed_mod_script():
         with open(os.path.join(seed, "data", "checks-5.json"), "w") as f:
             f.write("[]")   # (an earlier seed's part)
         assert seed_to_mod.script_seed_mod(mod, seed, None) is None, "no script"
-        assert seed_to_mod.script_seed_mod(mod, seed, script) == ["checks-0.json", "qol.json", "seed.json"]
-        assert sorted(os.listdir(os.path.join(seed, "data"))) == ["checks-0.json", "qol.json", "seed.json"], "the earlier part gone"
+        assert seed_to_mod.script_seed_mod(mod, seed, script) == ["qol.json", "seed.json"], "one check: no parts"
+        assert sorted(os.listdir(os.path.join(seed, "data"))) == ["qol.json", "seed.json"], "the earlier part gone"
+        with open(os.path.join(seed, "data", "seed.json"), encoding="utf-8") as f:
+            assert json.load(f) == {"seed": "42", "checks": [1]}
+        many = [{"id": "c%d" % n} for n in range(seed_to_mod.SEED_MOD_PART + 1)]
+        seed_to_mod.write_seed(mod, {"seed": "42", "checks": many})
+        assert seed_to_mod.script_seed_mod(mod, seed, script) == ["checks-0.json", "checks-1.json", "qol.json", "seed.json"]
+        assert seed_to_mod.read_mod_data(seed) == {"seed": "42", "checks": many}, "the same seed, in smaller parts"
+        assert sorted(os.listdir(os.path.join(mod, "data"))) == ["other.json", "qol.json", "seed.json"], "the script mod's own as written"
         with open(os.path.join(seed, "src", "main.ts"), encoding="utf-8") as f, open(script, encoding="utf-8") as g:
             assert f.read() == g.read()
         with open(os.path.join(seed, "mod.toml"), "rb") as f:
@@ -1307,7 +1314,7 @@ def test_seed_mod_script():
         seed_to_mod.script_seed_mod(mod, seed, script)
         with open(os.path.join(seed, "mod.toml"), encoding="utf-8") as f:
             assert f.read() == once, "the lines once, given again"
-        assert "the seed mod: its script and 3 data files added" in longshot_seed.give_seed_mod(mod, seed)
+        assert "the seed mod: its script and 4 data files added" in longshot_seed.give_seed_mod(mod, seed)
         assert seed_to_mod.unscript_seed_mod(seed) is True
         with open(os.path.join(seed, "mod.toml"), encoding="utf-8") as f:
             assert f.read() == made, "as the seed maker wrote it before"
