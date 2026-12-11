@@ -169,7 +169,11 @@ export function startRecords(): void {
     //  scn_save-keys: "slot 5 was a menu save") would be another save, given this session's records of checks done
     //  after it, the review of 6a987f71, F3. Such a load is one through the title. This paused path is not seen in the
     //  game on Longshot 4.1, which fires no save.loaded at a menu save)
-    if (!sameGameHandedOver(mode, copiesMark, mark())) { loadedThroughTitle(slot); return; }
+    const now = mark();
+    if (!sameGameHandedOver(mode, copiesMark, now)) { loadedThroughTitle(slot); return; }
+    // (an unread mark taken as the same game, said, so a wrong save's hand-over can be told from a right one in the
+    //  log if a Longshot fires this again: the review of 1a6aac1c)
+    if (!copiesMark || !now) log.info(`records: a paused save.loaded with the mark unread (copies ${copiesMark}, now ${now}): taken as the same game`);
     const back = toRestore(mode, copies, readRec);
     for (const k of back) {
       try { save.set(k, copies.get(k) as never); } catch (e) { log.warn(`records: ${k} not put back: ${e}`); }
