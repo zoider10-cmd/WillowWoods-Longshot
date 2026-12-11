@@ -19,6 +19,7 @@ import { atOrPast, dueMarks } from "../src/played.ts";
 import { strayArrows } from "../src/arrows.ts";
 import { isTrip } from "../src/pedestal.ts";
 import { afterPress, ageMap, ANSWER, atSword, PULL_SPOT, SWORD } from "../src/swordpull.ts";
+import { pickSource, type Reader, type SeedLib } from "../src/seedfiles.ts";
 import { gives, saleOf, shopAt, type Have as SaleHave, type ShelfCheck } from "../src/sales.ts";
 import { afterWords, inLogic, missingWords, wayHeld, type Have } from "../src/logic.ts";
 import { RECORD_KEYS, fromMenuSave, markOf, sameGameHandedOver, toRestore } from "../src/records.ts";
@@ -734,6 +735,101 @@ export default {
     await game.frames(5);
     assert.ok(game.logs.some((l) => /shelves: 0 shelves changed/.test(l.text)), "another seed's plan");
   } },
+  // ---- Where the seed is read from (src/seedfiles.ts, 2026-12-10): the player's seed mod first, else this mod's own data/ ----
+
+  "no seed mod (every profile and release before 2026-12-10): the seed is this mod's own data/, as before": { fake: true, run: async (game, assert) => {
+    game.enterMap("test-field").setPlayer({ life: 12, maxLife: 12 });
+    await game.waitFor(() => game.logs.some((l) => l.text.startsWith("seed test:")), 600);
+    const said = game.logs.map((l) => l.text);
+    assert.ok(said.includes("seed files: read from this mod's own data/: no seed mod running"), said.join(" | "));
+    assert.deepEqual(game.faults, []);
+  } },
+
+  "the seed mod's own script beside it hands its seed over, the checks' parts too": { fake: true, run: async (game, assert) => {
+    const lib = game.addMod("../willow-woods-seed-script");   // (its data/ is a made-up seed: seed-mod-test, 2 checks in 1 part)
+    game.enterMap("test-field").setPlayer({ life: 12, maxLife: 12 });
+    await game.waitFor(() => game.logs.some((l) => l.text.startsWith("seed seed-mod-test:")), 600);
+    const said = game.logs.map((l) => l.text);
+    assert.ok(said.includes("seed files: read from the seed mod (willowwoods/seed): the seed mod's script handed it over"), said.join(" | "));
+    assert.ok(said.includes("seed seed-mod-test: 1 starting items, 0 flags, 2 checks"), said.join(" | "));
+    assert.ok(!said.some((t) => t.startsWith("seed test:")), "this mod's own seed not read");
+    await game.waitFor(() => game.grants.length >= 1, 300);
+    await game.frames(10);
+    const given = game.grants.map((g) => g.item);
+    assert.ok(given.includes("Item_Bomb"), `the seed mod's starting item: ${given.join(", ")}`);
+    assert.ok(!given.includes("Item_Ocarina_Fairy"), "not this mod's own seed's");
+    assert.deepEqual(game.faults, []);
+    assert.deepEqual(lib.faults, []);
+    // (its data/ has no qol.json: part("qol") answers null, and this mod's own stands in, which has none either)
+    await game.waitFor(() => game.logs.some((l) => l.text.startsWith("qol: ")), 300);
+    assert.ok(game.logs.some((l) => /^qol: the settings off \(NotFoundError.*data\/qol\.json/.test(l.text)), game.logs.map((l) => l.text).join(" | "));
+  } },
+
+  "a stand-in seed mod: the parts asked one at a time, in order, then qol": { fake: true, run: async (game, assert) => {
+    const files: Record<string, unknown> = {
+      seed: { seed: "stand-in", startItems: [], flags: {}, checkParts: 2 },
+      "checks-0": [{ area: "A", name: "Chest one", id: "c0" }], "checks-1": [{ area: "A", name: "Chest two", id: "c1" }],
+      qol: { ammoPickups: 0 },
+    };
+    const lib = game.fakeMod("willowwoods/seed", { exports: { part: (name: string) => (files[name] ?? null) as never, format: () => 1 } });
+    game.enterMap("test-field").setPlayer({ life: 12, maxLife: 12 });
+    await game.waitFor(() => game.logs.some((l) => l.text.startsWith("seed stand-in:")), 600);
+    await game.frames(30);
+    assert.ok(game.logs.some((l) => l.text === "seed stand-in: 0 starting items, 0 flags, 2 checks"), game.logs.map((l) => l.text).join(" | "));
+    const asked = lib.calls.filter((c) => c.name === "part").map((c) => c.args[0]);
+    assert.deepEqual(asked.filter((n) => n !== "qol"), ["seed", "checks-0", "checks-1"]);
+    assert.ok(asked.includes("qol"), "the settings from the seed mod too");
+    assert.ok(lib.calls.every((c) => c.caller === "willowwoods/willow-woods"));
+  } },
+
+  "a seed mod with no script (a seed made before 2026-12-10): this mod's own data/": { fake: true, run: async (game, assert) => {
+    game.fakeMod("willowwoods/seed");   // (there, with no exports)
+    game.enterMap("test-field").setPlayer({ life: 12, maxLife: 12 });
+    await game.waitFor(() => game.logs.some((l) => l.text.startsWith("seed test:")), 600);
+    assert.ok(game.logs.some((l) => l.text.startsWith("seed files: read from this mod's own data/")), game.logs.map((l) => l.text).join(" | "));
+    assert.deepEqual(game.faults, []);
+  } },
+
+  "a seed mod without the seed, or one whose call fails: this mod's own data/": { fake: true, run: async (game, assert) => {
+    game.fakeMod("willowwoods/seed", { exports: { part: () => { throw new Error("broken"); } } });
+    game.enterMap("test-field").setPlayer({ life: 12, maxLife: 12 });
+    await game.waitFor(() => game.logs.some((l) => l.text.startsWith("seed test:")), 600);
+    assert.ok(game.logs.some((l) => /^seed files: read from this mod's own data\/: the seed mod did not answer/.test(l.text)),
+      game.logs.map((l) => l.text).join(" | "));
+    assert.deepEqual(game.faults, []);
+  } },
+
+  "the seed's source chosen: the seed mod's, own's, and none at all": async (_game, assert) => {
+    const own: Reader = async (name) => { if (name === "seed") return { seed: "own" }; if (name === "qol") return { own: true }; throw new Error(`no ${name}`); };
+    const none: Reader = async (name) => { throw new Error(`no data/${name}.json`); };
+    const lib = (files: Record<string, unknown>): SeedLib => ({ part: async (name) => files[name] ?? null });
+    let s = await pickSource(lib({ seed: { seed: "mod" }, "checks-0": [1] }), own);
+    assert.equal(s.from, "seed mod");
+    assert.deepEqual(s.seed, { seed: "mod" });
+    assert.deepEqual(await s.read("checks-0"), [1]);
+    assert.deepEqual(await s.read("qol"), { own: true }, "the settings: own's stands in");
+    let threw = "";
+    await s.read("checks-1").catch((e) => { threw = String(e); });
+    assert.ok(/no data\/checks-1.json/.test(threw), "a part of the seed never from own's (another seed's)");
+    s = await pickSource(lib({}), own);
+    assert.equal(s.from, "own data");
+    assert.equal(s.why, "the seed mod has no data/seed.json");
+    assert.deepEqual(s.seed, { seed: "own" });
+    s = await pickSource(lib({ seed: [1, 2] }), own);
+    assert.equal(s.from, "own data", "a seed that is not an object");
+    s = await pickSource({}, own);
+    assert.equal(s.why, "the seed mod has no part() (a script of another kind)");
+    s = await pickSource(null, own);
+    assert.equal(s.why, "no seed mod running");
+    // (no seed at all: no seed mod, and no data/seed.json of its own: the start says the seed's data could not be read)
+    threw = "";
+    await pickSource(null, none).catch((e) => { threw = String(e); });
+    assert.ok(/no data\/seed.json/.test(threw), threw);
+    threw = "";
+    await pickSource(lib({}), none).catch((e) => { threw = String(e); });
+    assert.ok(/no data\/seed.json/.test(threw), threw);
+  },
+
   "gives the seed's starting items once, and not one Link holds": { fake: true, run: async (game, assert) => {
     game.enterMap("test-field").setPlayer({ life: 12, maxLife: 12 });
     game.setHeld("Item_Shield_Deku", 1);

@@ -1260,6 +1260,63 @@ def test_shared_tables():
     assert not missing, "rando_seed.py CHECK_CODES letters logic.ts LOGIC does not know: %s" % missing
 
 
+def test_seed_mod_script():
+    """The seed mod given the seed's data files and its script (2026-12-10: the Willow Woods mod reads the seed from it
+    first, willow-woods/src/seedfiles.ts); the script mod keeps its own copy, and a seed mod made before has none."""
+    import shutil
+    import tomllib
+    import seed_to_mod
+    import make_package
+    script = seed_to_mod.seed_script()
+    repo_script = os.path.join(HERE, "..", seed_to_mod.SEED_SCRIPT)
+    assert script and os.path.samefile(script, os.path.join(repo_script, "src", "main.ts")), script
+    with open(os.path.join(repo_script, "mod.toml"), "rb") as f:
+        own = tomllib.load(f)
+    run = tomllib.loads("\n".join(seed_to_mod.SEED_SCRIPT_LINES))
+    assert {k: own[k] for k in run} == run, "the lines written into a seed mod are the script's own manifest's"
+    assert own["id"] == longshot_seed.SEED_MOD[0]
+    with open(os.path.join(repo_script, "data", "seed.json"), encoding="utf-8") as f:
+        assert json.load(f)["seed"] == "seed-mod-test", "its data is the tests' made-up seed, never a real one"
+    assert seed_to_mod.SEED_SCRIPT in make_package.MODS, "a package carries the script"
+    assert seed_to_mod.SEED_SCRIPT not in [folder for _, folder in longshot_seed.MODS], "never a mod of the profile itself"
+    with tempfile.TemporaryDirectory() as d:
+        mod, seed = os.path.join(d, "willow-woods"), os.path.join(d, "willow-woods-seed")
+        os.makedirs(os.path.join(mod, "data"))
+        os.makedirs(os.path.join(seed, "data"))
+        assert seed_to_mod.script_seed_mod(mod, seed, script) is None, "no seed mod manifest"
+        longshot_seed.write_seed_manifest(seed, 42)
+        with open(os.path.join(seed, "mod.toml"), encoding="utf-8") as f:
+            made = f.read()
+        assert seed_to_mod.script_seed_mod(mod, seed, script) is None, "no seed in the script mod"
+        for name, value in (("seed.json", {"seed": "42", "checkParts": 1}), ("checks-0.json", [1]), ("qol.json", {}), ("other.json", {})):
+            with open(os.path.join(mod, "data", name), "w", encoding="utf-8") as f:
+                json.dump(value, f)
+        with open(os.path.join(seed, "data", "checks-5.json"), "w") as f:
+            f.write("[]")   # (an earlier seed's part)
+        assert seed_to_mod.script_seed_mod(mod, seed, None) is None, "no script"
+        assert seed_to_mod.script_seed_mod(mod, seed, script) == ["checks-0.json", "qol.json", "seed.json"]
+        assert sorted(os.listdir(os.path.join(seed, "data"))) == ["checks-0.json", "qol.json", "seed.json"], "the earlier part gone"
+        with open(os.path.join(seed, "src", "main.ts"), encoding="utf-8") as f, open(script, encoding="utf-8") as g:
+            assert f.read() == g.read()
+        with open(os.path.join(seed, "mod.toml"), "rb") as f:
+            m = tomllib.load(f)
+        assert m["entry"] == "src/main.ts" and m["runtime"] == "js" and m["exports"] == ["part", "format"]
+        assert m["name"] == "Willow Woods: seed 42" and m["game"] == {"builds": ["*"]}, "the rest kept"
+        with open(os.path.join(seed, "mod.toml"), encoding="utf-8") as f:
+            once = f.read()
+        seed_to_mod.script_seed_mod(mod, seed, script)
+        with open(os.path.join(seed, "mod.toml"), encoding="utf-8") as f:
+            assert f.read() == once, "the lines once, given again"
+        assert "the seed mod: its script and 3 data files added" in longshot_seed.give_seed_mod(mod, seed)
+        assert seed_to_mod.unscript_seed_mod(seed) is True
+        with open(os.path.join(seed, "mod.toml"), encoding="utf-8") as f:
+            assert f.read() == made, "as the seed maker wrote it before"
+        assert not os.path.exists(os.path.join(seed, "src")) and not os.path.exists(os.path.join(seed, "data"))
+        assert seed_to_mod.unscript_seed_mod(seed) is False
+        assert "no script added" in longshot_seed.give_seed_mod(mod, os.path.join(d, "gone"))
+        shutil.rmtree(seed)
+
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_") and callable(fn):

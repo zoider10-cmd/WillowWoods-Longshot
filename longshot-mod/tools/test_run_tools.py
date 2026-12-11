@@ -487,6 +487,43 @@ def test_runner_plan_dry_run():
         assert sorted(os.listdir(copy)) == ["profile"], "nothing written"
 
 
+def test_prepare_seed_from():
+    """--seed-from: the scenario profile's seed mod given this repository's script and the dev mod's seed files (mod), or
+    left with no script, as a seed mod made before 2026-12-10 (own); the test profile's own seed mod never changed"""
+    import json
+    import tempfile
+    import scenario_run as sr
+    import longshot_seed
+    with tempfile.TemporaryDirectory() as d:
+        src = os.path.join(d, "profile")
+        os.makedirs(os.path.join(src, "saves"))
+        with open(os.path.join(src, "profile.json"), "w") as f:
+            json.dump({"mods": []}, f)
+        main = os.path.join(src, "mods", "willow-woods")
+        os.makedirs(os.path.join(main, "data"))
+        os.makedirs(os.path.join(main, "src"))
+        with open(os.path.join(main, "data", "seed.json"), "w") as f:
+            json.dump({"seed": "1", "startItems": [], "flags": {}, "checks": []}, f)
+        seed = os.path.join(src, "mods", "willow-woods-seed")
+        _seed_folder(seed, ROWS)
+        longshot_seed.write_seed_manifest(seed, 1)
+        with open(os.path.join(seed, "mod.toml")) as f:
+            made = f.read()
+        profile, dev = sr.prepare(d, None, False, None, "mod")
+        mine = os.path.join(profile, "mods", "willow-woods-seed")
+        with open(os.path.join(mine, "mod.toml")) as f:
+            assert 'entry = "src/main.ts"' in f.read()
+        assert os.path.isfile(os.path.join(mine, "src", "main.ts"))
+        with open(os.path.join(mine, "data", "seed.json")) as f, open(os.path.join(dev, "data", "seed.json")) as g:
+            assert json.load(f) == json.load(g), "the dev mod's seed, as the mod runs it"
+        profile, dev = sr.prepare(d, None, False, None, "own")
+        with open(os.path.join(mine, "mod.toml")) as f:
+            assert f.read() == made, "a seed mod of before: no script"
+        assert not os.path.exists(os.path.join(mine, "src")) and not os.path.exists(os.path.join(mine, "data"))
+        with open(os.path.join(seed, "mod.toml")) as f:
+            assert f.read() == made and not os.path.exists(os.path.join(seed, "src")), "the test profile's own untouched"
+
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_") and callable(fn):

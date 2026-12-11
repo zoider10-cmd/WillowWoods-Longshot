@@ -1,6 +1,6 @@
 """Scenarios run in the Longshot test copy, and the run's log scanned (the owner, 2026-12-07: "improve our testing").
 
-  python -I tools/scenario_run.py [names...] [--keep] [--installed] [--saves FOLDER] [--list]
+  python -I tools/scenario_run.py [names...] [--keep] [--installed] [--saves FOLDER] [--seed-from mod|own] [--list]
 
 What it does, in a folder of its own for each run (<test copy>/scenario-runs/<time>/: report.md, game.log, pictures):
   1. A profile of its own, <test copy>/scenario-profile: the test profile's mods, settings, trust and seed copied, and
@@ -691,7 +691,7 @@ class Game:
             return f.read().splitlines()
 
 
-def prepare(test_copy, saves, installed, source=None):
+def prepare(test_copy, saves, installed, source=None, seed_from="mod"):
     """the scenario profile and the dev mod made from the test profile (source: a seed made for the run, its folder in
     scenario-seeds: its mods, settings and list in place of the test profile's; the saves are still the test
     profile's); their paths"""
@@ -728,6 +728,17 @@ def prepare(test_copy, saves, installed, source=None):
         if os.path.isdir(seed):
             import seed_to_mod
             seed_to_mod.add_pots(dev, seed)
+    # (where the Willow Woods mod reads its seed, willow-woods/src/seedfiles.ts, 2026-12-10: "mod", the seed mod given
+    # the dev mod's seed files and this repository's script, as the seed maker makes it now; "own", the seed mod with no
+    # script, as every seed made before, so the mod reads its own data/: --seed-from)
+    import seed_to_mod
+    seed_mod = os.path.join(profile, "mods", "willow-woods-seed")
+    if seed_from == "own":
+        seed_to_mod.unscript_seed_mod(seed_mod)
+        print("the seed read from the Willow Woods mod's own data/ (the seed mod has no script)", flush=True)
+    else:
+        given = seed_to_mod.script_seed_mod(dev, seed_mod, seed_to_mod.seed_script(REPO))
+        print("the seed read from the seed mod: %s" % (", ".join(given) if given else "NOT GIVEN (no seed mod, script or seed): the mod's own data/"), flush=True)
     shutil.copy2(os.path.join(SCENARIOS, LIB), dev)
     for f in sorted(os.listdir(SCENARIOS)):   # (a shared helper of some scenarios, <name>_lib.ts: dungeon_items_lib.ts)
         if f.endswith("_lib.ts") and f != LIB:
@@ -927,6 +938,8 @@ def main():
     p.add_argument("--saves", help="the saves to start from (a profile's saves folder); the test profile's when none")
     p.add_argument("--installed", action="store_true", help="the profile's own mod code, not this repository's")
     p.add_argument("--keep", action="store_true", help="the game left running after")
+    p.add_argument("--seed-from", choices=("mod", "own"), default="mod",
+                   help="where the Willow Woods mod reads the seed: the seed mod's script (mod, as the seed maker makes it now) or its own data/ (own: a seed mod of before, with no script)")
     p.add_argument("--make-seed", action="store_true", help="a seed made for scenarios whose needs or pins the test profile's seed lacks")
     p.add_argument("--plan", action="store_true", help="say which seeds the run would use or make (--make-seed), and stop")
     p.add_argument("--slow-ms", type=float, default=log_scan.SLOW_MS, help="a frame of our mods' over this is SLOW (%(default)s)")
@@ -988,7 +1001,7 @@ def main():
                     close(probe, a.test_copy)
                 for m in set_users_aside(extra=[os.path.dirname(os.path.abspath(a.longshot))]):
                     print("moved a driven run's build user folder aside: %s" % m, flush=True)
-                profile, dev = prepare(a.test_copy, a.saves, a.installed, source)
+                profile, dev = prepare(a.test_copy, a.saves, a.installed, source, a.seed_from)
                 game, log_start = Game(a.longshot, profile, dev, probe.log_path), 0
                 t0 = time.time()
                 print("starting the game ...", flush=True)
