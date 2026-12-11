@@ -5,15 +5,17 @@
 // Behind the marks, as in Willow Woods, the game's own map picture of the area: maps/index.json and maps/<name>.png in the
 // profile's copy of the mod, made from the player's own game on their PC by the seed tool (tools/map_pictures.py, once a
 // profile), never in this repository or a release; without them, the marks alone. A dungeon's picture is its every room at once.
-// (They stay in this mod's own folder, not the seed mod's, 2026-12-10: an <Image> or d.image draws a PNG of the mod's own
-// folder only, and another mod's answer is JSON of at most 256 KB. For this mod on Longshot's mod index, where its folder
-// is locked by its hash, they need another way: a later step, share/design-longshot-mod.md.)
+// Since 2026-12-10 (step 2 of this mod on Longshot's mod index, where its folder is locked by its hash) they are the seed
+// mod's (willowwoods/seed: its maps/), and an <Image> or d.image draws only a PNG of its own mod's folder: so the seed
+// mod draws them, in this map's Slot "map-picture" (Longshot's Slots: mods' UI together), where and how large this says
+// (its showPictures), and this draws the marks over them. With a seed mod of before, this mod's own maps/, as before.
 
-import { Box, Canvas, useState } from "longshot/ui";
+import { Box, Canvas, Slot, useEffect, useState } from "longshot/ui";
 import { json } from "longshot/files";
 import log from "longshot/log";
 import { Column, Note } from "longshot/ui/kit";
 import { inFolder } from "./goto.ts";
+import { seedMod, type SeedLib } from "./seedfiles.ts";
 
 export interface MapCheck { id: string; name: string; folder?: string; ages?: string; face?: [number, number, number];
   hole?: [number, number, number] }
@@ -26,6 +28,8 @@ export function mapSpot(c: MapCheck): [number, number, number] {
 export interface LinkPlace { map: string; x: number; y: number; z: number; age: "child" | "adult" | null }
 
 const HEIGHT = 300;
+/** The slot the seed mod draws the map pictures in (willow-woods-seed-script/src/picture.tsx SLOT). */
+export const PICTURE_SLOT = "map-picture";
 const PICTURE_MAX = 380;   // (the tallest a map with its picture is drawn: the area's rows scroll under it, 2026-12-07)
 const PAD = 18;
 const FLOOR = 6;   // (Link's height and a check's this far apart: another floor, drawn faint)
@@ -59,14 +63,44 @@ export function mapChecks(checks: readonly MapCheck[], link: LinkPlace | null, l
  *  in the world (x, z), its width in metres and its size in pixels. */
 export interface Picture { folder: string; ages: string; dungeon?: boolean; src: string; x: number; z: number; size: number; w: number; h: number }
 let pictures: Picture[] = [];
+let drawer: SeedLib | null = null;   // (the seed mod, when the pictures are its own and it draws them in the slot)
 
-/** Reads the pictures' list once, when the player has copied them; none else (the marks alone). */
-export function loadPictures(): Promise<number> {
-  return json("maps/index.json").then((v) => {
-    pictures = Array.isArray(v) ? (v as unknown as Picture[]).filter((p) => p && typeof p.src === "string" && p.size > 0 && p.w > 0) : [];
+/** The pictures of a list that can be drawn. */
+export function picturesOf(v: unknown): Picture[] {
+  return Array.isArray(v) ? (v as unknown as Picture[]).filter((p) => p && typeof p.src === "string" && p.size > 0 && p.w > 0) : [];
+}
+
+/** Reads the pictures' list once: the seed mod's when it draws them (since 2026-12-10), else this mod's own; none
+ *  without them (the marks alone). */
+export async function loadPictures(): Promise<number> {
+  const lib = await seedMod();
+  if (lib?.pictures) {
+    try {
+      pictures = picturesOf(await lib.pictures());
+      drawer = pictures.length ? lib : null;
+      log.info(`maps: ${pictures.length} map pictures (the seed mod's, drawn by it)`);
+      return pictures.length;
+    } catch (e) {
+      log.info(`maps: the seed mod's map pictures not read (${e}): the marks alone`);
+      return 0;
+    }
+  }
+  return json(["maps", "index.json"].join("/")).then((v) => {   // (built: mod check asks a written path to be in the folder, and the
+    // folder is gone from a profile since 2026-12-10)
+    pictures = picturesOf(v);
     log.info(`maps: ${pictures.length} map pictures`);
     return pictures.length;
   }, () => { log.info("maps: no map pictures (the seed tool makes them, tools/map_pictures.py): the marks alone"); return 0; });
+}
+
+/** Where each picture lies in the map's box (virtual px), as the seed mod's slot draws them (its View). */
+export function placed(pics: readonly Picture[], at: (x: number, z: number) => [number, number]):
+    { src: string; x: number; y: number; w: number; h: number }[] {
+  return pics.map((p) => {
+    const r = pictureRect(p);
+    const [ax, ay] = at(r.x0, r.z0), [bx, by] = at(r.x1, r.z1);
+    return { src: p.src, x: ax, y: ay, w: bx - ax, h: by - ay };
+  });
 }
 
 /** The pictures of a map folder for an age ("child", "adult", null not known: the child's), in the list's order (Lake
@@ -129,6 +163,18 @@ export function mapKey(here: boolean, elsewhere: number): string {
   return `Each dot is a check. The row you are on shows large, with its number. Green: in logic. Grey: done. Yellow: after temples. Red: not yet. Large square: a chest; diamond: a Gold Skulltula.${here ? "" : " Link is not in this map."}${elsewhere ? ` ${elsewhere} more in another map of this area.` : ""}`;
 }
 
+/** Hands the seed mod where to draw the pictures (a View as JSON) when it changes: a component of its own, so its hook
+ *  runs only while the slot is drawn. Draws nothing itself. */
+function HandPictures({ view }: { view: string }) {
+  useEffect(() => {
+    if (!drawer?.showPictures) return;
+    drawer.showPictures(JSON.parse(view)).then(
+      (ok) => { if (!ok) log.warn("maps: the seed mod did not take the picture's place"); },
+      (e) => log.warn(`maps: the seed mod did not draw the picture: ${e}`));
+  }, [view]);
+  return null;
+}
+
 /** `focus`: the check of the row the player is on (its area's one listener for the focus, AreaSection: a second Box's
  *  onHelp in the same page took it from the first in play, 2026-12-07), null none. */
 export function AreaMap({ checks, marks, link, age, focus }: { checks: readonly MapCheck[]; marks: string; link: LinkPlace | null; age: string | null;
@@ -155,20 +201,19 @@ export function AreaMap({ checks, marks, link, age, focus }: { checks: readonly 
   const height = pics.length
     ? Math.round(Math.min(PICTURE_MAX, width * zs / Math.max(xs, 1)))
     : Math.round(Math.max(140, Math.min(HEIGHT, xs > 0 ? (width - 2 * PAD) * zs / xs + 2 * PAD + 2 * R : HEIGHT)));
+  const fitted = pics.length ? fit(view, width + 2 * PAD, height + 2 * PAD) : fit(pts, width - 2 * R, height - 2 * R);
+  const at = (x: number, z: number): [number, number] => {
+    const [px, py] = fitted(x, z);
+    return pics.length ? [px - PAD, py - PAD] : [px + R, py + R];
+  };
+  // (the seed mod's pictures: it draws them in the slot under the marks, where this says)
+  const slotted = drawer !== null && pics.length > 0;
+  const handed = slotted ? JSON.stringify({ width, height, pics: placed(pics, at) }) : "";
   const draw = (d: Parameters<NonNullable<Parameters<typeof Canvas>[0]["onDraw"]>>[0]) => {
-    const fitted = pics.length ? fit(view, width + 2 * PAD, height + 2 * PAD) : fit(pts, width - 2 * R, height - 2 * R);
-    const at = (x: number, z: number): [number, number] => {
-      const [px, py] = fitted(x, z);
-      return pics.length ? [px - PAD, py - PAD] : [px + R, py + R];
-    };
     const spots = shown.map((c) => at(mapSpot(c)[0], mapSpot(c)[2]));   // (where each check is: right there)
-    d.rect({ x: 0, y: 0, w: width, h: height, radius: 6, fill: "$surfaceSunken" });
+    if (!slotted) d.rect({ x: 0, y: 0, w: width, h: height, radius: 6, fill: "$surfaceSunken" });
     if (pics.length) d.clip({ x: 0, y: 0, w: width, h: height }, (g) => {
-      for (const p of pics) {
-        const r = pictureRect(p);
-        const [ax, ay] = at(r.x0, r.z0), [bx, by] = at(r.x1, r.z1);
-        g.image(p.src, { x: ax, y: ay, w: bx - ax, h: by - ay, fit: "fill" });
-      }
+      if (!slotted) for (const p of placed(pics, at)) g.image(p.src, { x: p.x, y: p.y, w: p.w, h: p.h, fit: "fill" });
       g.rect({ x: 0, y: 0, w: width, h: height, fill: "#0000004d" });   // (a little darker: the marks stand out)
     });
     if (here) {
@@ -211,10 +256,21 @@ export function AreaMap({ checks, marks, link, age, focus }: { checks: readonly 
         color: INK[m], shadow: "#101418", shadowRing: true, tabular: true });
     }
   };
+  const canvas = (style: Record<string, unknown>) => (
+    <Canvas style={style} onLayout={(e: { width: number }) => { if (Math.abs(e.width - width) > 1) setWidth(e.width); }} onDraw={draw} />
+  );
+  if (slotted) return (
+    <Column>
+      <Box style={{ size: { width: "100%", height }, margin: { top: 8 }, borderRadius: 6, background: "$surfaceSunken", overflow: "clip" }}>
+        <HandPictures view={handed} />
+        <Slot name={PICTURE_SLOT} />
+        {canvas({ position: "absolute", inset: { left: 0, top: 0 }, size: { width: "100%", height } })}
+      </Box>
+    </Column>
+  );
   return (
     <Column>
-      <Canvas style={{ size: { width: "100%", height }, margin: { top: 8 } }}
-        onLayout={(e: { width: number }) => { if (Math.abs(e.width - width) > 1) setWidth(e.width); }} onDraw={draw} />
+      {canvas({ size: { width: "100%", height }, margin: { top: 8 } })}
     </Column>
   );
 }

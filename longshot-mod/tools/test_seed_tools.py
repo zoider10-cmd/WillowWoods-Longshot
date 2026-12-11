@@ -1274,6 +1274,9 @@ def test_seed_mod_script():
         own = tomllib.load(f)
     run = tomllib.loads("\n".join(seed_to_mod.SEED_SCRIPT_LINES))
     assert {k: own[k] for k in run} == run, "the lines written into a seed mod are the script's own manifest's"
+    assert own["settings"] == tomllib.loads(seed_to_mod.SEED_SETTINGS)["settings"], "and its settings"
+    import make_package
+    assert make_package.SEED_NONE == seed_to_mod.NO_SEED
     assert own["id"] == longshot_seed.SEED_MOD[0]
     with open(os.path.join(repo_script, "data", "seed.json"), encoding="utf-8") as f:
         assert json.load(f)["seed"] == "seed-mod-test", "its data is the tests' made-up seed, never a real one"
@@ -1305,16 +1308,28 @@ def test_seed_mod_script():
         assert sorted(os.listdir(os.path.join(mod, "data"))) == ["other.json", "qol.json", "seed.json"], "the script mod's own as written"
         with open(os.path.join(seed, "src", "main.ts"), encoding="utf-8") as f, open(script, encoding="utf-8") as g:
             assert f.read() == g.read()
+        assert sorted(os.listdir(os.path.join(seed, "src"))) == sorted(
+            n for n in os.listdir(os.path.dirname(script)) if n.endswith((".ts", ".tsx"))), "the script's every module"
+        assert "content.ts" in os.listdir(os.path.join(seed, "src")) and "picture.tsx" in os.listdir(os.path.join(seed, "src"))
         with open(os.path.join(seed, "mod.toml"), "rb") as f:
             m = tomllib.load(f)
-        assert m["entry"] == "src/main.ts" and m["runtime"] == "js" and m["exports"] == ["part", "format"]
+        assert m["entry"] == "src/main.ts" and m["runtime"] == "js" and m["content"] == "src/content.ts"
+        assert m["exports"] == ["part", "format", "plan", "setPlan", "pictures", "showPictures"]
+        assert m["permissions"] == ["content.add", "ui.settings"]
+        assert [x["id"] for x in m["settings"]] == ["shelf_plan"] and m["settings"][0]["restart"] is True
         assert m["name"] == "Willow Woods: seed 42" and m["game"] == {"builds": ["*"]}, "the rest kept"
         with open(os.path.join(seed, "mod.toml"), encoding="utf-8") as f:
             once = f.read()
         seed_to_mod.script_seed_mod(mod, seed, script)
         with open(os.path.join(seed, "mod.toml"), encoding="utf-8") as f:
             assert f.read() == once, "the lines once, given again"
-        assert "the seed mod: its script and 4 data files added" in longshot_seed.give_seed_mod(mod, seed)
+        said = longshot_seed.give_seed_mod(mod, seed)
+        assert "the seed mod: its script and 4 data files added" in said and "moved out of the Willow Woods mod: data" in said, said
+        assert seed_to_mod.read_mod_data(mod) == seed_to_mod.NO_SEED and os.listdir(os.path.join(mod, "data")) == ["seed.json"], \
+            "the script mod's seed moved out: a package's no-seed file in its place"
+        assert seed_to_mod.read_mod_data(seed) == {"seed": "42", "checks": many}, "the seed mod's kept"
+        said = longshot_seed.give_seed_mod(mod, seed)
+        assert "4 data files" in said and "moved out" not in said, "given again: the seed mod's own, nothing to move"
         assert seed_to_mod.unscript_seed_mod(seed) is True
         with open(os.path.join(seed, "mod.toml"), encoding="utf-8") as f:
             assert f.read() == made, "as the seed maker wrote it before"
@@ -1322,6 +1337,74 @@ def test_seed_mod_script():
         assert seed_to_mod.unscript_seed_mod(seed) is False
         assert "no script added" in longshot_seed.give_seed_mod(mod, os.path.join(d, "gone"))
         shutil.rmtree(seed)
+
+
+
+def test_seed_mod_alone():
+    """Since 2026-12-10 (step 2 of the mod index) a new seed is written into the seed mod alone: its data in the seed
+    mod's smaller parts, its qol, the map pictures (made once a profile, copied in), Triforce Hunt's patches; the Willow
+    Woods mod's folder is left as released, and a copy of the mods never brings this repository's tests' seed in."""
+    import seed_to_mod
+    with tempfile.TemporaryDirectory() as d:
+        profile = os.path.join(d, "profile")
+        mod, seed = os.path.join(profile, "mods", "willow-woods"), os.path.join(profile, "mods", "willow-woods-seed")
+        os.makedirs(seed)
+        longshot_seed.write_seed_manifest(seed, 7)
+        assert seed_to_mod.is_seed_mod(seed) and not seed_to_mod.is_seed_mod(mod)
+        many = [{"id": "c%d" % n} for n in range(seed_to_mod.SEED_MOD_PART + 1)]
+        seed_to_mod.write_seed(seed, {"seed": "7", "checks": many, "triforce": 3})
+        assert sorted(os.listdir(os.path.join(seed, "data"))) == ["checks-0.json", "checks-1.json", "seed.json"], "the seed mod's parts"
+        longshot_seed.write_qol(seed, {})
+        # (the copy of the mods: never the repository's data/ (the tests' seed) or maps/ in the profile)
+        longshot_seed.copy_mods(os.path.join(HERE, ".."), os.path.join(profile, "mods"))
+        assert not os.path.exists(os.path.join(mod, "data")) and not os.path.exists(os.path.join(mod, "maps"))
+        assert os.path.isdir(os.path.join(mod, seed_to_mod.TRIFORCE_PATCHES)), "the patches' source ships with the mod"
+        names = seed_to_mod.triforce_patches(mod, True, seed)
+        assert names and all(os.path.isfile(os.path.join(seed, "patches", *n.split("/"))) for n in names)
+        assert not os.path.exists(os.path.join(mod, "patches")), "into the seed mod, not the mod's own"
+        assert seed_to_mod.triforce_patches(mod, False, seed) == [] and not any(
+            os.path.isfile(os.path.join(seed, "patches", *n.split("/"))) for n in names)
+        # (the map pictures: made once into the seed maker's folder, copied into each seed's mod)
+        cache = longshot_seed.map_cache(seed)
+        assert cache == os.path.join(profile, longshot_seed.WORK, "maps")
+        fake_pictures(cache)
+        import map_pictures
+        assert map_pictures.made(cache) == 2
+        assert longshot_seed.give_pictures(None, seed, None) is None, "made before: copied, nothing to say"
+        assert sorted(os.listdir(os.path.join(seed, "maps"))) == sorted(os.listdir(cache))
+        said = longshot_seed.give_seed_mod(mod, seed, take=False)
+        assert "4 data files" in said and "moved out" not in said, said   # (two parts, seed, qol)
+        assert seed_to_mod.read_mod_data(seed)["checks"] == many
+        assert not os.path.exists(os.path.join(mod, "data")), "nothing written into the Willow Woods mod"
+        # (a profile of before: the script mod held the seed and the pictures; they move out, the pictures kept once)
+        shutil_rmtree(cache)
+        fake_pictures(os.path.join(mod, "maps"))
+        seed_to_mod.write_seed(mod, {"seed": "7", "checks": many})
+        os.makedirs(os.path.join(mod, "patches"))
+        assert longshot_seed.clear_script_mod(mod, seed) == ["data", "maps", "patches"]
+        assert map_pictures.made(cache) == 2, "the pictures kept in the seed maker's folder"
+        assert seed_to_mod.read_mod_data(mod) == seed_to_mod.NO_SEED
+        assert longshot_seed.clear_script_mod(mod, seed) == [], "once"
+        # (a kept seed's additions pass over the no-seed file: it stays as it is, never a seed of its own)
+        assert seed_to_mod.add_pots(mod, seed) == 0 and seed_to_mod.add_flags(mod, {"f": 1}) == 0
+        assert seed_to_mod.read_mod_data(mod) == seed_to_mod.NO_SEED
+
+
+def fake_pictures(out):
+    """two made-up map pictures in out, as map_pictures.make leaves them"""
+    import map_pictures
+    os.makedirs(out)
+    for name in ("a.png", "b.png"):
+        open(os.path.join(out, name), "wb").close()
+    with open(os.path.join(out, "index.json"), "w") as f:
+        json.dump([{"src": "maps/a.png"}, {"src": "maps/b.png"}], f)
+    with open(os.path.join(out, map_pictures.MADE), "w") as f:
+        f.write("map pictures %d 2\n" % map_pictures.VERSION)
+
+
+def shutil_rmtree(path):
+    import shutil
+    shutil.rmtree(path)
 
 
 if __name__ == "__main__":
