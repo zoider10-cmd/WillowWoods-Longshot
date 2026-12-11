@@ -309,13 +309,14 @@ def triforce_patches(mod, on):
 PART = 500
 
 
-def seed_files(data):
-    """the script mod's data files for a seed: {file name: its text}. seed.json, and the checks' parts when they are many"""
+def seed_files(data, part=PART):
+    """the script mod's data files for a seed: {file name: its text}. seed.json, and the checks' parts when they are many
+    (more than part: part a file)"""
     dump = lambda value: json.dumps(value, separators=(",", ":")) + "\n"
     checks = data.get("checks", [])
-    if len(checks) <= PART:
+    if len(checks) <= part:
         return {"seed.json": dump(data)}
-    parts = [checks[at:at + PART] for at in range(0, len(checks), PART)]
+    parts = [checks[at:at + part] for at in range(0, len(checks), part)]
     files = {"seed.json": dump(dict(data, checks=[], checkParts=len(parts)))}
     for n, part in enumerate(parts):
         files["checks-%d.json" % n] = dump(part)
@@ -414,6 +415,92 @@ def add_pots(mod, seed):
     if marked:
         write_seed(mod, data)
     return marked
+
+
+# ---- The seed mod's script (2026-12-10, the owner's ask to put the Willow Woods mod on Longshot's mod index, where an
+# installed mod is locked by its files' hash): the player's seed mod (willowwoods/seed) gets the seed's data files and a
+# small script that hands them over (willow-woods-seed-script/src/main.ts), and the Willow Woods mod reads them from it
+# first (willow-woods/src/seedfiles.ts). The script mod's own data/ is still written as before, and read when the seed
+# mod has no script: both are kept until the seed is written into the seed mod alone (a later step). ----
+SEED_SCRIPT = "willow-woods-seed-script"   # (its folder in this repository, and in a package's mods/)
+SEED_SCRIPT_LINES = ('runtime = "js"', 'entry = "src/main.ts"', 'exports = ["part", "format"]')
+SEED_MOD_PART = 150   # (checks a part of the seed mod's copy: script_seed_mod)
+SEED_DATA = re.compile(r"(seed|qol|checks-\d+)\.json")
+
+
+def seed_script(*roots):
+    """the seed mod's script (SEED_SCRIPT/src/main.ts) in the first of roots (folders that hold SEED_SCRIPT) to have it:
+    this repository's longshot-mod, a package's mods; None when none has it"""
+    here = os.path.dirname(os.path.abspath(__file__))
+    for root in [r for r in roots if r] + [os.path.join(here, ".."), os.path.join(here, "..", "mods")]:
+        path = os.path.normpath(os.path.join(root, SEED_SCRIPT, "src", "main.ts"))
+        if os.path.isfile(path):
+            return path
+    return None
+
+
+def script_seed_mod(script_mod, seed_mod, script):
+    """The seed mod given the script mod's seed files (data/seed.json, its checks' parts, qol.json: copied, an earlier
+    seed's left out) and the script (copied as src/main.ts), and its mod.toml the lines that run it (SEED_SCRIPT_LINES).
+    The data first and the manifest last, so a copy stopped halfway leaves a seed mod with no script, which the Willow
+    Woods mod passes over for its own data. The names copied; None when there is nothing to give: no seed mod's
+    mod.toml, no script, or no seed in the script mod."""
+    manifest = os.path.join(seed_mod, "mod.toml")
+    src = os.path.join(script_mod, "data")
+    if not os.path.isfile(manifest) or not script or not os.path.isfile(script) or not os.path.isfile(os.path.join(src, "seed.json")):
+        return None
+    data = os.path.join(seed_mod, "data")
+    os.makedirs(data, exist_ok=True)
+    for name in os.listdir(data):
+        if SEED_DATA.fullmatch(name):
+            os.remove(os.path.join(data, name))
+    # (the checks in smaller parts than the script mod's: the seed mod's script turns each part it hands over into JSON in
+    # one frame, and a part of 500 checks, ~140 KB, took it 3.1 ms, past the 2 ms Longshot warns about, the test copy
+    # 2026-12-10; SEED_MOD_PART's ~40 KB about a third of that)
+    files = seed_files(read_mod_data(script_mod), SEED_MOD_PART)
+    for name, text in files.items():
+        with open(os.path.join(data, name), "w", encoding="utf-8", newline="\n") as f:
+            f.write(text)
+    if os.path.isfile(os.path.join(src, "qol.json")):
+        shutil.copyfile(os.path.join(src, "qol.json"), os.path.join(data, "qol.json"))
+    names = sorted(n for n in os.listdir(data) if SEED_DATA.fullmatch(n))
+    os.makedirs(os.path.join(seed_mod, "src"), exist_ok=True)
+    shutil.copyfile(script, os.path.join(seed_mod, "src", "main.ts"))
+    with open(manifest, encoding="utf-8") as f:
+        text = f.read()
+    text = manifest_scripted(text)
+    with open(manifest, "w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
+    return names
+
+
+def manifest_scripted(text, on=True):
+    """a seed mod's mod.toml with the script's lines (SEED_SCRIPT_LINES) at the end of its top-level keys, before its
+    first table ([game]), or (on False) without them; the same text again when it is so already"""
+    keys = {line.split("=")[0].strip() for line in SEED_SCRIPT_LINES}
+    lines = [line for line in text.splitlines() if line.split("=")[0].strip() not in keys]
+    if on:
+        at = next((i for i, line in enumerate(lines) if line.strip().startswith("[")), len(lines))
+        while at > 0 and not lines[at - 1].strip():
+            at -= 1
+        lines[at:at] = list(SEED_SCRIPT_LINES)
+    return "\n".join(lines) + "\n"
+
+
+def unscript_seed_mod(seed_mod):
+    """A seed mod as it was before 2026-12-10: no script, no data/ (the Willow Woods mod then reads its own data/). For
+    tests of that way (tools/scenario_run.py --seed-from own). Whether it had a script."""
+    manifest = os.path.join(seed_mod, "mod.toml")
+    if not os.path.isfile(manifest):
+        return False
+    with open(manifest, encoding="utf-8") as f:
+        text = f.read()
+    had = manifest_scripted(text, False) != text
+    with open(manifest, "w", encoding="utf-8", newline="\n") as f:
+        f.write(manifest_scripted(text, False))
+    for name in ("src", "data"):
+        shutil.rmtree(os.path.join(seed_mod, name), ignore_errors=True)
+    return had
 
 
 def main():

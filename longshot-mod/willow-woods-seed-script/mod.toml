@@ -1,0 +1,18 @@
+#:schema https://longshot.magicbean.dev/schemas/mod.schema.json
+# The script of each player's seed mod (willowwoods/seed). This folder is its source and its tests: the seed maker
+# (tools/longshot_seed.py, seed_to_mod.py SEED_SCRIPT) copies src/main.ts into the profile's mods/willow-woods-seed beside
+# the seed it makes, and writes that mod's own mod.toml with the lines below (runtime, entry, exports). Its data/ here is
+# made up for the tests: the real one is the player's seed, made from their game, and is never in this repository.
+id = "willowwoods/seed"
+name = "Willow Woods: seed (its script)"
+version = "0.1.0"
+description = "Hands the seed's data files over to the Willow Woods mod, which reads its seed through it."
+license = "GPL-3.0-or-later"
+api = "0.1"
+runtime = "js"
+entry = "src/main.ts"
+exports = ["part", "format"]
+multiplayer = "all"
+
+[game]
+builds = ["*"]

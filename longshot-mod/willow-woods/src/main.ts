@@ -9,11 +9,12 @@
 // - a shop's shelf bought kept bought: its "still for sale" flag put out (oot_shelf_flags: src/sales.ts);
 // - a lying piece, a boss's heart, the sun's arrows and Ruto's Letter give the seed's item (oot_piece_gives: src/pieces.ts).
 // The R item wheel's fix (bug 57) is no script: the mod willow-woods-wheel holds it as a code patch.
-// What the seed asks for is data/seed.json, written by tools/seed_to_mod.py from the seed's folder.
+// What the seed asks for is data/seed.json, written by tools/seed_to_mod.py from the seed's folder: the player's seed
+// mod's (willowwoods/seed, through its script), else this mod's own (src/seedfiles.ts).
 
 import { update, state, flags } from "longshot/game";
 import { grant, held } from "longshot/items";
-import { json } from "longshot/files";
+import { seedSource, type Source } from "./seedfiles.ts";
 import log from "longshot/log";
 import { skips } from "longshot/rules";
 import { skipsFor } from "./skips.ts";
@@ -175,13 +176,21 @@ function armSkips(s: Seed, map: string | null): void {
   log.info(`skips: map ${map}: ${rules.length} cutscenes (${want.key}'s list)`);
 }
 
-/** The seed's data: seed.json, and its checks' parts joined in their order when it keeps them beside it. */
-async function readSeed(): Promise<Seed> {
-  const s = await json("data/seed.json") as unknown as Seed;
+/** The seed's data: seed.json, and its checks' parts joined in their order when it keeps them beside it. From the
+ *  player's seed mod when it hands them over, else this mod's own data/ (src/seedfiles.ts). */
+async function readSeed(source: Source): Promise<Seed> {
+  const s = source.seed as Seed;
   const parts = s.checkParts ?? 0;
   if (parts > 0) {
-    const read = await Promise.all(Array.from({ length: parts }, (_, n) => json(`data/checks-${n}.json`)));
-    s.checks = read.flatMap((part) => part as unknown as Check[]);
+    let read: unknown[];
+    if (source.from === "own data") {
+      read = await Promise.all(Array.from({ length: parts }, (_, n) => source.read(`checks-${n}`)));
+    } else {
+      // (one part at a time from the seed mod: each answer is turned from JSON in this mod's frame, ~150 KB a part)
+      read = [];
+      for (let n = 0; n < parts; n++) read.push(await source.read(`checks-${n}`));
+    }
+    s.checks = read.flatMap((part) => part as Check[]);
   }
   return s;
 }
@@ -193,7 +202,7 @@ const starts: (() => void)[] = [];
 startRecords();   // (first, before the parts that keep records: bug 282, records.ts)
 update.on(() => { const next = starts.shift(); if (next) next(); });
 
-readSeed().then((v) => {
+seedSource().then(readSeed).then((v) => {
   seed = v;
   setRecordsSeed(seed.seed);   // (before the parts that read records start: a load waiting for it puts them back now)
   log.info(`seed ${seed.seed}: ${seed.startItems.length} starting items, ${Object.keys(seed.flags).length} flags, ${seed.checks?.length ?? 0} checks${seed.triforce ? `, Triforce Hunt ${seed.triforce.need} of ${seed.triforce.total}` : ""}`);

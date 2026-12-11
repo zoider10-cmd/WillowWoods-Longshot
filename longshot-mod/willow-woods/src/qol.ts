@@ -16,7 +16,7 @@ import { after, update } from "longshot/game";
 import { grant, granted, held } from "longshot/items";
 import player from "longshot/player";
 import { save } from "longshot/storage";
-import { json } from "longshot/files";
+import { seedFile } from "./seedfiles.ts";
 import log from "longshot/log";
 
 export interface Qol { ammoPickups?: number; rupeeFill?: boolean; infiniteAmmo?: boolean }
@@ -77,8 +77,7 @@ function give(item: string, count: number, why: string): void {
 
 /** Starts the settings that are on (data/qol.json). */
 export function startQol(): void {
-  const name = "qol";   // (a name built, not written out: mod check asks a written path to be in the folder)
-  json(`data/${name}.json`).then((v) => {
+  seedFile("qol").then((v) => {   // (the seed mod's data/qol.json, else this mod's own: src/seedfiles.ts)
     const q = (v ?? {}) as Qol;
     const mode = Number(q.ammoPickups ?? 0);
     if (!mode && !q.rupeeFill && !q.infiniteAmmo) return;
@@ -131,5 +130,5 @@ export function startQol(): void {
         }
       });
     }
-  }, () => { /* (no such file: the settings off) */ });
+  }, (e) => log.info(`qol: the settings off (${e})`));   // (no such file: the settings off)
 }

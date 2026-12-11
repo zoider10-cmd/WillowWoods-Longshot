@@ -11,6 +11,9 @@ content = "src/content.ts"
 permissions = ["state.read", "state.write", "items.read", "items.grant", "ui.settings", "ui.hud", "storage", "content.add", "content.read", "actors.read", "actors.write", "gfx.world", "actors.spawn", "actors.remove", "input.read"]
 optionalPermissions = ["actors.pose"]   # (src/spin.ts: a pot's item turned by its model, asked for when one first lies)
 multiplayer = "all"
+# (the player's seed mod, read first when its script hands the seed over: src/seedfiles.ts; optional, so the mod runs
+# without it, reading its own data/ as before)
+dependencies = ["? willowwoods/seed"]
 
 [game]
 builds = ["*"]

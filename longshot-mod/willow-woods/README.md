@@ -16,6 +16,13 @@ script can change without a new code warning to accept). This mod then gives:
 `data/seed.json` is what the script reads; `../tools/seed_to_mod.py <seed folder> <this folder> [--open-door]` writes it
 from a seed. The one here is the tests' own.
 
+Where the running script reads the seed (since 2026-12-10, `src/seedfiles.ts`): first from the player's seed mod
+(`willowwoods/seed`), whose small script hands its copy of these files over (`../willow-woods-seed-script`); when that
+mod isn't there or has no script (every seed made before), from this mod's own `data/` as before. The seed maker writes
+both for now. Still read from this mod's own folder alone: the map pictures (`maps/`: a mod draws only its own PNGs) and
+the shop shelves' seed id at the start (`src/content.ts`: the content module runs before any script, and reads only this
+folder; without `data/seed.json` it changes no shelf).
+
 Triforce Hunt's ending needs three patches (a flag, and the plain arrival allowed to go on to the seed's
 `WillowTriforceWin`). They are kept in `triforce-patches/`, and `seed_to_mod.py` copies them into `patches/` for a
 Triforce Hunt seed only, and takes them out for any other: with them and a seed without that event, every plain arrival

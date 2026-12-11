@@ -304,6 +304,19 @@ def write_seed_manifest(seed_dir, seed):
         f.write(SEED_MANIFEST % (SEED_MOD[0], re.sub(r"[^0-9A-Za-z -]", "", str(seed))[:20] or "?"))
 
 
+def give_seed_mod(script_mod, seed_dir, repo=None):
+    """The seed mod given the seed's data files and the script that hands them over to the Willow Woods mod
+    (seed_to_mod.script_seed_mod; the script from repo, this repository or a package's mods). The script mod keeps its
+    own copy, which the Willow Woods mod reads when the seed mod has no script. The line to print."""
+    try:
+        names = seed_to_mod.script_seed_mod(script_mod, seed_dir, seed_to_mod.seed_script(repo))
+    except OSError as e:
+        return "the seed mod: no script added (%s); the Willow Woods mod reads its own copy of the seed" % e
+    if names is None:
+        return "the seed mod: no script added (no script or no seed found); the Willow Woods mod reads its own copy of the seed"
+    return "the seed mod: its script and %d data files added (the Willow Woods mod reads the seed from it)" % len(names)
+
+
 def rows(values):
     """{id: value} as `mod settings`' rows, [{id, value}]"""
     return [{"id": k, "value": v} for k, v in values.items()]
@@ -765,6 +778,7 @@ def main(argv=None):
                     print("the seed's flags: %d added to the mod's data" % added)
             except (OSError, ValueError, KeyError) as e:
                 print("the seed's flags are not added to the mod's data (%s)" % e)
+            print(give_seed_mod(os.path.join(mods_dir, "willow-woods"), kept_seed, a.mods))
             if os.path.isdir(game_files):
                 for line in hook_fixes(game_files, os.path.join(a.profile, *SEED_MOD[1].split("/")), a.rando):
                     print(line)
@@ -852,6 +866,7 @@ def main(argv=None):
     except Exception as e:
         print("the Checks page's maps: no pictures (%s: %s); its marks alone" % (type(e).__name__, e))
     seed_to_mod.triforce_patches(script_mod, "triforce" in data)
+    print(give_seed_mod(script_mod, seed_dir, a.mods))
     ageless_items = bool(re.search(r"\b(1)\b", ini.get("rando_ageless_items", "0"))) or ini.get("rando_ageless") == "2"
     tunics = ini.get("rando_ageless_tunics") == "1" and os.path.isfile(os.path.join(seed_dir, *TUNIC_ACTOR.split("/")))
     coloured = make_colours(romfs, work, mods_dir, a.rando, colours) if colours is not None else None

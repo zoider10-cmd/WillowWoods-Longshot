@@ -5,6 +5,9 @@
 // Behind the marks, as in Willow Woods, the game's own map picture of the area: maps/index.json and maps/<name>.png in the
 // profile's copy of the mod, made from the player's own game on their PC by the seed tool (tools/map_pictures.py, once a
 // profile), never in this repository or a release; without them, the marks alone. A dungeon's picture is its every room at once.
+// (They stay in this mod's own folder, not the seed mod's, 2026-12-10: an <Image> or d.image draws a PNG of the mod's own
+// folder only, and another mod's answer is JSON of at most 256 KB. For this mod on Longshot's mod index, where its folder
+// is locked by its hash, they need another way: a later step, share/design-longshot-mod.md.)
 
 import { Box, Canvas, useState } from "longshot/ui";
 import { json } from "longshot/files";
