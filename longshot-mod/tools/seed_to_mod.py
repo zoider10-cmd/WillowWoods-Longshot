@@ -398,7 +398,7 @@ def add_flags(mod, flags):
     """A kept seed's data given the flags it lacks (a seed made before Free Scarecrow's Song's flags were in it): how
     many were added; 0 writes nothing."""
     data = read_mod_data(mod)
-    if data is None:
+    if data is None or data.get("seed") == NO_SEED["seed"]:   # (no seed here: a package's no-seed file, 2026-12-10)
         return 0
     have = data.setdefault("flags", {})
     lacks = {k: v for k, v in flags.items() if have.get(k) != v}
@@ -414,7 +414,7 @@ def add_pots(mod, seed):
     Checks page's how-to-get-there, check_ways.txt; a seed kept from before 2026-12-07 lacks it). How many checks were
     marked; 0 writes nothing (no pots or ways in the seed, or marked already)."""
     data = read_mod_data(mod)
-    if data is None:
+    if data is None or data.get("seed") == NO_SEED["seed"]:   # (no seed here: a package's no-seed file, 2026-12-10)
         return 0
     fresh = read_seed(seed)
     pots = {c["id"]: c for c in fresh["checks"] if "pot" in c or "way" in c}

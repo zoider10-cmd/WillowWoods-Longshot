@@ -1385,6 +1385,9 @@ def test_seed_mod_alone():
         assert map_pictures.made(cache) == 2, "the pictures kept in the seed maker's folder"
         assert seed_to_mod.read_mod_data(mod) == seed_to_mod.NO_SEED
         assert longshot_seed.clear_script_mod(mod, seed) == [], "once"
+        # (a kept seed's additions pass over the no-seed file: it stays as it is, never a seed of its own)
+        assert seed_to_mod.add_pots(mod, seed) == 0 and seed_to_mod.add_flags(mod, {"f": 1}) == 0
+        assert seed_to_mod.read_mod_data(mod) == seed_to_mod.NO_SEED
 
 
 def fake_pictures(out):
