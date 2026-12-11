@@ -928,12 +928,13 @@ def main(argv=None):
     # mod's folder stays as released, as Longshot's mod index asks)
     seed_to_mod.write_seed(seed_dir, data)
     write_qol(seed_dir, ini)
-    # (the Checks page's map pictures, made from the player's own game once a profile: map_pictures.py, give_pictures)
+    seed_to_mod.triforce_patches(script_mod, "triforce" in data, seed_dir)
+    print(give_seed_mod(script_mod, seed_dir, a.mods, take=False))
+    # (the Checks page's map pictures, made from the player's own game once a profile: map_pictures.py, give_pictures;
+    # after give_seed_mod, which keeps the pictures a profile of before had in the script mod)
     line = give_pictures(romfs, seed_dir, a.rando)
     if line:
         print(line)
-    seed_to_mod.triforce_patches(script_mod, "triforce" in data, seed_dir)
-    print(give_seed_mod(script_mod, seed_dir, a.mods, take=False))
     ageless_items = bool(re.search(r"\b(1)\b", ini.get("rando_ageless_items", "0"))) or ini.get("rando_ageless") == "2"
     tunics = ini.get("rando_ageless_tunics") == "1" and os.path.isfile(os.path.join(seed_dir, *TUNIC_ACTOR.split("/")))
     coloured = make_colours(romfs, work, mods_dir, a.rando, colours) if colours is not None else None
