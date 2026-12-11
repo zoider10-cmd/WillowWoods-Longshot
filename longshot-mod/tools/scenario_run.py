@@ -357,6 +357,11 @@ def make_seed(test_copy, group, run=subprocess.run, rando=None):
         if os.path.isdir(os.path.join(src, name)):
             shutil.copytree(os.path.join(src, name), os.path.join(home, name),
                             ignore=shutil.ignore_patterns("willow-woods-seed") if name == "mods" else None)
+    # (the Checks page's map pictures the test profile's seed maker made once, so each seed's mod gets them too: made in
+    # its own folder they need texture2ddecoder, which a plain Python lacks; longshot_seed.give_pictures, 2026-12-10)
+    pictures = longshot_seed.map_cache(os.path.join(src, SEED_MOD))
+    if os.path.isdir(pictures):
+        shutil.copytree(pictures, longshot_seed.map_cache(os.path.join(home, SEED_MOD)))
     # (the seed maker copied, its pins beside it: the repository's own copy is never given a pin file)
     pins_at = runner_own(os.path.join(test_copy, SEEDS, "rando"), test_copy)
     shutil.rmtree(pins_at, ignore_errors=True)
