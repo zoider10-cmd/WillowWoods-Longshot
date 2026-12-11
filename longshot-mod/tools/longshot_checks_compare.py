@@ -14,7 +14,9 @@ Each failure (FAIL or TIMEOUT) on the branch is put in one of three lists:
   also_on_main  fails on main too: not the change's (on Windows about 90 checks need Linux tools)
   flaky         fails on the branch, passes on main, but passed at least once run alone (test_image_reaper_threads
                 was one)
-and `fixed` lists the checks that fail on main and pass on the branch.
+and `fixed` lists the checks that fail on main and pass on the branch. Main's own failures are run alone too (up to
+--reruns times) before main's result is used or cached: one that passes alone is `main_flaky` and counts as a pass
+(test_control.py timed out on main once while a game ran), so it cannot hide the same check broken by a branch.
 
 Main's result is cached by main's commit (%LOCALAPPDATA%/hookshot-checks-compare/main-<commit>.json), unless its
 checkout has uncommitted changes (mise.lock aside, which `mise install` rewrites) or --no-cache is given.
@@ -33,6 +35,7 @@ The JSON (version 1), for tools/pr_ready.py:
    "flaky":        [{"name", "status", "detail", "reruns": [...]}],
    "also_on_main": [{"name", "status", "detail"}],
    "fixed":        [name, ...],
+   "main_flaky":   [{"name", "status", "detail", "reruns"}],
    "error": text or null}
 A name is the check's path as run_all.py gives it (tests/test_x.py); status is FAIL or TIMEOUT; detail is the first
 telling line of its output (at most 200 characters); reruns are the statuses of the runs alone, in order (the reruns
@@ -86,11 +89,31 @@ def compare(branch, main, rerun, reruns=3):
     return {"caused": caused, "flaky": flaky, "also_on_main": also, "fixed": fixed}
 
 
+def settle_main(main, rerun, reruns=3):
+    """Main's failures run alone: one that passes is flaky on main and counts as a pass. (results, flaky list)"""
+    settled, flaky = dict(main), []
+    for name in sorted(main):
+        status, detail = main[name]
+        if status not in BAD:
+            continue
+        runs = []
+        for _ in range(max(0, reruns)):
+            runs.append(rerun(name))
+            if runs[-1] == "pass":
+                break
+        if "pass" in runs:
+            settled[name] = ("pass", "")
+            flaky.append({"name": name, "status": status, "detail": detail, "reruns": runs})
+    return settled, flaky
+
+
 def first_detail(text):
     """The first telling line of a check's output"""
     lines = [ln.strip() for ln in (text or "").splitlines() if ln.strip()]
     for ln in lines:
-        if re.search(r"error|assert|fail|traceback|panicked|not found|missing", ln, re.I):
+        if ln.startswith(("Traceback", "File ", "raise ")):   # (a Python traceback's frames: its last line says why)
+            continue
+        if re.search(r"error|assert|fail|panicked|not found|missing|timed out|expired", ln, re.I):
             return ln[:200]
     return (lines[-1] if lines else "")[:200]
 
@@ -149,6 +172,9 @@ def summary(r):
         out.append("Flaky (failed in the full run, passed run alone): "
                    + ", ".join("%s (%s)" % (e["name"], " ".join(e["reruns"])) for e in r["flaky"]))
     out.append("Failing on main too (not the change's): %d" % len(r["also_on_main"]))
+    if r.get("main_flaky"):
+        out.append("Flaky on main (failed in main's full run, passed alone): "
+                   + ", ".join(e["name"] for e in r["main_flaky"]))
     if r["fixed"]:
         out.append("Failing on main, passing here: " + ", ".join(r["fixed"]))
     return "\n".join(out)
@@ -177,7 +203,7 @@ def markdown(r):
                    + ", ".join("`%s`" % e["name"] for e in r["flaky"]) + ".")
     if r["also_on_main"]:
         out.append("")
-        out.append("<details><summary>%d failing on main too (Windows lacks their Linux tools)</summary>\n"
+        out.append("<details><summary>%d failing on main too</summary>\n"
                    % len(r["also_on_main"]))
         out += ["- `%s`" % e["name"] for e in r["also_on_main"]]
         out.append("\n</details>")
@@ -288,7 +314,7 @@ def main(argv=None):
               "branch": {"path": bpath, "commit": bcommit, "log": os.path.join(out, "branch.log")},
               "main": {"path": mpath, "commit": mcommit, "log": os.path.join(out, "main.log"), "cached": False},
               "merge_base": base, "main_is_base": (base == mcommit) if base else None,
-              "caused": [], "flaky": [], "also_on_main": [], "fixed": [], "error": None}
+              "caused": [], "flaky": [], "also_on_main": [], "fixed": [], "main_flaky": [], "error": None}
     for side in ("branch", "main"):
         report[side].update({"passed": 0, "failed": 0, "skipped": 0})
     if dirty(bpath):
@@ -296,11 +322,24 @@ def main(argv=None):
 
     try:
         # main first: from the cache when its commit was run before
+        n = [0]
+
+        def rerunner(where, tag):
+            def rerun(name):
+                n[0] += 1
+                stem = os.path.join(out, "rerun-%s-%d" % (tag, n[0]))
+                res = run_checks(where, stem + ".xml", stem + ".log", ["--exact", name], say=say)
+                status = (res or {}).get(name, ("FAIL", ""))[0]
+                say("    alone on %s %s: %s" % (tag, name, status))
+                return status
+            return rerun
+
         cache_file = os.path.join(CACHE, "main-%s.json" % mcommit) if mcommit else None
-        main_res = None
+        main_res, cached = None, {}
         if cache_file and not a.no_cache and not dirty(mpath) and os.path.isfile(cache_file):
             with open(cache_file, encoding="utf-8") as f:
-                main_res = {k: tuple(v) for k, v in json.load(f)["results"].items()}
+                cached = json.load(f)
+            main_res = {k: tuple(v) for k, v in cached["results"].items()}
             report["main"]["cached"] = True
             report["main"]["log"] = cache_file
             say("  main %s: from the cache (%s)" % (_short(mcommit), cache_file))
@@ -309,25 +348,23 @@ def main(argv=None):
                 main_res = run_checks(mpath, os.path.join(out, "main.xml"), report["main"]["log"], say=say)
             if main_res is None:
                 raise RuntimeError("main's run gave no results: see %s" % report["main"]["log"])
+        if cached.get("settled"):
+            report["main_flaky"] = cached.get("flaky", [])
+        else:
+            # (main's own failures run alone before they are kept: a timeout on a busy PC must not be cached as
+            # main's, where it would hide the same check broken by a later branch)
+            with Lock(mpath):
+                main_res, report["main_flaky"] = settle_main(main_res, rerunner(mpath, "main"), a.reruns)
             if cache_file and not dirty(mpath):
                 with open(cache_file, "w", encoding="utf-8") as f:
-                    json.dump({"commit": mcommit, "results": main_res, "log": report["main"]["log"]}, f, indent=0)
+                    json.dump({"commit": mcommit, "settled": True, "results": main_res,
+                               "flaky": report["main_flaky"], "log": report["main"]["log"]}, f, indent=0)
 
         with Lock(bpath):
             branch_res = run_checks(bpath, os.path.join(out, "branch.xml"), report["branch"]["log"], say=say)
             if branch_res is None:
                 raise RuntimeError("the branch's run gave no results: see %s" % report["branch"]["log"])
-            n = [0]
-
-            def rerun(name):
-                n[0] += 1
-                log = os.path.join(out, "rerun-%d.log" % n[0])
-                res = run_checks(bpath, os.path.join(out, "rerun-%d.xml" % n[0]), log, ["--exact", name], say=say)
-                status = (res or {}).get(name, ("FAIL", ""))[0]
-                say("    alone %s: %s" % (name, status))
-                return status
-
-            report.update(compare(branch_res, main_res, rerun, a.reruns))
+            report.update(compare(branch_res, main_res, rerunner(bpath, "branch"), a.reruns))
         report["branch"].update(counts(branch_res))
         report["main"].update(counts(main_res))
     except RuntimeError as e:

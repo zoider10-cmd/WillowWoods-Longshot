@@ -60,6 +60,25 @@ def test_no_reruns_means_caused():
     assert len(r["caused"]) == 3 and not r["flaky"], "with --reruns 0 every branch-only failure counts"
 
 
+def test_main_failures_settled_before_use():
+    # (main's test_control.py timed out once on a busy PC: cached as main's, it would hide a branch breaking it)
+    branch, main = _fake()
+    main["tests/test_broke.py"] = ("TIMEOUT", "timed out after 180 seconds")
+    rerun, asked = _rerunner({"tests/test_broke.py": ["pass"],
+                              "tests/test_windows_on_linux.py": ["FAIL", "FAIL", "FAIL"],
+                              "tests/test_fixed_here.py": ["FAIL", "TIMEOUT", "FAIL"]})
+    settled, flaky = cc.settle_main(main, rerun, reruns=3)
+    assert [e["name"] for e in flaky] == ["tests/test_broke.py"] and flaky[0]["reruns"] == ["pass"], flaky
+    assert settled["tests/test_broke.py"] == ("pass", "") and settled["tests/test_fixed_here.py"][0] == "FAIL"
+    assert main["tests/test_broke.py"][0] == "TIMEOUT", "main's own results are left as they were"
+    rerun2, _ = _rerunner({"tests/test_broke.py": ["FAIL"] * 3, "tests/test_new.py": ["FAIL"] * 3,
+                           "tests/test_image_reaper_threads.py": ["pass"]})
+    r = cc.compare(branch, settled, rerun2)
+    assert "tests/test_broke.py" in [e["name"] for e in r["caused"]], "the branch's break is not hidden"
+    s = cc.summary(dict(_report(), main_flaky=flaky))
+    assert "Flaky on main" in s and "tests/test_broke.py" in s, s
+
+
 def test_junit_read():
     xml = """<?xml version='1.0' encoding='utf-8'?>
 <testsuites><testsuite name="run_all (windows)" tests="3" failures="1" skipped="1" time="1.0">
@@ -113,6 +132,10 @@ def test_detail_picks_the_telling_line():
     assert cc.first_detail("compiling\nok\nthread 'x' panicked at src/a.rs\nmore") == "thread 'x' panicked at src/a.rs"
     assert cc.first_detail("one\nlast line\n") == "last line"
     assert cc.first_detail(None) == ""
+    tb = ("Traceback (most recent call last):\n  File \"t.py\", line 3, in <module>\n"
+          "    raise TimeoutExpired(self.args, orig_timeout)\n"
+          "subprocess.TimeoutExpired: Command 'x' timed out after 180 seconds\n")
+    assert cc.first_detail(tb).startswith("subprocess.TimeoutExpired"), cc.first_detail(tb)
 
 
 if __name__ == "__main__":
