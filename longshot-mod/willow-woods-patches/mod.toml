@@ -2,7 +2,7 @@
 id = "willowwoods/code-patches"
 name = "Willow Woods: code patches"
 version = "0.1.0"
-description = "The R item wheel opens when Link holds one usable item (Willow Woods's bug 57), and the day goes on past 15:00 before Zelda's escape has played (bug 58): the two code patches that are always on, as one mod, so they ask for one acceptance. In place of the R wheel fix and day and night mods, never beside them."
+description = "Willow Woods's fixes to the game's own code, in one mod so they ask for one Allow: the R item wheel opens when Link holds one usable item (bug 57), the day goes on past 15:00 before Zelda's escape has played (bug 58), and young Link may wear the Iron and Hover Boots and the Goron and Zora Tunics (Either age's items and tunics; the seed decides whether he gets to)."
 license = "GPL-3.0-or-later"
 api = "0.1"
 permissions = ["exefs"]

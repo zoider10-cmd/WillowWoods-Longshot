@@ -18,14 +18,14 @@
 main_base = 0x80020000    # (main's place in the 39-bit image, after rtld's 0x20000)
 nso_header = 0x100
 
-# --- willow-woods-patches: the always-on patches in one mod (an option, off by default) ---
+# --- willow-woods-patches: every code patch a profile has, in one mod (since 2026-12-10, the owner: fewer mods) ---
 # Each mod with code patches is one more Allow in Longshot's Mods tab (trust.json keeps a hash of its sites.toml and
-# exefs/ files), so the two that are always on together, the wheel's and the clock's, can go as one mod: one Allow.
-# Its rows are theirs, in this order, so the two can never differ. longshot_seed.py --one-patch-mod installs it in
-# their place (REVIEW-BRANCH.md); without that option nothing changes.
+# exefs/ files), so the wheel's, the clock's and the tunics' (the boots' with the tunics let through) go as one mod.
+# Its rows are theirs, in this order, so they can never differ. The rows below keep the names of the mods they were;
+# willow-woods-boots' rows are the tunics' without the tunics, kept for make_boots_patch.py and its checks.
 [[joined]]
 mod = "willow-woods-patches"
-of = ["willow-woods-wheel", "willow-woods-clock"]
+of = ["willow-woods-wheel", "willow-woods-clock", "willow-woods-tunics"]
 
 # --- willow-woods-wheel: the R item wheel opens with one usable item (bug 57) ---
 # The game opens the quick-select wheel only when SeqQueryIsOpenableShortCut says so; its function, f_8331efa0, answers

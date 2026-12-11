@@ -728,6 +728,8 @@ def prepare(test_copy, saves, installed, source=None, seed_from="mod"):
     dev = os.path.join(test_copy, "dev-scenario")
     kept = granted(os.path.join(profile, "profile.json"))
     kept_seed = granted(os.path.join(profile, "profile.json"), SEED_MOD_ID)
+    kept_other = {mod_id: granted(os.path.join(profile, "profile.json"), mod_id) for mod_id, _folder in OTHER_MODS}
+    kept_trust = trusted(os.path.join(profile, "trust.json"), [mod_id for mod_id, _folder in OTHER_MODS])
     shutil.rmtree(profile, ignore_errors=True)
     os.makedirs(profile)
     for name in ("profile.json", "trust.json"):
@@ -737,6 +739,10 @@ def prepare(test_copy, saves, installed, source=None, seed_from="mod"):
         grant_again(os.path.join(profile, "profile.json"), kept)
     if kept_seed:
         grant_again(os.path.join(profile, "profile.json"), kept_seed, SEED_MOD_ID)
+    for mod_id, was in kept_other.items():
+        if was:
+            grant_again(os.path.join(profile, "profile.json"), was, mod_id)
+    trust_again(os.path.join(profile, "trust.json"), kept_trust)
     for name in ("settings", "mods"):
         if os.path.isdir(os.path.join(src_profile, name)):
             shutil.copytree(os.path.join(src_profile, name), os.path.join(profile, name),
@@ -787,11 +793,24 @@ def prepare(test_copy, saves, installed, source=None, seed_from="mod"):
     if seed_asks:
         print("NEEDS ALLOW: the game will ask the player to allow %s for the Willow Woods seed (Longshot's menu, Mods tab)"
               % ", ".join(seed_asks), flush=True)
+    # (the code patches and game fixes mods, 2026-12-10: the test profile's copies, granted there or not)
+    for mod_id, folder in OTHER_MODS:
+        toml = os.path.join(profile, "mods", folder, "mod.toml")
+        if os.path.isfile(toml):
+            # (an unsafe permission or a code patch's exefs is kept in trust.json, a safe one in profile.json)
+            have = (granted(os.path.join(profile, "profile.json"), mod_id) or kept_other.get(mod_id) or []) + [
+                p for m in trusted(os.path.join(profile, "trust.json"), [mod_id])
+                for p in m.get("granted", []) + (["exefs"] if m.get("accepted") else [])]   # (a code warning accepted: its exefs)
+            asks = to_allow(toml, have)
+            if asks:
+                print("NEEDS ALLOW: the game will ask the player to allow %s for %s (Longshot's menu, Mods tab)"
+                      % (", ".join(asks), mod_id), flush=True)
     return profile, dev
 
 
 MOD_ID = "willowwoods/willow-woods"
 SEED_MOD_ID = "willowwoods/seed"
+OTHER_MODS = (("willowwoods/code-patches", "willow-woods-patches"), ("willowwoods/game-fixes", "willow-woods-fixes"))
 
 
 def own_from_seed_mod(dev, seed_mod):
@@ -823,6 +842,33 @@ def granted(profile_json, mod_id=None):
         if m.get("id") == mod_id and m.get("granted"):
             return list(m["granted"])
     return None
+
+
+def trusted(trust_json, ids):
+    """the entries of trust.json (Longshot's record of the code warnings the player accepted, by mod) for ids, from the
+    last scenario profile: [] when it has none"""
+    try:
+        with open(trust_json, encoding="utf-8") as f:
+            return [m for m in json.load(f).get("mods", []) if m.get("id") in ids]
+    except (OSError, ValueError):
+        return []
+
+
+def trust_again(trust_json, entries):
+    """the new scenario profile's trust.json given the last one's entries (trusted), each in place of one of its id, so a
+    code warning the player accepted in a run is not asked again while the mod is the same (Longshot compares its
+    hash itself: a changed mod is asked again)"""
+    if not entries:
+        return
+    try:
+        with open(trust_json, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        data = {"mods": []}
+    ids = {m["id"] for m in entries}
+    data["mods"] = [m for m in data.get("mods", []) if m.get("id") not in ids] + entries
+    with open(trust_json, "w", encoding="utf-8", newline="\n") as f:
+        json.dump(data, f, indent=2)
 
 
 def grant_again(profile_json, grants, mod_id=None):

@@ -548,6 +548,26 @@ def test_prepare_seed_from():
 
 
 
+def test_trust_kept():
+    import json, tempfile
+    import scenario_run
+    with tempfile.TemporaryDirectory() as d:
+        old, new = os.path.join(d, "old.json"), os.path.join(d, "new.json")
+        with open(old, "w", encoding="utf-8") as f:
+            json.dump({"mods": [{"id": "willowwoods/code-patches", "accepted": "sha256:a"}, {"id": "x", "accepted": "b"}]}, f)
+        with open(new, "w", encoding="utf-8") as f:
+            json.dump({"mods": [{"id": "willowwoods/willow-woods", "granted": ["exefs"]}, {"id": "willowwoods/code-patches"}]}, f)
+        kept = scenario_run.trusted(old, ["willowwoods/code-patches", "willowwoods/game-fixes"])
+        assert kept == [{"id": "willowwoods/code-patches", "accepted": "sha256:a"}]
+        scenario_run.trust_again(new, kept)
+        with open(new, encoding="utf-8") as f:
+            assert json.load(f)["mods"] == [{"id": "willowwoods/willow-woods", "granted": ["exefs"]},
+                                            {"id": "willowwoods/code-patches", "accepted": "sha256:a"}]
+        assert scenario_run.trusted(os.path.join(d, "none.json"), ["x"]) == []
+        scenario_run.trust_again(os.path.join(d, "none.json"), [])
+        assert not os.path.exists(os.path.join(d, "none.json")), "nothing kept: nothing written"
+
+
 def test_own_from_seed_mod():
     """--seed-from own on a seed written into the seed mod alone (2026-12-10): the dev mod gets the seed mod's seed and
     qol as its own data/, a dev mod with a seed of its own keeps it"""

@@ -8,7 +8,7 @@
 // - the Checks page: the seed's checks by area, and which are done (src/checklist.tsx);
 // - a shop's shelf bought kept bought: its "still for sale" flag put out (oot_shelf_flags: src/sales.ts);
 // - a lying piece, a boss's heart, the sun's arrows and Ruto's Letter give the seed's item (oot_piece_gives: src/pieces.ts).
-// The R item wheel's fix (bug 57) is no script: the mod willow-woods-wheel holds it as a code patch.
+// The R item wheel's fix (bug 57) is no script: the code patches mod, willow-woods-patches, holds it.
 // What the seed asks for is data/seed.json, written by tools/seed_to_mod.py from the seed's folder: the player's seed
 // mod's (willowwoods/seed, through its script), else this mod's own (src/seedfiles.ts).
 

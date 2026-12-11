@@ -253,14 +253,14 @@ note = "the Door of Time open, or by the Song of Time"
 items = ["oot_ganon_bridge", "rando_ganon_bridge", "rando_bridge_medallions", "oot_open_death_mountain", "bug 83",
          "rando_letter"]
 status = "ported"
-where = ["longshot-mod/willow-woods-quests/src/steps.ts"]
+where = ["longshot-mod/willow-woods-fixes/src/steps.ts"]
 note = "Ganon's bridge and Kakariko's gate move their quests on"
 
 [[row]]
 items = ["oot_shelf_flags", "oot_pot_junk", "oot_pot_world_item", "oot_pot_open", "oot_pot_again", "oot_pot_index",
          "oot_pot_progress", "oot_pot_fall", "bug 96", "rando_pots"]
 status = "ported"
-where = ["longshot-mod/willow-woods-pots/src/pots.ts", "longshot-mod/willow-woods/src/pots.ts",
+where = ["longshot-mod/willow-woods-fixes/src/pots.ts", "longshot-mod/willow-woods/src/pots.ts",
          "longshot-mod/willow-woods/src/keep.ts"]
 note = "pots come back after the area is left; a pot gives its item once"
 
@@ -325,19 +325,19 @@ note = "left out by the owner (2026-12-07): the gate stays shut, its switch work
 [[row]]
 items = ["hos_oot_field_clock_free", "patch_clock_cap", "bug 58"]
 status = "ported"
-where = ["longshot-mod/willow-woods-clock/mod.toml"]
+where = ["longshot-mod/tools/exefs_patches.toml"]
 note = "the day goes on past 15:00: a code patch"
 
 [[row]]
 items = ["hos_oot_wheel_fewest", "patch_wheel_fewest", "bug 57"]
 status = "ported"
-where = ["longshot-mod/willow-woods-wheel/mod.toml"]
+where = ["longshot-mod/willow-woods-patches/mod.toml"]
 note = "the R wheel opens with one item: a code patch"
 
 [[row]]
 items = ["oot_scarecrow_free", "rando_free_scarecrow"]
 status = "ported"
-where = ["longshot-mod/willow-woods-scarecrow/src/song.ts"]
+where = ["longshot-mod/willow-woods-fixes/src/song.ts"]
 note = "the Scarecrow's Song given"
 
 [[row]]
@@ -349,20 +349,20 @@ note = "the mod API has no way to play the seed's event or move a quest: flags.s
 [[row]]
 items = ["hos_oot_cct_speed", "patch_cct_speed", "rando_fast_crawl"]
 status = "ported"
-where = ["longshot-mod/willow-woods-crawl/rules.toml"]
+where = ["longshot-mod/willow-woods-fixes/rules.toml"]
 note = "a crawl twice as fast: a rule at player.speedMove"
 
 [[row]]
 items = ["oot_tunics_made", "oot_tunic_name", "oot_tunic_write", "hos_oot_equip_name", "hos_oot_menu_tunic",
          "patch_equip_name", "patch_tunic_menu", "bug 107", "rando_ageless_tunics"]
 status = "ported"
-where = ["longshot-mod/willow-woods-tunics/src/names.ts", "longshot-mod/willow-woods-tunics/src/main.ts"]
+where = ["longshot-mod/willow-woods-fixes/src/names.ts", "longshot-mod/willow-woods-fixes/src/tunics-run.ts"]
 note = "young Link's tunics; his model stays the adult's"
 
 [[row]]
 items = ["patch_boots_child", "rando_ageless_items"]
 status = "ported"
-where = ["longshot-mod/willow-woods-boots/mod.toml", "longshot-mod/tools/make_boots_patch.py"]
+where = ["longshot-mod/tools/exefs_patches.toml", "longshot-mod/tools/make_boots_patch.py"]
 note = "young Link's boots: a code patch; the other ageless items are the seed's"
 
 # ---- cutscenes ----

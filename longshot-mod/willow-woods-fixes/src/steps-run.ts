@@ -7,7 +7,6 @@
 import { flags, state, update } from "longshot/game";
 import { held } from "longshot/items";
 import { read, write } from "longshot/memory";
-import { json } from "longshot/files";
 import log from "longshot/log";
 import { bridgeTick, gateTick, type Game, type Mem, type Settings } from "./steps.ts";
 
@@ -24,9 +23,8 @@ const game: Game = {
   held: (item) => { try { return held(item); } catch { return null; } },
 };
 
-const name = "steps";   // (a name built, not written out: mod check asks a written path to be in the folder)
-json(`data/${name}.json`).then((v) => {
-  const s = (v ?? {}) as Partial<Settings>;
+/** The story's quests moved on from now on, as the seed's settings say (s: {bridge, medallions, gate}). */
+export function startSteps(s: Partial<Settings>): void {
   const settings: Settings = { bridge: s.bridge ?? 0, medallions: Math.min(6, Math.max(1, s.medallions ?? 6)), gate: !!s.gate };
   log.info(`story steps: bridge ${["as the game has it", "Open", `${settings.medallions} medallions`][settings.bridge] ?? "?"}, Kakariko gate ${settings.gate ? "Open" : "as set"}`);
   let later: string | null = null, wait = 0;
@@ -43,4 +41,4 @@ json(`data/${name}.json`).then((v) => {
       if (g) log.info(`story steps: ${g} (Kakariko gate: Open)`);
     } catch (e) { log.warn(`story steps: ${e}`); }
   });
-}, () => log.info("story steps: no data/steps.json (neither setting is on)"));
+}
