@@ -1,0 +1,21 @@
+# Longshot's API types (written by `Longshot.exe mod types`) and anything made from the game: never committed.
+types/
+longshot-components.*
+longshot-ainb-schema.txt
+# C1: the game's ids, facts and rule tables for the seed maker, made on this PC and read at run time.
+local/
+test/local/
+data/tables.json
+data/version.json
+data/rules64.json
+data/rules65.json
+data/rules64/
+data/rules65/
+# The port's sources copied in by tools/sync_port.py (generated).
+src/port/
+src/lessonEvents.ts
+romfs/
+extracted-assets/
+data/fixes.json
+data/fixes_typed.json
+data/worldkeys.json

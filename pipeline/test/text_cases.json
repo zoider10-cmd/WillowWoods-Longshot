@@ -1,0 +1,141 @@
+[
+{
+"text": "\ufeff\ufeffrando_on=1\nrando_chests=3\n",
+"settings": {
+"rando_chests": "3"
+},
+"start": "",
+"codes": []
+},
+{
+"text": "rando_on=1\n\ufeffrando_pots=1\nrando_chests=2\n",
+"settings": {
+"rando_on": "1",
+"rando_chests": "2"
+},
+"start": "",
+"codes": []
+},
+{
+"text": "rando_on=1\nrando_pots=\uff11\nrando_scrubs=\u0663\nrando_keys=\ud835\udfd0\n",
+"settings": {
+"rando_on": "1",
+"rando_keys": "2",
+"rando_scrubs": "3",
+"rando_pots": "1"
+},
+"start": "",
+"codes": []
+},
+{
+"text": "rando_on=1\nrando_seed=99999999999999999999\n",
+"settings": {
+"rando_on": "1",
+"rando_seed": "99999999999999999999"
+},
+"start": "",
+"codes": []
+},
+{
+"text": "rando_on=1\nrando_seed=-9007199254740993\n",
+"settings": {
+"rando_on": "1",
+"rando_seed": "-9007199254740993"
+},
+"start": "",
+"codes": []
+},
+{
+"text": "rando_seed=\uff11\uff12_3\n",
+"settings": {
+"rando_seed": "123"
+},
+"start": "",
+"codes": []
+},
+{
+"text": "rando_chests=99999999999999999999\n",
+"settings": {
+"stop": "The settings file's rando_chests is 99999999999999999999, and it can be 0 to 3. Choose the randomizer's settings again. Nothing written."
+},
+"start": "",
+"codes": []
+},
+{
+"text": "rando_chests=\u00a03\u3000\n",
+"settings": {
+"rando_chests": "3"
+},
+"start": "",
+"codes": []
+},
+{
+"text": "\ufeffrando_start_items=KS,SL\nrando_on=1\n",
+"settings": {
+"rando_on": "1"
+},
+"start": "",
+"codes": []
+},
+{
+"text": "rando_start_items=\ufeffKS,SL\u00a0\n",
+"settings": {},
+"start": "\ufeffKS,SL",
+"codes": [
+"SL"
+]
+},
+{
+"text": "rando_start_items= KS ,\u2003ds,,\u0085\n",
+"settings": {},
+"start": "KS ,\u2003ds,,",
+"codes": [
+"KS",
+"DS"
+]
+},
+{
+"rules": "\ufeffZora's Fountain | Chest | add: Hookshot\nKakariko Village | Pot\ufeff | only: adult,\u00a0Bow\n\u0085Lost Woods | Skull Kid\u3000| add: Slingshot \ufeff or Boomerang\n",
+"parsed": [
+[
+"\ufeffZora's Fountain",
+"Chest",
+false,
+[
+[
+[
+[
+"Progressive Hookshot",
+1
+]
+],
+false
+]
+],
+null,
+"\ufeffZora's Fountain | Chest | add: Hookshot"
+],
+[
+"Kakariko Village",
+"Pot\ufeff",
+true,
+[
+[
+[
+[
+"Bow",
+1
+]
+],
+true
+]
+],
+"A",
+"Kakariko Village | Pot\ufeff | only: adult,\u00a0Bow"
+]
+],
+"wrong": [
+"x line 4: no such item: Slingshot \ufeff (the Tracker's names: Hookshot, Bomb Bag, Zelda's Lullaby...)"
+]
+}
+]
