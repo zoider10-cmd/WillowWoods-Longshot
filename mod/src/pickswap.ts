@@ -26,6 +26,27 @@ import { notify } from "longshot/ui";
 const opts = (item: string, key?: string): { key?: string; count?: number } =>
   ({ ...(key ? { key } : {}), ...(grantCount(item) > 1 ? { count: grantCount(item) } : {}) });
 
+// Older runtimes reject unknown options before enqueuing the reward.
+// Never retry an unrelated failure or change the pickup's key.
+async function earnedPickup(item: string, options: Parameters<typeof grant>[1], send: typeof grant) {
+  // Replaying a selected tier through the event rules can turn Medium back into Small.
+  const earned = { ...options, follow: true };
+  if (familyOf(item) >= 0) {
+    const resolved = { ...earned, exact: true };
+    try { return await send(item, resolved); }
+    catch (e) {
+      if (!/\b(exact|follow)\b/i.test(String(e))) throw e;
+      log.info("pick-ups: this runtime cannot preserve exact upgrade tiers on replay");
+    }
+  }
+  try { return await send(item, earned); }
+  catch (e) {
+    if (!/\bfollow\b/i.test(String(e))) throw e;
+    log.info("pick-ups: this runtime uses slot-bound grants");
+    return send(item, options);
+  }
+};
+
 /** The grant's key of a stand-in's item (drops.ts STAND_INS) taken from a pick-up: one per seed and item. */
 export const standInKey = (seed: string, item: string): string => `pick:${seed}:${item}`;
 
@@ -55,7 +76,7 @@ export function owedFor(name: string, items: readonly string[], looks: readonly 
  *  looks' (dropsByName(plan).looks), taken once per save at each of `places` (lookswap.ts); `healGuard` swaps.ts's. */
 export function startPickSwaps(items: readonly string[], looks: readonly string[] = [], places: readonly LookPlace[] = [],
   seed = "", healGuard: (name: string) => void = () => {}, announce: (item: string) => void = banner,
-  liftWrites?: Parameters<typeof startLooseLift>[2], sources: readonly string[] = []): void {
+  liftWrites?: Parameters<typeof startLooseLift>[2], sources: readonly string[] = [], givePickup: typeof grant = grant): void {
   startLooseLift(looks, places, liftWrites);
   let checkNames = true;
   save.loaded.on(() => { checkNames = true; });
@@ -64,6 +85,7 @@ export function startPickSwaps(items: readonly string[], looks: readonly string[
   // A grant may finish after another pickup was queued. Consult its tier at
   // payment, not at pickup. A late promise must never affect a different save.
   let confirmed = new Map<number, number>();
+  let delivering = new Set<number>();
   const takes = looks.length ? new LookTakes({
     seed, places, items: looks,
     load: () => { try { return save.get(LOOKS_DONE); } catch { return null; } },
@@ -89,7 +111,7 @@ export function startPickSwaps(items: readonly string[], looks: readonly string[
     try { map = state().map; } catch { map = null; }
     return { map, link: player.state()?.position ?? null };
   };
-  save.loaded.on(() => { confirmed = new Map(); owed.length = 0; takes?.reload(); });
+  save.loaded.on(() => { confirmed = new Map(); delivering = new Set(); owed.length = 0; takes?.reload(); });
   if (takes) {
     // (a look made again, a map reload: taken out when its place is done in this save)
     spawned.on((e) => {
@@ -135,9 +157,13 @@ export function startPickSwaps(items: readonly string[], looks: readonly string[
     }
     // (paid PAY_AFTER frames in play after the take: the pouch's count shows a give or a take a frame late, Longshot
     //  #3644, so the pick-up is taken back by what is held then, and remove()'s answer is only said)
-    if (!owed.length || frame - owed[0].at < PAY_AFTER) return;
-    if (owed[0].ready && !owed[0].ready()) return;
-    const o = owed.shift()!;
+    // Do not choose the next tier until the preceding pickup resolves.
+    // A slow save must not block an unrelated family.
+    const next = owed.findIndex(o => !delivering.has(familyOf(o.item)));
+    if (next < 0 || frame - owed[next].at < PAY_AFTER) return;
+    const ready = owed[next].ready;
+    if (ready && !ready()) return;
+    const [o] = owed.splice(next, 1);
     const held_ = o.removal ?? takeBack(o);
     // A pickup with a native bag name still counts as that upgrade on the removal frame.
     // Preserve the original level and let the pouch settle before resolving the reward.
@@ -167,7 +193,10 @@ export function startPickSwaps(items: readonly string[], looks: readonly string[
     const index = pickOf(o.name);
     if (index === null) return;
     const key = `skull:${seed}:${sources[index] || index}`;
-    void grant(give, opts(give, key)).then((r) => {
+    const pending = delivering;
+    if (family >= 0) pending.add(family);
+    void earnedPickup(give, opts(give, key), givePickup).then((r) => {
+      pending.delete(family);
       log.info(`pick-ups: ${give} for ${o.name}: ${String(r)} (${held_})`);
       if (r === "given" && session === confirmed) {
         if (family >= 0 && familyOf(give) === family)
@@ -175,7 +204,10 @@ export function startPickSwaps(items: readonly string[], looks: readonly string[
         announce(give);
       }
     },
-      (e) => log.warn(`pick-ups: ${give} for ${o.name} not granted: ${e}`));
+      (e) => {
+        pending.delete(family);
+        log.warn(`pick-ups: ${give} for ${o.name} not granted: ${e}`);
+      });
   });
 }
 

@@ -24,7 +24,7 @@ import { save } from "longshot/storage";
 import { notify } from "longshot/ui";
 import log from "longshot/log";
 import time from "longshot/time";
-import { FAMILIES, familyOf, foundFix, giveFor, giveRules, level } from "./families.ts";
+import { FAMILIES, familyOf, foundFix, giveFor, giveRules, level, tierOf } from "./families.ts";
 import { chestFlag, itemWords } from "./checks.ts";
 
 /** A chest holding an upgrade: its placement id, the seed's item, and its map folder (Banc/<folder>/...). */
@@ -47,10 +47,11 @@ const WAIT_MAX = 30 * 60;   // (frames: an opened chest's scene not over by then
 const AFTER = 30;           // (frames in play after the scene before the pouch is read)
 const NO_SCENE = 5 * 60;    // (frames: a chest opened with no scene seen is read after this, in play)
 let inPlaySince = 0;
-// A bomb chest puts the bag in the pouch before the movie gives the same
-// reward. Keep both rules at the original tier through that event.
-const bombFamily = familyOf("Item_BombBag_Small");
-let bagMovie = false;
+// Receiving ammunition can put a bag in the pouch before the matching event.
+const bagFamilies = new Set(["Item_BombBag_Small", "Item_StickBag_Small", "Item_NutBag_Small"].map(familyOf));
+const pendingBags = new Set<number>();
+const delivered = new Map<number, number>();
+let refreshBags = false;
 // (each upgrade chest's open flag at the last read, while in play or a scene; null when not known: a load, the title)
 const chestOpen = new Map<string, boolean | null>();
 const EVERY = 20;   // (frames between two rounds of reads of what Link has: an upgrade got shows within a third of a second)
@@ -99,13 +100,13 @@ function set(rules: Map<string, { give: string; rule: { remove(): boolean } }>, 
 /** Every rule as what Link has asks: the chests' and the events'. */
 function apply(): void {
   for (const c of chests) {
-    if (bagMovie && familyOf(c.item) === bombFamily) continue;
+    if (pendingBags.has(familyOf(c.item))) continue;
     const give = giveNow(c.item);
     set(chestRules, c.id, give === c.item ? null : give, { location: c.id }, `chest ${c.id} (${c.item})`);
   }
   const want = new Map(giveRules(levelsNow()));
   FAMILIES.forEach((f, i) => {
-    if (bagMovie && i === bombFamily) return;
+    if (pendingBags.has(i)) return;
     for (const tier of f) for (const name of tier) set(eventRules, name, want.get(name) ?? null, { gives: name }, `an event's ${name}`);
   });
 }
@@ -254,10 +255,20 @@ function step(): void {
   let mode: string | null = null;
   try { mode = state().mode; } catch { mode = null; }
   inPlaySince = mode === "play" ? inPlaySince + 1 : 0;
-  if (bagMovie && inPlaySince >= 2) {
-    bagMovie = false;
-    apply();
+  // A granted item can appear in the pouch one frame after its notification.
+  // Refresh before the next chest, even between the normal inventory scans.
+  if (delivered.size) {
+    for (const [family, tier] of delivered) confirmTier(family, Math.min(tier, levelNow(family)));
+    delivered.clear();
+    for (const fn of listeners) { try { fn(); } catch (e) { log.warn(`progressive: ${e}`); } }
+    refreshBags = true;
   }
+  // A standalone ammo pickup may never have a corresponding event.
+  if (pendingBags.size && inPlaySince >= AFTER) {
+    pendingBags.clear();
+    refreshBags = true;
+  }
+  if (refreshBags) { refreshBags = false; apply(); }
   settle(mode);
   if (frame % 10 === 5) watchChests();   // (on frames of their own, not with a round's first reads)
   if (readAt < 0 && frame % EVERY === 0) { readAt = 0; roundChanged = false; }
@@ -292,13 +303,21 @@ export function startProgressive(seedId: string, isOn: boolean, list: readonly U
   apply();   // (as for nothing held: the first round of reads, a few frames on, puts them as Link's items ask)
   checked.on(onChecked);
   granted.on(e => {
-    if (e.currentSave && e.reason === "putBack" && e.count > 0 && familyOf(e.item) === bombFamily) {
-      bagMovie = true;
+    if (!e.currentSave || e.count <= 0) return;
+    const f = familyOf(e.item);
+    if (f < 0) return;
+    if (e.reason === "putBack" && bagFamilies.has(f)) {
+      pendingBags.add(f);
       inPlaySince = 0;
     }
+    if (e.reason === "event" && pendingBags.delete(f)) refreshBags = true;
+    if (e.mod && e.reason === "script") delivered.set(f, Math.max(delivered.get(f) ?? 0, tierOf(e.item) + 1));
   });
   // (another save loaded: its own pouch; what was seen before is not its)
-  save.loaded.on(() => { bagMovie = false; history.length = 0; opened.length = 0; chestOpen.clear(); });
+  save.loaded.on(() => {
+    pendingBags.clear(); delivered.clear(); refreshBags = false;
+    history.length = 0; opened.length = 0; chestOpen.clear();
+  });
   update.on(step);
   log.info(`progressive: on, ${chests.length} chests hold an upgrade`);
 }

@@ -198,7 +198,11 @@ function tellTier(s: ShelfCheck, after: Have, got: readonly string[]): void {
 function settle(last: boolean): void {
   if (!pending) return;
   const after = haveNow(Object.keys(pending.before.items));
-  const s = saleOf(pending.candidates, pending.before, after, pending.got, last && pending.allowFallback, pending.selected);
+  // A kept shelf can match both the price and the item. Without a cursor
+  // neither a later gain nor a timeout identifies a shuffled purchase.
+  const s = pending.allowFallback
+    ? saleOf(pending.candidates, pending.before, after, pending.got, last, pending.selected)
+    : null;
   if (s) { mark(s, last ? "confirmed at timeout" : "its item came"); tellTier(s, after, pending.got); pending = null; return; }
   if (last) {
     saleLog.warn("sales: unresolved purchase, none marked: " + pending.candidates.map(c => c.id).join(", "));

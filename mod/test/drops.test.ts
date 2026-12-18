@@ -454,6 +454,42 @@ export default {
       }
     },
   },
+  "Slot follow: two rapid Nut Bag pickups resolve after the preceding delivery": {
+    fake: true, run: async (game, assert) => {
+      setUp(game, 5);
+      await game.start();
+      game.enterMap(MAP_A);
+      await game.waitFor(() => game.logs.some(l => /^(new seed:|no seed:)/.test(l.text)), 3000);
+      game.fresh();
+      await game.frames(1);
+      game.enterMap(MAP_B);
+      await game.waitFor(() => game.logs.some(l => l.text.includes("played anyway (trust")), 1800);
+      const small = "Item_NutBag_Small", medium = "Item_NutBag_Medium";
+      const requests: string[] = [];
+      const exact: boolean[] = [];
+      const deliveries: (() => void)[] = [];
+      startProgressive("77", true, []);
+      startPickSwaps(["Item_NutBag_Large", medium], [], [], "77", undefined, () => {}, undefined, [], (item, options) => {
+        requests.push(item);
+        exact.push((options as {exact?: boolean}).exact === true);
+        return new Promise(resolve => deliveries.push(() => {
+          game.setHeld(item, 1);
+          resolve("given");
+        }));
+      });
+      game.takeItem(pickupGameName(0), 1, "pickedUp");
+      await game.frames(120);
+      game.takeItem(pickupGameName(1), 1, "pickedUp");
+      await game.frames(120);
+      assert.deepEqual(requests, [small], "the second pickup must wait");
+      deliveries.shift()!();
+      await game.frames(120);
+      assert.deepEqual(requests, [small, medium]);
+      assert.deepEqual(exact, [true, true], "bug 577: both resolved tiers must survive replay");
+      deliveries.shift()!();
+      await game.frames(2);
+    },
+  },
   "Skulltula weapons grant one Bow and progress Hookshot to Longshot": {
     fake: true, run: async (game, assert) => {
       setUp(game, 5);

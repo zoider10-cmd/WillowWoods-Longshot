@@ -359,7 +359,7 @@ def flow_same(R, pyread, read, dr):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    p.add_argument("--harness", default=os.path.expanduser("~/way2-port-harness/harness"))
+    p.add_argument("--harness", required=True)
     p.add_argument("--hookshot", required=True)
     p.add_argument("--romfs", default=os.environ.get("WAY2_ROMFS"), required=not os.environ.get("WAY2_ROMFS"))
     p.add_argument("--work", required=True)

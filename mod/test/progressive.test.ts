@@ -3,7 +3,7 @@
 // the Longshot, what Link holds set by the test.
 
 import type { FakeGame, Tests } from "longshot/testing";
-import { held } from "longshot/items";
+import { grant, held } from "longshot/items";
 import { giftHash } from "../src/gifts.ts";
 import { MAP_A, MAP_B, plan, setUp, texts } from "./main.test.ts";
 import { chestsOf, giftsOf } from "../src/plan.ts";
@@ -44,6 +44,39 @@ async function inForce(game: FakeGame, pins: string, map: string): Promise<void>
 }
 
 export default {
+  ...Object.fromEntries(["NutBag", "StickBag", "BombBag"].map(bag => [
+    "Bug 576 keep the first " + bag + " through an interrupted movie",
+    { fake: true, run: async (game: FakeGame) => {
+      const first = "Item_" + bag + "_Small";
+      await inForce(game, CHEST + "=" + first, MAP_B);
+      game.takeItem(first, 1, "putBack");
+      await game.frames(bag === "BombBag" ? 25 : 1);
+      game.setState({mode:"movie"});
+      await game.frames(65);
+      game.setState({mode:"play"});
+      await game.frames(3);
+      game.setState({mode:"movie"});
+      await game.frames(10);
+      if (eventGives(game, first) !== first) throw Error(bag + " advanced before its event");
+      game.checkPlace(CHEST).takeItem(first, 1, "event").setState({mode:"play"});
+      await game.frames(65);
+      if (eventGives(game, first) !== "Item_" + bag + "_Medium") throw Error(bag + " still held after event");
+    }},
+  ])),
+  "Bug 576 mod grant then a chest counts both upgrades": {
+    fake: true, run: async (game, assert) => {
+      const small = "Item_BombBag_Small", medium = "Item_BombBag_Medium";
+      await inForce(game, CHEST + "=" + medium, MAP_B);
+      void grant(small, {key:"skull:5:test"});
+      await game.frames(5);
+      assert.equal(held(small), 1);
+      game.setState({mode:"movie"}).checkPlace(CHEST).setHeld(medium, 1);
+      await game.frames(10);
+      game.setState({mode:"play"});
+      await game.frames(90);
+      assert.equal(held(medium), 1, "the second tier was taken back");
+    },
+  },
   "Bug 576 save on the first playable frame must not keep an extra bag": {
     fake: true, run: async (game, assert) => {
       const small = "Item_BombBag_Small", medium = "Item_BombBag_Medium";

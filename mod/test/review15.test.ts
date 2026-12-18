@@ -32,6 +32,17 @@ async function shop(game: FakeGame, ids = [2, 5]) {
 }
 
 export default {
+  "B-S1 partial shop cannot identify a kept purchase by price and item alone": {
+    fake: true, run: async (game, assert) => {
+      const { pay, sold, item, messages } = await shop(game, [2]);
+      await pay(-1, 80);
+      game.takeItem(item, 1, "bought");
+      await game.frames(3);
+      await pay(2, 70);
+      assert.deepEqual(sold, [], "matching gain closed a shuffled shelf without a cursor");
+      assert.ok(messages.some(m => m.includes("unresolved purchase")));
+    },
+  },
   "B-S1 missing cursor and no gain cannot sell a partial shop's only price match": {
     fake: true, run: async (game, assert) => {
       const { pay, sold, item } = await shop(game, [2]);
@@ -85,9 +96,22 @@ export default {
       assert.deepEqual(found.map(f => f.name), ["2F"]);
     },
   },
-  "Review15 two fast purchases drop the previously resolved shelf": {
+  "Review15 two fast purchases cannot rule out a kept shelf on the second payment": {
     fake: true, run: async (game, assert) => {
-      const { pay, sold, item } = await shop(game);
+      const { pay, sold, item, messages } = await shop(game);
+      await pay(5, 80);
+      await pay(-1, 70);
+      game.takeItem(item, 1, "bought");
+      await game.frames(3);
+      await pay(2, 60);
+      assert.deepEqual(sold, ["adult_potion_5"]);
+      assert.ok(messages.some(m => m.includes("unresolved purchase")));
+    },
+  },
+  "Review15 two fast purchases drop the previously resolved shelf in a fully shuffled shop": {
+    fake: true, run: async (game, assert) => {
+      const { pay, sold, item, checks } = await shop(game, [2, 5, 0, 1, 3, 4, 6, 7]);
+      for (const s of checks.slice(2)) game.setFlag(s.shelf.flag, 0, { kind: "bool" });
       await pay(5, 80);
       await pay(-1, 70);
       game.takeItem(item, 1, "bought");
