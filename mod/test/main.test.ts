@@ -5,7 +5,7 @@
 
 import type { Assert, FakeGame, Tests } from "longshot/testing";
 import log from "longshot/log";
-import { MOD_ID, chosenSettings, numericOption, cutSettings, settingsStamp, savedSettings, nextSeedDefaults, encodeOptions, seedSummary } from "../src/fixed.ts";
+import { chosenSettings, numericOption, cutSettings, settingsStamp, savedSettings, nextSeedDefaults, encodeOptions, seedSummary } from "../src/fixed.ts";
 import { LESSONS } from "../src/lessonEvents.ts";
 import { ALWAYS_EXP, ALWAYS_FLAG, MASK_EXPS, MASK_TRADE, findFlags, flagHash, formulaOps, formulaSets, murmur3, startBools, startInts } from "../src/flags.ts";
 import { GIFTS, giftHash, giftRules, giftsFor } from "../src/gifts.ts";
@@ -1086,25 +1086,15 @@ export default {
     },
   },
 
-  "the willow-woods mod ID blocks only a separate legacy instance": {
+  "the release does not report its own reward claim as a conflict": {
     fake: true, run: async (game, assert) => {
       setUp(game, 5);
-      // The release uses the legacy ID. Longshot cannot load a second mod under our own ID.
-      if (MOD_ID === "wollie/willow-woods") {
-        await game.start();
-        game.enterMap(MAP_A);
-        await game.frames(30);
-        assert.deepEqual(texts(game, "rewards:"), []);
-        assert.deepEqual(texts(game, "told the player: Another randomizer mod"), []);
-        assert.equal(game.claims["items.rewards"], undefined);
-        return;
-      }
-      game.fakeMod("wollie/willow-woods", { permissions: ["items.read"] }); // (no claims; a stand-in can't say multiplayer, which items.grant needs)
       await game.start();
       game.enterMap(MAP_A);
-      await game.waitFor(() => texts(game, "told the player: Another randomizer mod (wollie/willow-woods)").length > 0, 600);
-      await game.waitFor(() => game.paused, 600);
-      assert.equal(texts(game, "rewards:").filter((t) => /wollie\/willow-woods is running/.test(t)).length, 1);
+      await game.frames(30);
+      assert.deepEqual(texts(game, "rewards:"), []);
+      assert.deepEqual(texts(game, "told the player: Another randomizer mod"), []);
+      assert.equal(game.claims["items.rewards"], undefined);
     },
   },
 

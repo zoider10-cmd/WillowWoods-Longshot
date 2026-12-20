@@ -57,9 +57,9 @@ function servedBossFlow(): Flow {
   const f = bossFlow(), events = [...f.events], entries = new Map(f.entries);
   for (const h of Object.values(HOSTS)) {
     const first = f.entries.get(h)!;
-    events.push(ev(`willow-woods-way2.If1_${h}`, { kind: 1, actor: "GameDataActor", does: "EventQueryIsGameDataBool", cases: new Map([[0, "Change"], [1, `willow-woods-way2.If2_${h}`]]) }));
-    events.push(ev(`willow-woods-way2.If2_${h}`, { kind: 1, actor: "GameDataActor", does: "EventQueryIsGameDataBool", cases: new Map([[0, "Change"], [1, first]]) }));
-    entries.set(h, `willow-woods-way2.If1_${h}`);
+    events.push(ev(`willow-woods.If1_${h}`, { kind: 1, actor: "GameDataActor", does: "EventQueryIsGameDataBool", cases: new Map([[0, "Change"], [1, `willow-woods.If2_${h}`]]) }));
+    events.push(ev(`willow-woods.If2_${h}`, { kind: 1, actor: "GameDataActor", does: "EventQueryIsGameDataBool", cases: new Map([[0, "Change"], [1, first]]) }));
+    entries.set(h, `willow-woods.If1_${h}`);
   }
   return flow(events, [...entries]);
 }
@@ -169,7 +169,7 @@ export default {
         const o = byId.get(p.id)!.params as Record<string, unknown>, now = p.params as Record<string, unknown>;
         assert.deepEqual(Object.keys(now).sort().map((x) => [x, now[x]]), Object.keys(o).sort().map((x) => [x, o[x]]), `${p.file} ${p.id} the game's again`);
       }
-      const own = (name: string): boolean => name.startsWith("willow-woods-way2.");
+      const own = (name: string): boolean => name.startsWith("willow-woods.");
       const again = doorsPlan(ds, { places: back, bossFlow: servedBossFlow(), jabuFlow: jabuFlow(), templateHasSubFlows: true }, ":RaceOn", own);
       assert.deepEqual(JSON.stringify(again), JSON.stringify(part), "the same plan from the served files");
     },

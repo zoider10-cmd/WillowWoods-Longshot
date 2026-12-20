@@ -17,7 +17,6 @@ import time from "longshot/time";
 import { within, type Timer } from "./deadline.ts";
 import log from "longshot/log";
 import { ClaimError, has } from "longshot";
-import { running, self as modsSelf } from "longshot/mods";
 import { MOD_ID, chosenSettings, encodeOptions, savedSettings, seedSummary, cutSettings, fnv1a, settingsStamp } from "./fixed.ts";
 import { heldOcarina, lessonId, lessonRoutes, needsLessonChecks, songChecks, songFlows, songPlan } from "./songs.ts";
 import { HOOK_PRIZE, RACE_ON, RACE_WON, modWord, raceFlowHeld, racePrize, raceQuestions, type RacePlan } from "./race.ts";
@@ -165,26 +164,18 @@ function holdPlay(why: string, what = "choose a new seed number, or turn the mod
   tell(`${why} This mod changes some of the game's files even without a seed, so play is held: ${what}`);
 }
 
-/** Another randomizer mod in the profile (the willow-woods mod is one): the game's item rewards (`items.rewards`) are
+/** Another randomizer mod in the profile: the game's item rewards (`items.rewards`) are
  *  one mod's at a time, so the two can't both give their items. Said on screen, and play held, when another mod holds
  *  the claim; asked once a session, in play, by a reward rule added and taken away again at once. */
 let claimAsked = false;
 function claimHolder(e: unknown): string | null {
   return e instanceof ClaimError || (e as { name?: string } | null)?.name === "ClaimError" ? String((e as ClaimError).holder ?? "") : null;
 }
-/** Randomizer mods that give items through `rewards` without declaring `items.rewards` (the willow-woods mod, released
- *  without the line): our declared claim (#3783) wins at run time and their rewards are refused with no word to the
- *  player, so such a mod is looked for by its id. A mod not named here is found only if it holds or declares the claim. */
-const OTHER_RANDOMIZERS = ["wollie/willow-woods"];
+// Both editions use the same mod ID. Longshot can load only one of them.
+// A different mod can still hold the reward claim.
 function rewardsFree(): void {
   if (claimAsked || state().mode !== "play" || state().loading) return;
   claimAsked = true;
-  const other = OTHER_RANDOMIZERS.find((id) => id !== modsSelf && running(id));
-  if (other !== undefined) {
-    log.error(`rewards: ${other} is running and gives items through items.rewards: this mod's claim refuses its rewards`);
-    rewardsTaken(other, false);
-    return;
-  }
   try {
     rewards.add({ where: { gives: "Item_Hookshot", map: "WillowWoodsWay2_NoMap" }, give: { item: "Item_Hookshot" } }).remove();
   } catch (e) {
@@ -193,9 +184,9 @@ function rewardsFree(): void {
     else log.warn(`rewards: the check of the claim items.rewards: ${e instanceof Error ? e.message : String(e)}`);
   }
 }
-function rewardsTaken(holder: string, holds = true): void {
-  if (holds) log.error(`rewards: ${holder || "another mod"} holds the claim items.rewards: this mod's gifts can't be given`);
-  holdPlay(`Another randomizer mod${holder ? ` (${holder})` : " (the willow-woods mod is one)"} is on in this profile: two randomizers can't both give the game's items.`,
+function rewardsTaken(holder: string): void {
+  log.error(`rewards: ${holder || "another mod"} holds the claim items.rewards: this mod's gifts can't be given`);
+  holdPlay(`Another randomizer mod${holder ? ` (${holder})` : ""} is on in this profile: two randomizers can't both give the game's items.`,
     "turn one of them off (Mods, in the launcher's profile) and start again.");
 }
 

@@ -177,7 +177,7 @@ export class GoThere {
 
 function say(text: string): void {
   log.info(`go there: ${text}`);
-  try { notify(text, { key: "willow-woods-way2:go-there", seconds: 5 }); } catch { /* (no HUD now) */ }
+  try { notify(text, { key: "willow-woods:go-there", seconds: 5 }); } catch { /* (no HUD now) */ }
 }
 
 const machine = new GoThere({

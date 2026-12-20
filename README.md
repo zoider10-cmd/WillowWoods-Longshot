@@ -4,6 +4,8 @@ Willow Woods makes a randomized adventure inside Longshot. Choose a seed number 
 
 **This is a development source tree. There is no playable release here.** Copying it into a mods folder will leave out required files. Game files, extracted assets, generated game tables and prepared patches stay on each player's computer.
 
+Players: the [player guide](GUIDE.md) explains the presets, every setting, the tracker and what is tested.
+
 ## Exploring the source
 
 - [The mod](mod/README.md) explains how seed generation, item placement and tracking fit together.

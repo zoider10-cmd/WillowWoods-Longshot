@@ -219,7 +219,7 @@ const GAME: WarpIO = {
   setPosition: (at) => setPosition(at),
   dests: () => destinations(),
   say: (text, warn) => (warn ? log.warn(text) : log.info(text)),
-  tell: (text) => { try { notify(text, { key: "willow-woods-way2:warp", seconds: 5 }); } catch { /* (no HUD now) */ } },
+  tell: (text) => { try { notify(text, { key: "willow-woods:warp", seconds: 5 }); } catch { /* (no HUD now) */ } },
 };
 
 const SETTLE = 5;       // (seconds in the place's map, in play, before he is put: a map's own first scene has begun and ended)

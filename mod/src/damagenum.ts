@@ -1,6 +1,5 @@
-// Damage numbers (the owner, 2026-12-12; Willow Woods's Gameplay row "Damage numbers", gpu/vk/vk_menu.cpp draw_damage,
-// Hookshot share/todo.md): each hit Link deals an enemy shows its amount over it for SHOW seconds, rising and fading.
-// The amount in the game's damage points, as the hit dealt it (4 points a heart: Hookshot share/damage-values.md); white,
+// Each hit shows damage for SHOW seconds, rising and fading.
+// Four damage points equal one heart. Numbers appear in white and turn
 // gold when the hit defeated it. Enemies and bosses alone, never a pot, a rock or a cracked wall (bug 134: health.ts's
 // isFoe), and only Link's hits (his blow, or what he threw or shot), not an enemy's on another or a fall. A text
 // billboard of the world layer (gfx.world), set where the enemy was hit (not following it: a defeated one's actor goes

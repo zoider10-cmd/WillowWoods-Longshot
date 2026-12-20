@@ -1,6 +1,5 @@
-// Tests only (setting `buyDrive`): the Kokiri shop's shelves bought in the real game, stage D seen working in play, and
-// bug 207 looked at (share/bugs.md 207, Longshot #3656: a Heart Container bought from a shelf, the hearts' row drawn with
-// an empty heart between full ones).
+// Test-only Kokiri shop purchases. Longshot issue 3656 covers the gap between
+// full hearts after buying a Heart Container from a shelf.
 //
 // The entry puts Link 2 m from the shopkeeper facing him, fills his rupees and sets his life, and says so ("buy: try N
 // at the counter: ..."); the real-game test (test/buy.test.ts) presses the talk, the browse, the cursor's moves and the
