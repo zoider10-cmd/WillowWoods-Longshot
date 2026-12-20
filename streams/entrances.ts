@@ -18,14 +18,6 @@ export const JABU = "InsideJabuJabuBelly";
 export const SPIRIT = "SpiritTemple";
 export const ADULT_SHUT: Record<string, "deku_shut" | "well_shut"> = { InsideTheDekuTree: "deku_shut", BottomOfTheWell: "well_shut" };
 
-export const ADULT_DOORS_FROM = 43;
-export const DOORS_FROM = 45;
-export const CHILD_TEMPLES_FROM = 46;
-export const ADULT_DODONGO_FROM = 47;
-export const STONES_FROM = 48;
-export const SPIRIT_FROM = 49;
-export const BOSS_MIX_FROM = 50;
-export const JABU_DOOR_FROM = 42;
 
 export const BOSS_CHILD = ["InsideTheDekuTree", "DodongoCavern"];
 export const BOSS_ADULT = ["ForestTemple", "FireTemple", "WaterTemple", "ShadowTemple"];
@@ -159,16 +151,14 @@ export interface DoorSettings {
 /** main()'s Dungeon entrances: behind ({door: dungeon}, the groups' Maps joined in order), and what else main keeps
  *  of it for the bosses. Throws as main's sys.exit("Dungeon entrances: ...") would. */
 export function dungeonEntrances(s: DoorSettings): { behind: Change; mixed: boolean; adultDoors: string[] } {
-  const placement = s.placement, ageless = s.ageless || 0;
+  const ageless = s.ageless || 0;
   let behind: Change = new Map();
   const mixed = s.entranceMix && ((ageless & 2) !== 0 || s.noLogic);
-  const stonesFirst = placement >= 70 && !s.noLogic && (!s.doorRules || s.keepStonesChild);
-  const withJabu = placement >= JABU_DOOR_FROM;
-  const adultDoors = placement >= ADULT_DOORS_FROM ? ENTRANCE_ADULT_PASS.filter((d) => !(d === "InsideTheDekuTree" ? s.dekuShut : s.wellShut)) : [];
-  const withSpirit = placement >= SPIRIT_FROM;
+  const stonesFirst = !s.noLogic && (!s.doorRules || s.keepStonesChild);
+  const adultDoors = ENTRANCE_ADULT_PASS.filter((d) => !(d === "InsideTheDekuTree" ? s.dekuShut : s.wellShut));
   const childPool = (items: boolean, shut = false): string[] => s.noLogic
-    ? (ENTRANCE_CHILD as readonly string[]).concat(withJabu ? [JABU] : [], withSpirit ? [SPIRIT] : [])
-    : entranceChildPool(s.doorRules || shut, s.openForest, items, withJabu, adultDoors, withSpirit && !(shut && !s.doorRules));
+    ? (ENTRANCE_CHILD as readonly string[]).concat([JABU, SPIRIT])
+    : entranceChildPool(s.doorRules || shut, s.openForest, items, true, adultDoors, !(shut && !s.doorRules));
   if (s.entrances === 4 && !mixed) {
     // No cross-age items. Only the cavern accepts both ages and has a
     // verified adult completion route. Keep the other child doors together.
@@ -193,15 +183,14 @@ export function dungeonEntrances(s: DoorSettings): { behind: Change; mixed: bool
   }
   if (mixed) {
     const doors = (ENTRANCE_ADULT as readonly string[]).concat(childPool(true, !!stonesFirst));
-    const finished = placement >= CHILD_TEMPLES_FROM
-      ? [...new Set([...s.childTemples, ...(placement >= ADULT_DODONGO_FROM ? s.adultFinished : ["DodongoCavern"])])] : null;
+    const finished = [...new Set([...s.childTemples, ...s.adultFinished])];
     // Tree and Jabu already reject adult entrances in entranceFits.
     behind = entranceMixed(s.draw, doors, (ageless & 4) !== 0, s.nocturneFree, s.noLogic, adultDoors,
       stonesFirst ? finished!.filter(d => d !== "DodongoCavern") : finished);
   }
   const pools: Record<number, ("adult" | "child")[]> = { 1: ["adult"], 2: ["child"], 3: ["adult", "child"] };
   for (const which of mixed ? [] : (pools[s.entrances] ?? [])) {
-    const group = which === "adult" ? ENTRANCE_ADULT.slice() as string[] : childPool((ageless & 2) !== 0, placement >= STONES_FROM);
+    const group = which === "adult" ? ENTRANCE_ADULT.slice() as string[] : childPool((ageless & 2) !== 0, true);
     if (!group.length) continue;
     let keptFrom: ((door: string, d: string) => boolean) | null =
       which === "adult" || s.noLogic || (ageless & 2) || !adultDoors.length ? null : (door, d) => entranceChildFits(door, d, adultDoors);
@@ -217,14 +206,14 @@ export function dungeonEntrances(s: DoorSettings): { behind: Change; mixed: bool
 /** main()'s Boss shuffle ({} when a.boss_shuffle is off), from dungeonEntrances' result */
 export function bossFights(s: DoorSettings, behind: Change, adultDoors: readonly string[]): Change {
   if (!s.bossShuffle) return new Map();
-  const placement = s.placement, ageless = s.ageless || 0;
-  const doorsExact = placement >= DOORS_FROM && !s.noLogic;
+  const ageless = s.ageless || 0;
+  const doorsExact = !s.noLogic;
   const movedTo = new Map<string, string>();
   if (doorsExact) for (const [door, dungeon] of behind) if (door !== dungeon) movedTo.set(dungeon, door);
   const adultThrough = (door: string) => isIn(ENTRANCE_ADULT, door) || door === "DodongoCavern" || door === SPIRIT || adultDoors.includes(door);
   const whoDoes = (dungeon: string, door: string) => isIn(ENTRANCE_ADULT, dungeon) ? (adultThrough(door) ? "adult" : "child")
     : dungeon === "DodongoCavern" ? (isIn(ENTRANCE_ADULT, door) ? "adult" : adultThrough(door) ? "either" : "child") : "child";
-  const bossMix = placement >= BOSS_MIX_FROM && !s.noLogic;
+  const bossMix = !s.noLogic;
   const childRooms = BOSS_CHILD.filter((room) => !movedTo.has(room) || whoDoes(room, movedTo.get(room)!) !== "adult");
   return bossShuffle(s.draw, (s.doorRules && s.openForest) || s.noLogic, s.nocturneFree, behind,
                      bossMix, bossMix && (ageless & 2) !== 0, (ageless & 4) !== 0, childRooms);

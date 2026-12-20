@@ -2,6 +2,7 @@
 // "the mini-map randomly not showing"): src/visited.ts marks the area Link is in visited. Pure: the area from the map
 // and where Link stands.
 
+import type { Tests } from "longshot/testing";
 import { LOCATIONS, locationOf } from "../src/visited.ts";
 
 export default {
@@ -16,4 +17,4 @@ export default {
     assert.equal(locationOf(null, 0, 0), null);
     assert.equal(new Set(LOCATIONS).size, LOCATIONS.length);
   },
-};
+} satisfies Tests;

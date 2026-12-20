@@ -11,7 +11,7 @@
 //   40 a pot 1.2 m before him, 42 hit by Link for 4, pictured;  55 a rock, the same.
 // Each said: "healthspawn: ...". Pictures: "w2d: SHOT h-..." (the runner's).
 
-import { damage, list, spawn, type Actor } from "longshot/actors";
+import { damage, list, spawn } from "longshot/actors";
 import { state, update } from "longshot/game";
 import { grant, held, setEquipment } from "longshot/items";
 import player from "longshot/player";
@@ -26,7 +26,7 @@ export function startHealthSpawns(): void {
   let t = 0, keep = false;
   const keys: Record<string, string | null> = {};
   const me = () => list({ type: "Player", limit: 1 })[0];
-  const actor = (name: string): { actor: Actor; life: number; maxLife: number } | undefined => {
+  const actor = (name: string) => {
     const k = keys[name];
     return k ? list({ key: k })[0] : undefined;
   };
@@ -41,7 +41,9 @@ export function startHealthSpawns(): void {
   const hit = (name: string, amount: number | "all", shot: string) => () => {
     const a = actor(name), m = me();
     if (!a || !m) { log.info(`healthspawn: no ${name} to hit (${keys[name] ?? "not made"})`); return; }
-    const n = amount === "all" ? Math.max(1, a.life) : amount;
+    const life = amount === "all" ? a.life : amount;
+    if (life === null) { log.warn("healthspawn: life unavailable"); return; }
+    const n = amount === "all" ? Math.max(1, life) : life;
     let q: unknown;
     try { q = damage(a.actor, n, m.actor); } catch (e) { q = `${e}`; }
     log.info(`healthspawn: ${name} (life ${a.life} of ${a.maxLife}) hit by Link for ${n}: queued ${q}`);

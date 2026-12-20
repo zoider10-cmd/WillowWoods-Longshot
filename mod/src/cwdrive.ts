@@ -17,7 +17,7 @@ import settings from "longshot/settings";
 import log from "longshot/log";
 import { WHEEL_ITEMS } from "./wheel.ts";
 
-const ESCAPE = "HavePlayedEvent.Dm_HrlField_0020";
+const SEND_OFF = "HavePlayedEvent.Dm_HrlField_0020";
 const FIELD = "HyruleField";
 /** where earlier drives put young Link in Hyrule Field (the willow-woods scenarios' scn_night-sound.ts) */
 const FIELD_AT = { x: -152.2, y: 162.0, z: 266.6 };
@@ -74,7 +74,7 @@ export async function cwDrive(): Promise<void> {
   for (let k = 0; k < 36000 && state().mode !== "play"; k++) await frame();
   say(`in play (${state().map})`);
   if (!(await settled(3, 600))) { say("never in play"); say("end"); return; }
-  say(`flags: ${ESCAPE} ${flagWord(ESCAPE)}, HyruleField_ArriveEntrance ${flagWord("HyruleField_ArriveEntrance")}; clock ${hhmm(clock())}`);
+  say(`flags: ${SEND_OFF} ${flagWord(SEND_OFF)}, HyruleField_ArriveEntrance ${flagWord("HyruleField_ArriveEntrance")}; clock ${hhmm(clock())}`);
 
   // 1. the wheel
   say(`wheel at the start: ${wheelNow()}`);
@@ -120,12 +120,12 @@ export async function cwDrive(): Promise<void> {
   await settled(2, 30);
   const limit = Number(settings.get("cwClockSeconds") ?? 900) || 900;
   const t0 = Date.now(), h0 = clock();
-  say(`clock in ${state().map}: ${hhmm(h0)}; ${ESCAPE} ${flagWord(ESCAPE)}`);
+  say(`clock in ${state().map}: ${hhmm(h0)}; ${SEND_OFF} ${flagWord(SEND_OFF)}`);
   let past = false;
   while (Date.now() - t0 < limit * 1000) {
     await seconds(10);
     const s = player.state();
-    try { if (s && s.life < s.maxLife) player.set({ life: s.maxLife }); } catch { /* */ }
+    try { if (s && s.life !== null && s.maxLife !== null && s.life < s.maxLife) player.set({ life: s.maxLife }); } catch { /* */ }
     const h = clock();
     say(`clock ${hhmm(h)} after ${Math.round((Date.now() - t0) / 1000)} s (${state().map})`);
     if (h !== null && h > 15.1 && h0 !== null && h0 < 15) { past = true; break; }

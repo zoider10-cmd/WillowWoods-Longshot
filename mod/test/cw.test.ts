@@ -42,7 +42,7 @@ export default {
       }
       for (const l of game.logs) if (/^(cw|wheel|w2d):/.test(l.text)) log.info(`[game] ${l.text}`);
       assert.ok(has(game, /^cw: end/), "the drive ended");
-      assert.ok(has(game, /^cw: flags: HavePlayedEvent\.Dm_HrlField_0020 1/), "the escape marked played in a new game");
+      assert.ok(has(game, /^cw: flags: HavePlayedEvent\.Dm_HrlField_0020 1/), "the send-off marked played in a new game");
       const one = lines(game, "cw: wheel with Item_Boomerang:")[0] ?? "";
       assert.match(one, /usable \[Item_Boomerang\]; assigned \[Item_Boomerang\]/, "the one usable item on the button");
       const two = lines(game, "cw: wheel with Item_Bottle:")[0] ?? "";

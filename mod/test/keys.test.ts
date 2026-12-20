@@ -23,9 +23,9 @@ import { giftsFor } from "../src/gifts.ts";
 import { readChecks } from "../src/checks.ts";
 import { refWorld as world } from "./worldref.ts";
 import tables from "../data/tables.json" with { type: "json" };
-import { readTestVariants, rules64 } from "./rules.ts";
+import { readTestVariants, rules65 } from "./rules.ts";
 import { setFrameWait } from "../src/seedjobs.ts";
-import { OLD_PLACEMENT } from "../src/maker.ts";
+import { NEW_PLACEMENT } from "../src/maker.ts";
 
 const H = (n: number): string => n.toString(16).padStart(16, "0");
 const FT_KEY = "Item_Dungeon_SmallKey_ForestTemple", FI_BOSS = "Item_Dungeon_BossKey_FireTemple";
@@ -409,7 +409,7 @@ export default {
       const gifts = giftsFor(s).map((g) => ({ key: g.key, item: g.item }));
       const kinds: Record<string, number> = {};
       for (const seed of [11, 31]) {
-        const r = pipelineSeed({ seed, settings: s, placement: OLD_PLACEMENT, chests: [], gifts }, { world, tables, placement: OLD_PLACEMENT, rules: rules64 } as unknown as LocalData);
+        const r = pipelineSeed({ seed, settings: s, placement: NEW_PLACEMENT, chests: [], gifts }, { world, tables, placement: 65, rules: rules65 } as unknown as LocalData);
         assert.ok(!("slow" in r), "made");
         const res = r as Exclude<typeof r, { slow: unknown }>;
         const k = res.keys!;

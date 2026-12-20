@@ -1,3 +1,4 @@
+import { POUCH } from "./pouchcopies.ts";
 import { grownBy, type Grown } from "./grown.ts";
 import type { FlowEvent } from "./evflread.ts";
 import { MOD_ID } from "./fixed.ts";
@@ -47,8 +48,9 @@ function storyGuards(path: string, graph: Graph): boolean {
 
 /** A null result rejects the served asset. An empty reason is a byte match. */
 export async function verifyFixAsset(path: string, made: readonly [number, number], served: readonly [number, number],
-  flowed: ReadonlySet<string>, grown: readonly Grown[], scenes: readonly Scene[], read: () => Promise<Graph>): Promise<string | null> {
+  flowed: ReadonlySet<string>, grown: readonly Grown[], scenes: readonly Scene[], read: () => Promise<Graph>, copies?: () => string | null | Promise<string | null>, magic = false): Promise<string | null> {
   const [len, hash] = made, [size, actual] = served;
+  if (copies && path.startsWith(POUCH)) return magic || size > len ? copies() : null;
   if (size === len && actual === hash) return "";
   if (size <= len) return null;
   const patches = scenes.filter(p => p.target === path);

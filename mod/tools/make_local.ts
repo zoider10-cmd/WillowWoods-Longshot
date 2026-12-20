@@ -11,9 +11,9 @@
 //
 // With a world, an options file and a seed, it also makes that seed in Node and says what the gives look like.
 //
-// Each placement's rules are written split (tools/split_rules.ts, src/rulefiles.ts): rules64.json and rules65.json hold
+// Each placement's rules are written split (tools/split_rules.ts, src/rulefiles.ts): rules65.json hold
 // the dungeon table and the overworld's variant names, and each overworld variant is a file of its own,
-// rules64/<name>.json and rules65/<name>.json, of which a worker reads only the one its seed asks for.
+// rules65/<name>.json, of which a worker reads only the one its seed asks for.
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { DATA, MAX_FILE, writeRules } from "./split_rules.ts";
@@ -21,15 +21,12 @@ import { decode } from "../../logic/src/py.ts";
 import { slimWorld, type World } from "../../pipeline/src/front.ts";
 import { makeSeed } from "../../pipeline/src/seed.ts";
 import { readTables } from "../../pipeline/test/node.ts";
-import { WAYS_ALL_FROM } from "../../logic/src/needs.ts";
 
 const [constsPath, rando, worldPath, ini, seed] = process.argv.slice(2);
 const tables = readTables(constsPath, rando);
-// (each placement's dungeon and overworld tables, rules64.json and rules65.json (the seed maker's tables made with every
+// (each placement's dungeon and overworld tables, rules65.json (the seed maker's tables made with every
 // way), each its worker's alone (src/maker.ts workerFile); tables.json the rest, the same at both)
-const at65 = readTables(constsPath, rando, WAYS_ALL_FROM).rules;
-const rules64 = { dungeon: tables.rules.dungeon, overworld: tables.rules.overworld };
-const rules65 = { dungeon: at65.dungeon, overworld: at65.overworld };
+const rules65 = { dungeon: tables.rules.dungeon, overworld: tables.rules.overworld };
 const consts: Record<string, unknown> = {};
 for (const [k, v] of Object.entries(tables.consts)) consts[k] = decode(v);
 const world = worldPath && worldPath !== "-" ? slimWorld(consts, JSON.parse(readFileSync(worldPath, "utf-8")) as World) : null;
@@ -47,7 +44,7 @@ mkdirSync(dir, { recursive: true });
 const fnv = (t: string): string => { let h = 0x811c9dc5; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16).padStart(8, "0"); };
 // (no hash of a world: the world is the player's own game's, read at run time; the game build is in the fingerprint, src/fp.ts)
 writeFileSync(join(dir, "version.json"), JSON.stringify({ tables: fnv(JSON.stringify(common)),
-  rules64: fnv(JSON.stringify(rules64)), rules65: fnv(JSON.stringify(rules65)) }));
+  rules65: fnv(JSON.stringify(rules65)) }));
 // the constants the world is read with (as tools/sync_port.py writes them from tables.json)
 const named = new Map((tables.consts.LESSON_NAMED as { m: [string, string][] }).m);
 const lessonItems = [...(tables.consts.LESSON_ITEMS as string[]), ...named.keys(), ...(tables.consts.LESSON_FAMILIES as string[])];
@@ -70,11 +67,10 @@ for (const [name, value] of [["tables.json", common]] as const) {
   writeFileSync(join(dir, name), text);
   console.log(`make_local: ${name} ${(text.length / 1e6).toFixed(2)} MB into ${dir}`);
 }
-writeRules(64, rules64);
 writeRules(65, rules65);
 if (ini && world) {
   const t0 = performance.now();
-  const r = makeSeed(readFileSync(ini, "utf-8"), world, { ...tables, rules: { ...tables.rules, ...rules65 } }, { seed: Number(seed), placement: 65 });
+  const r = makeSeed(readFileSync(ini, "utf-8"), world, { ...tables, rules: { ...tables.rules, ...rules65 } }, { seed: Number(seed) });
   const g = r.decisions?.gives ?? [];
   console.log(`seed ${seed}: ${r.outcome} ${r.message ?? ""} in ${Math.round(performance.now() - t0)} ms, ${g.length} gives; notes ${r.notes.length}`);
   console.log(JSON.stringify(g.slice(0, 8)), JSON.stringify(g.filter(([k]) => !/^[0-9a-f]{16}$/.test(k)).slice(0, 40)));

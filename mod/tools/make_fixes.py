@@ -382,7 +382,7 @@ def ops_check(R, was, now, ops):
         raise ValueError("the typed ops do not give Python's file: %s" % bad)
 
 
-COMFORT_FLOWS = {"shop_bottles": "ShuffleShops",
+COMFORT_FLOWS = {"goron_bag": "ShuffleQuests", "shop_bottles": "ShuffleShops",
                  "castle_guards": "CastleGuards",
                  "kokiri_sword_chest": "ReplaceKokiriSword",
                  "qol_fish": "AnyFish", "qol_skull_kid": "FastSkullKid", "qol_gallery": "ArcheryWins",
@@ -902,7 +902,7 @@ def run(o, R, todo, only, made_for):
     shutil.rmtree(os.path.join(MOD, "extracted-assets"), ignore_errors=True)
     if not only:
         with open(os.path.join(MOD, "data", "fixes.json"), "w", encoding="utf-8") as f:
-            json.dump({"shopFlow": comfort, "guardFlow": comfort, "swordFlow": comfort, "night": night, "comfort": {"push": pushes, "bowling": R.BOWLING_OUT_EVENT} if comfort else None,
+            json.dump({"questFlow": comfort, "shopFlow": comfort, "guardFlow": comfort, "swordFlow": comfort, "night": night, "comfort": {"push": pushes, "bowling": R.BOWLING_OUT_EVENT} if comfort else None,
                        "doors": door_variants(R, orig), "fixes": kept, "left_out": sorted(over), "bytes": total, "typed": len(typed),
                        "ops": sum(len(t.get("placements", ())) + len(t.get("rows", ())) for t in typed), "cut": made_for, "assets": assets}, f)
 

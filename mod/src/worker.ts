@@ -1,4 +1,4 @@
-// The worker of placement 65 (maker.ts workerFile): serve.ts with the mod's tables and placement
+// The current worker uses the version 65 table format for every new seed.
 // 65's rule tables alone (mod/data/tables.json, rules65.json: JSON modules made by tools/make_local.ts; `null` in each where
 // there is none, tools/sync_port.py), and the world the entry hands over (the player's own game's, src/worldstore.ts). Of the overworld's 24 variants only the one a seed reads is read, from
 // its own file (data/rules65/<name>.json, src/rulefiles.ts), for each message: dropped once it is answered.

@@ -5,29 +5,27 @@
 import type { Tests } from "longshot/testing";
 import log from "longshot/log";
 import { CUT_OFF, OWNER, cutSettings } from "../src/fixed.ts";
-import { CHEST_SIZES, CHEST_SMALL, KEY_CHESTS_FROM, chestKind, chestMajor, kindsOf, sizable } from "../src/chestsize.ts";
+import { CHEST_SIZES, CHEST_SMALL, chestKind, chestMajor, kindsOf, sizable } from "../src/chestsize.ts";
 import { PARTS, PlanBuilder, chestsOf, fromParts, toParts } from "../src/plan.ts";
 import { pipelineSeed, type LocalData } from "../src/pipe.ts";
 import { giftsFor } from "../src/gifts.ts";
 import { refWorld as world } from "./worldref.ts";
 import tables from "../data/tables.json" with { type: "json" };
-import { readTestVariants, rules64 } from "./rules.ts";
+import { readTestVariants, rules65 } from "./rules.ts";
 import { setFrameWait } from "../src/seedjobs.ts";
-import { OLD_PLACEMENT } from "../src/maker.ts";
+import { NEW_PLACEMENT } from "../src/maker.ts";
 import { MAP_A, setUp } from "./main.test.ts";
 
 const PROG = new Set(["Item_Hookshot", "Item_BombchuBundle_Small", "Item_Bottle_Letter"]);
 const H = (n: number): string => n.toString(16).padStart(16, "0");
 
 export default {
-  "chest size: from placement 66 a Boss Key, and a key ring with Key rings on, is a big chest (the owner, 2026-12-13); before it, small": (_game, assert) => {
+  "chest size: a Boss Key, and a key ring with Key rings on, is a big chest (the owner, 2026-12-13)": (_game, assert) => {
     const none = new Set<string>();
-    assert.equal(KEY_CHESTS_FROM, 66);
-    assert.equal(chestMajor("Item_Dungeon_BossKey_FireTemple", none, { placement: 66, keyrings: false }), true, "a Boss Key");
-    assert.equal(chestMajor("Item_Dungeon_SmallKey_FireTemple", none, { placement: 66, keyrings: true }), true, "a key ring");
-    assert.equal(chestMajor("Item_Dungeon_SmallKey_FireTemple", none, { placement: 66, keyrings: false }), false, "a lone small key");
-    assert.equal(chestMajor("Item_Dungeon_BossKey_FireTemple", none, { placement: 65, keyrings: true }), false, "a seed made before 66: as made");
-    assert.equal(chestMajor("Item_Dungeon_Map_FireTemple", none, { placement: 66, keyrings: true }), false, "a map");
+    assert.equal(chestMajor("Item_Dungeon_BossKey_FireTemple", none, { placement: NEW_PLACEMENT, keyrings: false }), true, "a Boss Key");
+    assert.equal(chestMajor("Item_Dungeon_SmallKey_FireTemple", none, { placement: NEW_PLACEMENT, keyrings: true }), true, "a key ring");
+    assert.equal(chestMajor("Item_Dungeon_SmallKey_FireTemple", none, { placement: NEW_PLACEMENT, keyrings: false }), false, "a lone small key");
+    assert.equal(chestMajor("Item_Dungeon_Map_FireTemple", none, { placement: NEW_PLACEMENT, keyrings: true }), false, "a map");
     assert.equal(chestMajor("Item_Dungeon_BossKey_FireTemple", none), false, "no placement given: as before");
   },
 
@@ -95,11 +93,11 @@ export default {
       await readTestVariants();
       const s = cutSettings();
       const gifts = giftsFor(s).map((g) => ({ key: g.key, item: g.item }));
-      const data = { world, tables, placement: OLD_PLACEMENT, rules: rules64 } as unknown as LocalData;
+      const data = { world, tables, placement: 65, rules: rules65 } as unknown as LocalData;
       const gyaml = new Map<string, string>();
       for (const f of world.files) for (const a of f.actors) if (a.h && a.g) gyaml.set(`${f.rel}|${a.h}`, a.g);
       for (const seed of [11, 31]) {
-        const r = pipelineSeed({ seed, settings: s, placement: OLD_PLACEMENT, chests: [], gifts }, data);
+        const r = pipelineSeed({ seed, settings: s, placement: NEW_PLACEMENT, chests: [], gifts }, data);
         assert.ok(!("slow" in r), "made");
         const res = r as Exclude<typeof r, { slow: unknown }>;
         const sized = (res.chests ?? []).filter((c) => c[4]);
@@ -110,13 +108,14 @@ export default {
           assert.ok(sizable(was), `${id}: a chest of a kind resized (${was})`);
           if (kind === CHEST_SIZES[was]) big++;
           else { assert.equal(kind, CHEST_SMALL[was], `${id}: made small`); small++; }
-          if (kind === CHEST_SIZES[was]) assert.ok(!/^TBox_Rupee|^Item_Dungeon_/.test(item), `${id}: made big for ${item}`);
+          if (kind === CHEST_SIZES[was]) assert.ok(!/^TBox_Rupee|^Item_Dungeon_/.test(item) || item.startsWith("Item_Dungeon_BossKey") ||
+            (!!s.rando_keyrings && item.startsWith("Item_Dungeon_SmallKey")), `${id}: made big for ${item}`);
           else assert.ok(!/^Item_Melody_/.test(item), `${id}: made small for ${item}`);
         }
         assert.ok(big > 0 && small > 0, `seed ${seed}: ${big} made big, ${small} made small`);
         assert.ok(res.notes.some((n) => n === `chest sizes: ${sized.length} chests' placements resized to match their items`), res.notes.join(" | "));
         log.info(`[measure] seed ${seed}: ${sized.length} chest placements resized (${big} big, ${small} small) of ${res.chests?.length}`);
-        const off = pipelineSeed({ seed, settings: { ...s, rando_chest_size: 0 }, placement: OLD_PLACEMENT, chests: [], gifts }, data) as typeof res;
+        const off = pipelineSeed({ seed, settings: { ...s, rando_chest_size: 0 }, placement: NEW_PLACEMENT, chests: [], gifts }, data) as typeof res;
         assert.equal((off.chests ?? []).filter((c) => c[4]).length, 0, "the setting off: none");
         assert.deepEqual(off.gives, res.gives, "moves no item");
       }

@@ -28,7 +28,14 @@ let files: Record<string, Uint8Array> | null = null;
 
 /** The reference world as the fake game's files (the maps' table, the map files, a text archive; the flag list is the
  *  test's own, with refLessonFlags() in it). */
+export function addTestPouch(game: FakeGame): void {
+  // Empty synthetic little-endian BYML array for the pre-declaration count.
+  game.romfs.add("RSDB/PouchActorInfo.Product.111.rstbl.byml.zs",
+    new Uint8Array([0x59, 0x42, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 16, 0, 0, 0, 0xc0, 0, 0, 0]));
+}
+
 export function addRefGame(game: FakeGame): void {
+  addTestPouch(game);
   if (!refWorld || !K) return;
   files ??= gameFiles(refWorld, K, { flags: null });
   addGame(game, files);

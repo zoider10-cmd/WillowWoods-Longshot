@@ -1,3 +1,4 @@
+import { NEW_PLACEMENT } from "../../mod/src/placement.ts";
 // The seed's small text files, as rando_seed.py at Hookshot ef7532a2 writes them (placement 64, main 16694-17051 and
 // the functions they call): each function returns the file's exact text, "\n" line ends (spoiler.txt and
 // rando_stamp.txt are written by Python without newline="\n": on Windows their bytes have "\r\n"; withCRLF()).
@@ -442,14 +443,14 @@ export const dungeonWordsText = (): string =>
  *  FIXED_SETTINGS_FROM (fixed_settings_words: Chests Overworld made All, no " gerudo card 1"). a: the settings as
  *  main's `rest` read them (line 13809) */
 export function seedStamp(C: Consts, a: StampArgs, seed: number | bigint, which: number, keysMode: number, logicNow: boolean | number,
-                          placement = 64): string {
+                          placement = NEW_PLACEMENT): string {
   const b: StampArgs = { ...a };
   let w = which, now = logicNow;
-  if (placement >= C.num("MAJOR_ALWAYS_FROM") && !b.event_chests) {
+  if (!b.event_chests) {
     b.event_chests = true;
     now = !b.no_logic;
   }
-  if (placement >= C.num("FIXED_SETTINGS_FROM") && (w === 1 || b.gerudo_card)) {
+  if ((w === 1 || b.gerudo_card)) {
     w = w === 1 ? 3 : w;
     b.gerudo_card = false;
   }

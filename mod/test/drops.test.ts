@@ -29,9 +29,8 @@ import { optionsText, tablesAt, type LocalData } from "../src/pipe.ts";
 import { makeSeed as portMakeSeed } from "../src/port/pipeline/src/seed.ts";
 import { refWorld as world } from "./worldref.ts";   // (this PC's reference world, null where none: the mod carries none since runtime-world)
 import tables from "../data/tables.json" with { type: "json" };
-import { readTestVariants, rules64 } from "./rules.ts";
+import { readTestVariants, rules65 } from "./rules.ts";
 import { setFrameWait } from "../src/seedjobs.ts";
-import { OLD_PLACEMENT } from "../src/maker.ts";
 import { DRIVE_WAIT, dropsDriveSeen, isDropsDriveLine } from "./drivewait.ts";
 
 /** A seed whose Master Sword the real maker puts on a Gold Skulltula (the cut's settings, placement 65, this PC's
@@ -147,7 +146,7 @@ export default {
     assert.ok(pickup!.getMessage.en.includes("Fire Temple"));
     assert.ok(pickup!.description.en.includes("boss"));
     assert.equal(pickup!.from, drops.LOOK_FROM);
-    assert.equal(pickup!.components.PouchContent.SpecialDeal, SPECIAL_DEAL_NONE);
+    assert.equal(Reflect.get(pickup!.components.PouchContent, "SpecialDeal"), SPECIAL_DEAL_NONE);
     assert.equal(pickup!.components.PouchContent.DefaultAutoGet, true);
     assert.deepEqual(pickup!.add, ["LiftableRef", "PhysicsRef", "BlackboardRef"].map(ref => ({ ref, from: drops.PICKUP_BASE })));
     const tree = loose.skullDeathTree();
@@ -353,7 +352,7 @@ export default {
       const gifts = giftsFor(cutSettings()).map((g) => ({ key: g.key, item: g.item }));
       const res = await seedJob(workerFile(NEW_PLACEMENT), async (w) => {
         await sendWorld(w);
-        const req = { seed: SWORD_SEED, settings: cutSettings(), placement: 65,   // (the seed as made at 65: at 66 it places otherwise)
+        const req = { seed: SWORD_SEED, settings: cutSettings(), placement: NEW_PLACEMENT,
           standIn: false, chests: [], gifts };
         let a = await ask(w, req) as Record<string, unknown>;
         for (let calls = 1; a.slow && calls < 30; calls++) a = await ask(w, { ...req, resume: a.slow }) as Record<string, unknown>;
@@ -452,6 +451,45 @@ export default {
         assert.equal(scene?.from, drops.LOOK_FROM);
         assert.ok(!/\d/.test(scene!.description.en));
       }
+    },
+  },
+  "Held pickup survives its own save without crossing slots": {
+    fake: true, run: async (game, assert) => {
+      setUp(game, 5);
+      await game.start();
+      game.enterMap(MAP_A);
+      await game.waitFor(() => game.logs.some(l => /^(new seed:|no seed:)/.test(l.text)), 3000);
+      game.fresh();
+      await game.frames(1);
+      game.enterMap(MAP_B);
+      await game.waitFor(() => game.logs.some(l => l.text.includes("played anyway (trust")), 1800);
+      const small = "Item_NutBag_Small", medium = "Item_NutBag_Medium";
+      const requests: string[] = [];
+      startProgressive("77", true, []);
+      startPickSwaps(["Item_NutBag_Large", medium], [], [], "77", undefined, () => {}, undefined, ["one", "two"], (item, options) => {
+        requests.push(item + ":" + options.key);
+        return new Promise(() => {});
+      });
+      game.saveGame(0);
+      game.saveGame(1);
+      game.takeItem(pickupGameName(0), 1, "pickedUp");
+      await game.frames(120);
+      game.takeItem(pickupGameName(1), 1, "pickedUp");
+      await game.frames(120);
+      game.saveGame(1);
+      game.loadSlot(0);
+      await game.frames(120);
+      assert.deepEqual(requests, [small + ":skull:77:one"], "other slot must not pay the second pickup");
+      game.loadSlot(1);
+      await game.frames(120);
+      assert.equal(requests.length, 1, "wait for replay of the first grant");
+      game.setHeld(small, 1);
+      await game.frames(120);
+      assert.deepEqual(requests, [small + ":skull:77:one", medium + ":skull:77:two"], "lost waiting pickup");
+      game.saveGame(1);
+      game.loadSlot(1);
+      await game.frames(120);
+      assert.equal(requests.length, 2, "a handed-off pickup belongs to the host journal now");
     },
   },
   "Slot follow: two rapid Nut Bag pickups resolve after the preceding delivery": {
@@ -608,6 +646,7 @@ export default {
       };
       const paid = () => game.grants.filter(g => g.item === item);
       const initial = held(item);
+      if (initial === null) throw new Error("missing initial count for " + item);
       await take(0);
       const after = held(item);
       assert.equal(paid().length, 1, "first drop");
@@ -755,8 +794,8 @@ export default {
       for (const seed of [11, 31]) {
         const s = { ...cutSettings(), rando_skulltulas: 3, rando_heart_pieces: 1 };
         // (placement 64's tables alone: 65's beside them are more than a mod's 64 MB here, as checks.test.ts)
-        const t64 = tablesAt({ world, tables, placement: OLD_PLACEMENT, rules: rules64 } as unknown as LocalData, OLD_PLACEMENT);
-        const out = portMakeSeed(optionsText(s), world as never, t64 as never, { seed, crlf: false, placement: OLD_PLACEMENT });
+        const t64 = tablesAt({ world, tables, placement: 65, rules: rules65 } as unknown as LocalData, NEW_PLACEMENT);
+        const out = portMakeSeed(optionsText(s), world as never, t64 as never, { seed, crlf: false, placement: NEW_PLACEMENT });
         assert.equal(out.outcome, "made");
         const f: DropsFacts = dropsOf((tables as { consts: Record<string, unknown> }).consts, world as never, out.decisions!);
         log.info(`[measure] seed ${seed}: ${f.skulls.length} Skulltula placements, ${f.kinds.length} pick-ups, ${f.looks.length} looks, ${f.swaps.length} swaps; notes ${f.notes.length}`);

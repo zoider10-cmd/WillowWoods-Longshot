@@ -5,7 +5,7 @@ import { PARTS, PlanBuilder, toParts } from "../src/plan.ts";
 import { FP } from "../src/fp.ts";
 import { MAP_A, setUp } from "./main.test.ts";
 import { state } from "longshot/game";
-import { info, list, type Actor, type setPosition } from "longshot/actors";
+import { info, list, type setPosition } from "longshot/actors";
 import { startPickSwaps } from "../src/pickswap.ts";
 import { looseWords } from "../src/loosewords.ts";
 
@@ -38,7 +38,7 @@ export default {
       let rotations = 0;
       const lifts: [string, Parameters<typeof setPosition>[1]][] = [];
       const writes = {
-        setPosition(actor: Actor, position: Parameters<typeof setPosition>[1]) {
+        setPosition(actor: Parameters<typeof setPosition>[0], position: Parameters<typeof setPosition>[1]) {
           lifts.push([info(actor)!.file, position]);
           return true;
         },

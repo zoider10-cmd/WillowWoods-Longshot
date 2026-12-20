@@ -58,7 +58,7 @@ label = "Next seed · Preset"
 options = ["Custom", "Beginner", "Standard", "Everything", "Default"]
 default = 0
 store = "options"
-help = "Choose Custom to edit your remembered settings. Named presets leave all nine Comfort options on. Default turns off the shuffle options, including No Logic, Scrubs and Shuffle Master Sword. It uses the experimental Closed Door. Beginner, Standard and Everything use Song of Time and shuffle the Master Sword. Choose your settings before changing the seed number. Beginner opens the forest and fills bags and wallets. Standard opens the forest, boosts ammo and shuffles Scrubs. Everything adds hints, chest sizes, key rings, mixed entrances and shuffled bosses. No Logic stays independent outside Default."
+help = "Choose Custom to edit your remembered settings. Default turns Comfort off. Beginner, Standard and Everything turn it on. Default turns off the shuffle options, including No Logic, Scrubs and Shuffle Master Sword. It uses the experimental Closed Door. Beginner, Standard and Everything use Song of Time and shuffle the Master Sword. Choose your settings before changing the seed number. Beginner opens the forest and fills bags and wallets. Standard opens the forest, boosts ammo and shuffles Scrubs. Everything adds hints, chest sizes, key rings, mixed entrances and shuffled bosses. No Logic stays independent outside Default."
 
 [[settings]]
 id = "noLogic"
@@ -110,12 +110,31 @@ store = "options"
 help = "Both values (experimental). Use chest size to hint at the reward inside. Choose this before changing the seed number."
 
 [[settings]]
-id = "keyRings"
-type = "toggle"
-label = "Dungeons · Key rings"
-default = false
+id = "dungeonKeys"
+type = "choice"
+label = "Dungeons · Dungeon keys"
+options = ["Anywhere (single keys)", "Anywhere (key rings)", "Original chests"]
+default = 0
 store = "options"
-help = "Both values (tested). Collect a dungeon's small keys together. Turn this off to find individual keys. Small keys and Boss Keys can appear anywhere."
+help = "All choices (experimental). Choose where small keys appear. A ring gives all the small keys for one dungeon."
+
+[[settings]]
+id = "bossKeys"
+type = "choice"
+label = "Dungeons · Boss Keys"
+options = ["Original chest", "Anywhere"]
+default = 1
+store = "options"
+help = "All choices (experimental). Choose where Boss Keys appear. This is independent of small keys."
+
+[[settings]]
+id = "mapsCompasses"
+type = "choice"
+label = "Dungeons · Maps and compasses"
+options = ["Original chests", "Anywhere", "Given at start"]
+default = 2
+store = "options"
+help = "All choices (experimental). Choose where to find dungeon maps and compasses."
 
 [[settings]]
 id = "dungeonEntrances"
@@ -139,7 +158,7 @@ id = "shopPrices"
 type = "choice"
 label = "Items · Shop prices"
 options = ["Low", "Any", "Affordable", "Off"]
-default = 0
+default = 3
 store = "options"
 help = "Prices for shuffled shelves (experimental). Low favors cheaper items. Any uses the full range. Affordable costs at most 10 rupees. Off keeps all original shelves, including the shield."
 
@@ -147,23 +166,39 @@ help = "Prices for shuffled shelves (experimental). Low favors cheaper items. An
 id = "everyShelf"
 type = "toggle"
 label = "Items · Shuffle every shop shelf"
-default = true
+default = false
 store = "options"
 help = "Both values (experimental). Choose how many shelves are shuffled. Off shuffles four per shop. The shield has its own setting."
+
+[[settings]]
+id = "eitherAgeSwords"
+type = "toggle"
+label = "Items · Either age's swords"
+default = true
+store = "options"
+help = "Both values (experimental). Off: each sword only for its own age; moves no item."
+
+[[settings]]
+id = "shuffleQuests"
+type = "toggle"
+label = "Items · Quest Rewards"
+default = false
+store = "options"
+help = "Both values (experimental). Off keeps original quest rewards, including Light Arrows. The Kakariko gate setting still controls Zelda’s Letter."
 
 [[settings]]
 id = "shuffleLightArrows"
 type = "toggle"
 label = "Items · Shuffle Light Arrows"
-default = true
+default = false
 store = "options"
-help = "Both values (experimental). Shuffle the Light Arrows with other rewards. Off keeps them with Zelda."
+help = "Both values (experimental). Requires Quest Rewards. Off keeps them with Zelda."
 
 [[settings]]
 id = "castleGuards"
 type = "toggle"
 label = "World · Castle guards let Link pass"
-default = true
+default = false
 store = "options"
 help = "Both values (experimental). Guards return to their posts when they see Link. Off restores the usual castle sneak."
 
@@ -179,7 +214,7 @@ help = "Both values (experimental). Show the shuffled letter to the guard. Off o
 id = "openDeku"
 type = "toggle"
 label = "World · Open Deku Tree"
-default = true
+default = false
 store = "options"
 help = "Both values (experimental). Move Mido aside from the start. Turn off to show Mido the Kokiri Sword and Deku Shield. The forest exit has its own setting."
 
@@ -187,7 +222,7 @@ help = "Both values (experimental). Move Mido aside from the start. Turn off to 
 id = "shuffleSwordShield"
 type = "toggle"
 label = "Items · Shuffle sword and shield"
-default = true
+default = false
 store = "options"
 help = "Both values (experimental). Shuffle the Kokiri Sword and Deku Shield. Off keeps the sword in its chest and the shield in its shop. Open Deku Tree controls Mido."
 
@@ -195,40 +230,56 @@ help = "Both values (experimental). Shuffle the Kokiri Sword and Deku Shield. Of
 id = "soilWithoutBugs"
 type = "toggle"
 label = "World · Soil Skulltulas without bugs"
-default = true
+default = false
 store = "options"
-help = "Both values (experimental). A bottle alone brings out soil Skulltulas. Return after getting a bottle. Turn off to release bugs on the soil. Named presets keep this on."
+help = "Both values (experimental). A bottle alone brings out soil Skulltulas. Return after getting a bottle. Turn off to release bugs on the soil. Default keeps this off. Beginner, Standard and Everything turn it on."
 
 [[settings]]
 id = "skulltulasByDay"
 type = "toggle"
 label = "World · Skulltulas in daytime"
-default = true
+default = false
 store = "options"
-help = "Both choices (experimental). Let night-only Gold Skulltulas appear by day too. Off restores their usual hours and needs a fresh preparation. Named presets keep this on."
+help = "Both choices (experimental). Let night-only Gold Skulltulas appear by day too. Off restores their usual hours and needs a fresh preparation. Default keeps this off. Beginner, Standard and Everything turn it on."
 
 [[settings]]
 id = "goldSkulltulas"
 type = "choice"
 label = "Items · Shuffle Gold Skulltulas"
 options = ["Off", "Dungeons only", "Overworld only", "All"]
-default = 3
+default = 0
 store = "options"
-help = "All choices (experimental). Choose which Gold Skulltulas give shuffled rewards. The rest give tokens that count toward rewards but stay off the tracker list. Named presets use All."
+help = "All choices (experimental). Choose which Gold Skulltulas give shuffled rewards. The rest give tokens that count toward rewards but stay off the tracker list. Default uses Off. Beginner, Standard and Everything use All."
 
 [[settings]]
 id = "shuffleHearts"
 type = "toggle"
 label = "Items · Shuffle Heart Pieces and boss containers"
+default = false
+store = "options"
+help = "Both choices (experimental). Shuffle loose Heart Pieces and boss Heart Containers. Turn off to leave both in place. Chests, shops and quest rewards use their own settings. Default keeps this off. Beginner, Standard and Everything turn it on."
+
+[[settings]]
+id = "shuffleSongs"
+type = "toggle"
+label = "Items · Shuffle songs"
 default = true
 store = "options"
-help = "Both choices (experimental). Shuffle loose Heart Pieces and boss Heart Containers. Turn off to leave both in place. Chests, shops and quest rewards use their own settings. Named presets keep this on."
+help = "Both choices (experimental). Shuffle songs anywhere. Turn off to keep the original lessons. Choose Closed or Open for the Door of Time when songs are not shuffled. Default keeps them in their original places. The other named presets shuffle them."
+
+[[settings]]
+id = "shuffleOcarinas"
+type = "toggle"
+label = "Items · Shuffle ocarinas"
+default = true
+store = "options"
+help = "Both choices (experimental). Shuffle both ocarinas independently of songs. Turn off to keep both at their original locations. Default keeps both in place. The other named presets shuffle them."
 
 [[settings]]
 id = "shuffleMasterSword"
 type = "toggle"
 label = "Items · Shuffle Master Sword"
-default = true
+default = false
 store = "options"
 help = "Both choices (experimental). Put the sword in the pool and a reward at the pedestal. Turn this off to get the sword on the first pull. In Closed tests the story always gives the sword on the first pull, plus the pedestal reward when shuffled."
 
@@ -236,10 +287,10 @@ help = "Both choices (experimental). Put the sword in the pool and a reward at t
 id = "doorOfTime"
 type = "choice"
 label = "World · Door of Time"
-options = ["Closed (test only)", "Open", "Song of Time"]
-default = 2
+options = ["Closed", "Open", "Song of Time"]
+default = 0
 store = "options"
-help = "All choices (experimental). Start open or use the Song of Time with either ocarina. The song opens the door without the stones. Closed is for internal tests and can block progress."
+help = "All choices (experimental). Closed follows the original story. Open starts with the door open. Song of Time needs the song and either ocarina, without the stones."
 
 [[settings]]
 id = "openForest"
@@ -253,7 +304,7 @@ help = "Both values (experimental). Leave the forest before clearing the Deku Tr
 id = "skipOpening"
 type = "toggle"
 label = "Comfort · Skip the opening"
-default = true
+default = false
 store = "options"
 help = "Both choices (experimental). Skip the two opening scenes on a new save."
 
@@ -261,7 +312,7 @@ help = "Both choices (experimental). Skip the two opening scenes on a new save."
 id = "fastPush"
 type = "toggle"
 label = "Comfort · Faster block pushing"
-default = true
+default = false
 store = "options"
 help = "Both choices (experimental). Move pushable blocks faster."
 
@@ -269,7 +320,7 @@ help = "Both choices (experimental). Move pushable blocks faster."
 id = "fastCrawl"
 type = "toggle"
 label = "Comfort · Faster crawling"
-default = true
+default = false
 store = "options"
 help = "Both choices (experimental). Crawl through tunnels faster."
 
@@ -277,7 +328,7 @@ help = "Both choices (experimental). Crawl through tunnels faster."
 id = "fastSkullKid"
 type = "toggle"
 label = "Comfort · Faster Skull Kid game"
-default = true
+default = false
 store = "options"
 help = "Both choices (experimental). Shorten the Skull Kid music game."
 
@@ -285,7 +336,7 @@ help = "Both choices (experimental). Shorten the Skull Kid music game."
 id = "anyFish"
 type = "toggle"
 label = "Comfort · Any fish wins"
-default = true
+default = false
 store = "options"
 help = "Both choices (experimental). Accept any fish size for the fishing prize."
 
@@ -293,7 +344,7 @@ help = "Both choices (experimental). Accept any fish size for the fishing prize.
 id = "archeryWins"
 type = "toggle"
 label = "Comfort · Archery games won"
-default = true
+default = false
 store = "options"
 help = "Both choices (experimental). Ease the gallery, horseback archery and bowling games."
 
@@ -301,7 +352,7 @@ help = "Both choices (experimental). Ease the gallery, horseback archery and bow
 id = "houseHints"
 type = "toggle"
 label = "Comfort · Skulltula House hints"
-default = true
+default = false
 store = "options"
 help = "Both choices (experimental). Hint at the rewards in the Skulltula House."
 
@@ -309,7 +360,7 @@ help = "Both choices (experimental). Hint at the rewards in the Skulltula House.
 id = "startRupees"
 type = "toggle"
 label = "Comfort · Start with 200 rupees"
-default = true
+default = false
 store = "options"
 help = "Both choices (experimental). Begin a new game with 200 rupees."
 
@@ -317,7 +368,7 @@ help = "Both choices (experimental). Begin a new game with 200 rupees."
 id = "freeScarecrow"
 type = "toggle"
 label = "Comfort · Free Scarecrow's Song"
-default = true
+default = false
 store = "options"
 help = "Both choices (experimental). Make Pierre available without recording a song. When off, record it at Lake Hylia as a child and play it back there as an adult. The tracker checks your gear, not the recording."
 
@@ -326,7 +377,7 @@ id = "scrubs"
 type = "choice"
 label = "Items · Scrubs"
 options = ["Off", "Normal", "Cheap"]
-default = 1
+default = 0
 store = "options"
 help = "All choices (experimental). Shuffle Scrub sales at normal prices or 10 rupees each. Off keeps the original sales."
 
@@ -342,7 +393,7 @@ help = "Reset (experimental). Select Default at the next start. Your Custom choi
 id = "health_bars"
 type = "toggle"
 label = "Display · Health bars"
-default = true
+default = false
 store = "options"
 help = "Both values (experimental). Show health for enemies you hit and for bosses. Enemy bars fade after a few seconds. Boss health stays at the bottom of the screen."
 
@@ -359,7 +410,7 @@ help = "All choices (experimental). Show boss health as a bar or hearts. Each he
 id = "damage_numbers"
 type = "toggle"
 label = "Display · Damage numbers"
-default = true
+default = false
 store = "options"
 help = "Both values (experimental). Show damage above enemies you hit. Four points equal one heart. A gold number marks the final hit."
 

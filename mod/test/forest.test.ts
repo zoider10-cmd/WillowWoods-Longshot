@@ -41,7 +41,7 @@ export default {
     assert.deepEqual(gift.flow.map(b => [b.before, b.then]), [["Event9", "Event77"], ["Event78", "Event68"]]);
     assert.ok([...parent.flow, ...gift.flow].every(b => b.flag === ":RaceOn"));
     assert.equal(forestMatches(chart([], [])), false);
-    const rows = [
+    const rows: Parameters<typeof chart>[1] = [
       { name: "Event9", kind: 4 },
       { name: "Event77", kind: 4, next: "Event78", params: { ActorName: "Item_Test" } },
       { name: "Event78", does: "EventWait" },
@@ -50,9 +50,9 @@ export default {
     ];
     const check = () => handoverMatches(chart([["EntryPoint0", "Event9"]], rows), "test");
     assert.ok(check());
-    rows[1].next = "AnotherAction";
+    rows[1] = { ...rows[1], next: "AnotherAction" };
     assert.equal(check(), false);
-    rows[1].next = "test.GiveGift";
+    rows[1] = { ...rows[1], next: "test.GiveGift" };
     assert.ok(handoverMatches(chart([["EntryPoint0", "test.ShowGift"]], [...rows,
       { name: "test.ShowGift", cases: new Map([[1, "Event9"]]) },
       { name: "test.GiveGift", cases: new Map([[1, "Event78"]]) },

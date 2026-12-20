@@ -1,3 +1,4 @@
+import { NEW_PLACEMENT } from "../src/placement.ts";
 // The TypeScript half of tools/diff_shops.py, in two steps for each case folder:
 //
 //   node --experimental-transform-types mod/tools/diff_shops.ts shelves <case folder>...
@@ -22,14 +23,14 @@ const [mode, ...folders] = process.argv.slice(2);
 
 if (mode === "shelves") {
   const world = JSON.parse(readFileSync(join(HERE, "..", "data", "world.json"), "utf-8"));
-  // (placement 64, the frozen Python's: tables.json and rules64.json, as worker64.ts has them)
-  const data = { world, tables: JSON.parse(readFileSync(join(HERE, "..", "data", "tables.json"), "utf-8")), placement: 64,
-    rules: withVariants(64, JSON.parse(readFileSync(join(HERE, "..", "data", "rules64.json"), "utf-8")) as SplitRules,
+  // Table format and seed placement are independent.
+  const data = { world, tables: JSON.parse(readFileSync(join(HERE, "..", "data", "tables.json"), "utf-8")), placement: 65,
+    rules: withVariants(65, JSON.parse(readFileSync(join(HERE, "..", "data", "rules65.json"), "utf-8")) as SplitRules,
       (path) => JSON.parse(readFileSync(join(HERE, "..", path), "utf-8"))) } as LocalData;
-  const tables = tablesAt(data, 64);
+  const tables = tablesAt(data, NEW_PLACEMENT);
   for (const folder of folders) {
     const ini = readFileSync(join(folder, "hookshot_options.ini"), "utf-8");
-    const out = makeSeed(ini, world, tables, { crlf: true, placement: 64 });
+    const out = makeSeed(ini, world, tables, { crlf: true, placement: NEW_PLACEMENT });
     const shops = out.outcome === "made" ? shopsOf(out, data).shops ?? null : null;
     writeFileSync(join(folder, "ts-shelves.json"), JSON.stringify({ outcome: out.outcome, message: out.message ?? null, shops }));
     console.log(`${folder}: ${out.outcome}, ${shops?.shelves.length ?? 0} shelves`);

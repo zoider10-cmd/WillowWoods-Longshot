@@ -105,6 +105,7 @@ export function replacesSword(chests: readonly {own:string; item:string}[]) {
 }
 export const FLOW_FLAGS = {
   ReplaceKokiriSword: "rando_sword_shield",
+  ShuffleQuests: "rando_quests",
   ShuffleShops: "rando_shops",
   CastleGuards: "rando_castle_guards",
   SkipOpening: "rando_skip_intro", AnyFish: "rando_any_fish",
@@ -127,6 +128,32 @@ type Night = { pack:string; ai:string; utilityHash:number; from:string; to:strin
 const soilShortcut = (op: {op:string; path:string; value:unknown}) =>
   op.op === "set" && op.path === "Presence/FlagName" && op.value === "IsGet.Item_Bottle";
 const nocturnal = "Dynamic/Enemy_Skulltula_Gold_Nocturnal";
+export const SWORD_TABLE = "UI/Pouch/PouchTable/PouchTable.game__ui__PouchTable.bgyml";
+const masterRow = "EquipmentArray/1/Actor/0", kokiriRow = "EquipmentArray/2/Actor/0";
+
+/** Restore only the two permissions changed by the prepared asset. Leave the Letter slot intact. */
+export function swordPatch(made: unknown, settings: Readonly<Record<string, number | string>>) {
+  const data = made as { cut?: Record<string, number>; fixes?: string[]; assets?: Record<string, number[]> } | null;
+  if (settings.rando_ageless !== 0 || data?.cut?.rando_ageless !== 1 ||
+      !Array.isArray(data.fixes) || !data.fixes.includes("pouch") || !data.assets?.[SWORD_TABLE]) return;
+  return { target: SWORD_TABLE, description: "Willow Woods: age-specific swords", ops: [
+    { op: "set" as const, path: masterRow + "/IsUsableChild", value: false },
+    { op: "set" as const, path: kokiriRow + "/IsUsableAdult", value: false },
+  ] };
+}
+
+export function restrictedSwordsServed(table: Byml): boolean {
+  const read = (path: string) => {
+    const node = table.at(table.root, path);
+    return node && table.value(node);
+  };
+  return read(masterRow + "/ActorShort") === "Weapon_Sword_Master" &&
+    read(masterRow + "/IsUsableAdult") === true && read(masterRow + "/IsUsableChild") === false &&
+    read(kokiriRow + "/ActorShort") === "Weapon_Sword_Kokiri" &&
+    read(kokiriRow + "/IsUsableAdult") === false && read(kokiriRow + "/IsUsableChild") === true &&
+    read("ItemArray/23/Actor/0/ActorShort") === "Item_ZeldaLetter";
+}
+
 export function nightFiles(made: unknown, settings: Readonly<Record<string, number | string>>) {
   return settings.rando_skulltulas_day === 0 ? (made as {night?:Night} | null)?.night : undefined;
 }
@@ -195,6 +222,11 @@ export function fixesMadeFor(made: unknown, typed: unknown, s: Readonly<Record<s
   const fixes = (made as {fixes?:unknown}).fixes;
   if (s.rando_letter === 2 && !(Array.isArray(fixes) && fixes.includes("door_story")))
     return "Missing Kakariko gate protection. Run the Willow Woods preparation again.";
+  const questFlow = (made as {questFlow?:boolean}).questFlow === true;
+  // A dedicated Off pack never replaced the original event. Only a pack
+  // prepared with quests shuffled needs a switch back to that event.
+  if (s.rando_quests === 0 && m.cut.rando_quests !== 0 && !questFlow)
+    return "Missing original Goron bag event. Run the Willow Woods preparation again.";
   if (s.rando_shops === 0 && !(made as {shopFlow?:boolean}).shopFlow)
     return "Missing original shop event. Run the Willow Woods preparation again.";
   if (s.rando_castle_guards === 0 && !(made as {guardFlow?:boolean}).guardFlow)
@@ -234,11 +266,16 @@ export function fixesMadeFor(made: unknown, typed: unknown, s: Readonly<Record<s
   if (soil && (!Array.isArray(typed) ||
       new Set(typed.flatMap(t => (t.placements ?? []).filter(soilShortcut).map((op: Move) => op.hash))).size !== 10))
     return "Incomplete soil Skulltula data. Run the Willow Woods preparation again.";
+  const swords = swordPatch(made, s);
+  if (s.rando_ageless === 0 && m.cut.rando_ageless !== 0 && !swords)
+    return "Missing sword age data. Run the Willow Woods preparation again.";
   const differ = Object.keys(m.cut).sort().filter(k =>
+    !(swords && k === "rando_ageless") &&
+    !(k === "rando_quests" && questFlow && m.cut![k] === 1 && s[k] === 0) &&
     !(k === "rando_shops" && m.cut![k] === 1 && [0,1,2,3].includes(Number(s[k]))) &&
     !(soil && k === "rando_soil_bottle") &&
     !(night && k === "rando_skulltulas_day") &&
-    !(comfort && k !== "rando_shops" && switchable.includes(k)) &&
+    !(comfort && k !== "rando_quests" && k !== "rando_shops" && switchable.includes(k)) &&
     !(dynamic && (k === "rando_open_door" || k === "rando_master_sword")) && Number(s[k]) !== Number(m.cut![k]));
   if (differ.length) return `the map fixes were made for other settings (${differ.map((k) => `${k} ${m.cut![k]}, now ${s[k]}`).join("; ")}): run the Willow Woods preparation again`;
   const list = Array.isArray(typed) ? typed as { placements?: unknown[]; rows?: unknown[] }[] : [];

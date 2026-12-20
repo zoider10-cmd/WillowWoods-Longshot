@@ -2,7 +2,7 @@
 // Import this fixture before loading place.ts or seed.ts in the test process.
 import { registerHooks } from "node:module";
 import { readFileSync } from "node:fs";
-import { cutSettings, GIFTS_OUT, NEW_PLACEMENT } from "../../mod/src/fixed.ts";
+import { cutSettings, excludedGifts, NEW_PLACEMENT } from "../../mod/src/fixed.ts";
 import { withVariants } from "../../mod/src/rulefiles.ts";
 import type { WorldInputs } from "../../pipeline/src/front.ts";
 import type { Prepared } from "../../place/src/prep.ts";
@@ -34,7 +34,8 @@ const hooks = registerHooks({
       // Capture their final rules before makeNeeds intentionally discards them.
       const cleanup = "for (const id of virtual.keys()) needs.delete(id);";
       if (code.split(cleanup).length !== 2) throw new Error("Update stone observation point");
-      code = "export let stoneRoutes;\n" + code.replace(cleanup,
+      code = "export let stoneRoutes, observedAdultRoutes;\n" + code.replace(cleanup,
+        "observedAdultRoutes = Object.fromEntries([...dungeonTable].filter(([,e]) => e[3]).map(([h,e]) => [h,e[3]]));\n" +
         "stoneRoutes = new Map([...stoneBosses].map(([d,id]) => [d,needs.get(id)]));\n" + cleanup);
     }
     if (code.split(anchor).length !== 2) throw new Error("Update observation point in " + url);
@@ -53,16 +54,20 @@ export const hintFacts = () => (hintModule as unknown as { observed: {
 hooks.deregister();
 const read = (p: string) => JSON.parse(readFileSync(source("mod/" + p), "utf8"));
 const world = read("test/local/world.json"), tables = read("data/tables.json");
-export function observe69(seed: number, settings = cutSettings(), placement = NEW_PLACEMENT) {
-  const family = placement >= 65 ? 65 : 64;
+export function observe69(seed: number, settings = cutSettings(), placement = NEW_PLACEMENT, fallbackOverworld = false) {
+  const family = 65;
   const rules = withVariants(family, read("data/rules" + family + ".json"), read);
+  // Exercise skull_asks without the per-actor routes that normally replace it.
+  if (fallbackOverworld) rules.overworld.variants = {};
   const options = Object.keys(settings).sort().map(k => k + "=" + settings[k]).join("\n") + "\n";
   const out = pipeline.makeSeed(options, world, { ...tables, rules: { ...tables.rules, ...rules } },
-    { seed, placement, giftsOut: Object.keys(GIFTS_OUT), crlf: false });
+    { seed, placement, giftsOut: excludedGifts(settings), crlf: false });
   if (out.outcome !== "made") throw new Error(seed + " " + out.outcome + " " + out.message);
   const facts = (pipeline as unknown as { observed: Facts }).observed;
   if (!facts) throw new Error("Load observe69 first");
   const sweep = facts.placed.spheres ? (fill as unknown as { observed: Sweep }).observed : null;
-  const { stoneRoutes } = rulesBeforeKeys as unknown as { stoneRoutes: Made["needs"] };
-  return { ...facts, out, sweep, stoneRoutes };
+  const { stoneRoutes, observedAdultRoutes } = rulesBeforeKeys as unknown as {
+    stoneRoutes: Made["needs"]; observedAdultRoutes: Record<string, Record<string, number>[]>;
+  };
+  return { ...facts, out, sweep, stoneRoutes, adultRoutes: observedAdultRoutes };
 }

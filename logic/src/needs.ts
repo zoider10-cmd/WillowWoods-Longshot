@@ -14,44 +14,26 @@ import {
   ruleWeight, undominated, waysOf, withWay,
 } from "./py.ts";
 
-export const PLACEMENT = 64;
+import { NEW_PLACEMENT as PLACEMENT } from "../../mod/src/placement.ts";
+import { adultCavernWays } from "./adult_cavern.ts";
+export { PLACEMENT };
 
-// Placement 65 (Hookshot branch songs-off-loop, 4ded3132 on 6e0125d5), made when Inputs.placement says 65; at 64 nothing
-// below changes. Its three gates, as rando_seed.py has them:
-//   WAYS_ALL_FROM: the tables made again with every way a check has (dungeon_rules_65.json, overworld_rules_65.json:
-//     ruleTableFiles; the caller reads them, as it reads the 61 tables at 64);
-//   DOOR_WAITS_FROM (bug 292): with the Nocturne no item, the checks behind the Shadow Temple's door ask for what the
-//     Forest, Fire and Water Temples done takes (the Nocturne's lesson as a stand-in check, door_waits);
-//   SONG_WAITS_FROM (bug 294): with Zelda's Lullaby or Saria's Song no item, a rule that needs one carries a mark, and
-//     the mark becomes what Impa's lesson (a stand-in check waiting for the Deku Tree) takes (song_waits_out).
-export const PLACEMENTS: readonly number[] = [64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75];
-export const UNRESTRICTED_FROM = 69;
-export const FREE_BRIDGE_FROM = 67;
-export const CHILD_ACCESS_FROM = 68;
+export function requirePlacement(value: number): void {
+  if (value !== PLACEMENT) throw new Error("Unsupported placement " + value + ". Choose a new seed for placement " + PLACEMENT + ".");
+}
 export const castleGift = (key: string) => key === "song_zelda" || key === "zelda_letter";
-export const WAYS_ALL_FROM = 65, DOOR_WAITS_FROM = 65, SONG_WAITS_FROM = 65;
-// Placement 66 (bug 305, the owner's yes 2026-12-13): 65's tables and gates, and SWORD_SONG_FROM: with the Door of Time
-// opened by the Song of Time (rando_open_door 2) the Master Sword's pedestal asks for the song too. Before it the
-// pedestal asked only for a child in the Market (MASTER_GIFT's CHILD; door_need adds the song to adult-only places
-// alone), so a seed could put on the pedestal an item the Song of Time waits for.
-export const SWORD_SONG_FROM = 66;
-// Also from 66 (bug 319, the owner 2026-12-13, seen in play): Link's own bombs don't break the rock before Dodongo's
-// Cavern, only the ledge's bomb flower does, and a child lifts it with the Goron's Bracelet. FLOWER_ENTRY (placement 40)
-// let the Bomb Bag or the bracelet in; from 66, with the bracelet a gating item, a child's way in asks for the bracelet.
-export const BRACELET_ENTRY_FROM = 66;
-/** Dodongo's Cavern's child entries from BRACELET_ENTRY_FROM: the door's own need with the bracelet for the bombs; null
- *  before it, or with the bracelet no gating item (the old entries stand). */
-export function flowerEntries(own: FS, bb: string, br: string, placement: number, hasBracelet: boolean): FS[] | null {
-  return placement >= BRACELET_ENTRY_FROM && hasBracelet ? [own.minus([bb]).or([br])] : null;
+
+/** The child route into Dodongo's Cavern can use the bracelet instead of bombs. */
+export function flowerEntries(own: FS, bb: string, br: string, hasBracelet: boolean): FS[] | null {
+  return hasBracelet ? [own.minus([bb]).or([br])] : null;
 }
 /** The pedestal's need (MASTER_GIFT): from SWORD_SONG_FROM, the Song of Time added when the door opens by it. */
-export function masterNeed(need: FS, a: { door_song?: unknown; open_door?: unknown }, placement: number, time: string): FS {
-  return placement >= SWORD_SONG_FROM && a.door_song && !a.open_door ? need.or([time]) : need;
+export function masterNeed(need: FS, a: { door_song?: unknown; open_door?: unknown }, time: string): FS {
+  return a.door_song && !a.open_door ? need.or([time]) : need;
 }
 /** the rule tables a seed of this placement reads (dungeon_table_for, overworld_table: 11632, 12005 at songs-off-loop) */
-export function ruleTableFiles(placement: number): { dungeon: string; overworld: string } {
-  return placement >= WAYS_ALL_FROM ? { dungeon: "dungeon_rules_65.json", overworld: "overworld_rules_65.json" }
-    : { dungeon: "dungeon_rules_61.json", overworld: "overworld_rules_61.json" };
+export function ruleTableFiles(): { dungeon: string; overworld: string } {
+  return { dungeon: "dungeon_rules_65.json", overworld: "overworld_rules_65.json" };
 }
 
 /** A stop of the rule making, as main's: a SystemExit (retry false) or a SeedRetry (retry true); advise: main adds
@@ -112,7 +94,7 @@ export interface Inputs {
    *  the game at run time; null when the list could not be read (Python stops then, if it is asked); left out, no
    *  lesson_only is made (the rules alone: test/rules_diff.ts) */
   lessonFlagged?: FS | null;
-  /** the seed's placement: 64 (left out) or 65 (PLACEMENTS); the tables given must be ruleTableFiles(placement)'s */
+  /** the seed's placement: defaults to the current placement */
   placement?: number;
 }
 
@@ -145,6 +127,7 @@ export interface Made {
   kingZora: Rule | null;
   counted: boolean;
   fixedLight?: Rule;
+  fixedQuests: Array<[Rule | null, string]>;
   keptTokens: Array<[Rule | null, string]>;
   points: Record<string, { needs: PyMap<Rule | null>; progression: FS }>;
   logic: boolean;
@@ -310,10 +293,10 @@ export function makeNeeds(C: Consts, T: Tables, inp: Inputs, streams: Streams,
   const DUNGEON_FOLDERS = c<string[]>("DUNGEON_FOLDERS");
   const a = inp.settings as Record<string, any>;
   const P = inp.placement ?? PLACEMENT;
-  if (!PLACEMENTS.includes(P)) throw new Error(`makeNeeds: placement ${P} is not made here (${PLACEMENTS.join(", ")})`);
+  requirePlacement(P);
   // (SONG_WAITS_FROM: _SONG_WAITS, the songs whose need the rules mark; main sets it before the rules are made, 14444)
   let songWaits: FS = NONE_FS;
-  const SONG_WAIT_MARK = P >= SONG_WAITS_FROM ? c<string>("SONG_WAIT_MARK") : "";
+  const SONG_WAIT_MARK = c<string>("SONG_WAIT_MARK");
   const spots = new PyMap<Spot>();
   for (const [h, s] of inp.spots) spots.set(h, [...s] as Spot);
   const maps = inp.maps, pots = inp.pots, placed = inp.placed, skulls = inp.skulls, pieces = inp.pieces;
@@ -384,12 +367,16 @@ export function makeNeeds(C: Consts, T: Tables, inp: Inputs, streams: Streams,
     }
     return need;
   };
+  const fixedSongs = !a.songs && a.ocarina;
+  const playsSong = (w: FS) => w.a.some(i => i.startsWith("Item_Melody_"));
   const song_need = (need: FS, area: string | null, key: string | null = null): FS => {   // (10275)
     let out = need;
     if (out.sup(ADULT)) out = out.or(SONG_GROWN);
     const SA = c<PyMap<FS>>("SONG_AREAS"), SG = c<PyMap<FS>>("SONG_GIFTS");
     if (area !== null && SA.has(area)) out = out.or(SA.get(area)!);
     if (key !== null && SG.has(key)) out = out.or(SG.get(key)!);
+    // A fixed melody is learned at its lesson, never drawn from the pool.
+    if (fixedSongs) return playsSong(out) ? need.or([OCARINA]) : need;
     return out;
   };
   const magic_need = (need: FS): FS => (need.has(LENS) ? need.or([MAGIC_DOUBLE]) : need);   // (6399)
@@ -493,13 +480,26 @@ export function makeNeeds(C: Consts, T: Tables, inp: Inputs, streams: Streams,
   const longer = (ws: Way[] | null | undefined): Way[] | null =>
     !ws ? (ws ?? null) : ws.map((w) => (w["Progressive Hookshot"] === 1 ? { ...w, "Progressive Hookshot": 2 } : w));
   const dungeonTable = new PyMap<DEntry>();
+  // No Logic still shows access requirements. Its fill ignores these rules.
+  const adultNeedsFire = !(a.ageless & 2);
+  const fixedFireRoutes = new Set<string>();
+  let fixedFire: Rule | null = null;
+  const resolveFire = (rule: Rule): Rule => {
+    const fire = fixedFire;
+    if (!fire) return rule;
+    return either(undominated(waysOf(rule).flatMap(w => w.has(DIN)
+      ? waysOf(andRules(w.minus([DIN]), fire)) : [w])));
+  };
   {
     const sword = !!a.master_sword;
     const table = sword && T.dungeon.ms_by_actor ? T.dungeon.ms_by_actor : T.dungeon.by_actor;
     const WATER_LONG = c<FS>("WATER_LONG");
     for (const [h, e] of Object.entries(table)) {
       const id = hexId(h);
-      let entry: DEntry = [e.ways, e.age_ways ?? null, e.child_ways ?? null, e.adult_ways ?? null];
+      // Only the adult Cavern routes use the original generator's borrowed sticks.
+      const adult = e.adult_ways && adultNeedsFire
+        ? adultCavernWays(e.names) ?? e.adult_ways : e.adult_ways;
+      let entry: DEntry = [e.ways, e.age_ways ?? null, e.child_ways ?? null, adult ?? null];
       if (WATER_LONG.has(id)) entry = [longer(entry[0])!, entry[1], longer(entry[2]), longer(entry[3])];   // (water_long)
       dungeonTable.set(id, entry);
     }
@@ -536,8 +536,10 @@ export function makeNeeds(C: Consts, T: Tables, inp: Inputs, streams: Streams,
     let entries = [own === null ? everything : songs ? (DUNGEON_ENTRY_SONGS.get(area) ?? own) : own];
     if (area === WELL && songs && wellChild) entries = [CHILD.or(fs(STORMS, OCARINA).and(progression))];
     if (area === DUNGEON_REQUIEM && progression.has("Item_Melody_SpiritRequiem")) entries.push(ADULT.or(["Item_Melody_SpiritRequiem"]));
+    if (fixedSongs && playsSong(DUNGEON_ENTRY_SONGS.get(area) ?? NONE_FS))
+      entries = entries.map(w => w.or([OCARINA]));
     const flower = area === FLOWER_ENTRY_AREA && FLOWER && progression.has(BR);
-    const braceletOnly = area === FLOWER_ENTRY_AREA && own !== null ? flowerEntries(own, BB, BR, P, progression.has(BR)) : null;
+    const braceletOnly = area === FLOWER_ENTRY_AREA && own !== null ? flowerEntries(own, BB, BR, progression.has(BR)) : null;
     if (braceletOnly) entries = braceletOnly;   // (BRACELET_ENTRY_FROM, bug 319)
     else if (flower) entries.push(own!.minus([BB]).or([BR]));
     return [entries, flower];
@@ -578,10 +580,20 @@ export function makeNeeds(C: Consts, T: Tables, inp: Inputs, streams: Streams,
         .map((w) => [w, byAge[m]] as [Way, FS[]]));
     }
     let plain: FS[] = [], other: FS[] = [];
-    const onlyNotProg = DUNGEON_SHUFFLED_ONLY.minus(progression);
+    const adultCavern = area === "DodongoCavern" && moved === "adult" && adultNeedsFire;
+    let onlyNotProg = DUNGEON_SHUFFLED_ONLY.minus(progression);
+    if (adultCavern) onlyNotProg = onlyNotProg.minus([DIN]);
     for (const [way, ents0] of tagged) {
       let mine = new FS(Object.entries(way).map(([n, l]) => apItem(n, l))
         .filter((i): i is string => i !== undefined && (progression.has(i) || (DUNGEON_SHUFFLED_ONLY.has(i) && pool.has(i)))));
+      // A fixed spell still has to be collected. Keep the marker until the
+      // fountain's actual overworld routes and price are available below.
+      if (adultCavern && way["Dins Fire"] && !progression.has(DIN)) {
+        mine = mine.or([DIN]);
+        fixedFireRoutes.add(h);
+      }
+      if (fixedSongs && Object.entries(way).some(([n,l]) => apItem(n,l)?.startsWith("Item_Melody_")))
+        mine = mine.or([OCARINA]);
       if (songWaits.size && Object.entries(way).some(([n, l]) => { const i = apItem(n, l); return i !== undefined && songWaits.has(i); })) {
         mine = mine.or([SONG_WAIT_MARK]);   // (a way that takes a song whose lesson waits for the Deku Tree: SONG_WAITS_FROM, 11883)
       }
@@ -592,7 +604,8 @@ export function makeNeeds(C: Consts, T: Tables, inp: Inputs, streams: Streams,
       plain = undominated(plain);
       other = undominated(other);
     }
-    return either(plain.length ? plain : other);
+    const result = either(plain.length ? plain : other);
+    return fixedFireRoutes.has(h) ? resolveFire(result) : result;
   };
 
   // the overworld table (overworld_variant, overworld_table, overworld_own, letter_checks: 11924-12005)
@@ -605,8 +618,8 @@ export function makeNeeds(C: Consts, T: Tables, inp: Inputs, streams: Streams,
     for (const [h, e] of Object.entries(V.by_actor)) over.set(hexId(h), e.ways);
     for (const [n, w] of Object.entries(V.named ?? {})) overNamed.set(n, w);
     for (const [h, w] of Object.entries(V.own ?? {})) overOwn.set(hexId(h), w);
-    for (const [since, ws] of Object.entries(V.own_from ?? {})) {
-      if (P >= Number(since)) for (const [h, w] of Object.entries(ws)) overOwn.set(hexId(h), w);
+    for (const ws of Object.values(V.own_from ?? {})) {
+      for (const [h, w] of Object.entries(ws)) overOwn.set(hexId(h), w);
     }
   }
   const letterActors = new Set((V?.letter?.actors ?? []).map((x) => hexId(x))), letterNamed = new Set(V?.letter?.named ?? []);
@@ -615,8 +628,12 @@ export function makeNeeds(C: Consts, T: Tables, inp: Inputs, streams: Streams,
   const gifts = new PyMap<Rec>();
   const kindSpot = (g: Rec, kind: string, item?: string): Spot => [g.area as string, item ?? (g.item as string), null, null, kind, g.name, ""];
   if (a.dampe_hookshot) PROGRESSION = PROGRESSION.or([HOOK]);
-  if (a.quests) {
+  const keepQuests = !a.quests;
+  const questRoutes = !!a.quests || keepQuests;
+  if (questRoutes) {
     PROGRESSION = PROGRESSION.or(c<FS>("QUEST_GATES")).or(TUNICS).or([GOLD_SCALE]);
+  }
+  if (a.quests) {
     for (let g of GIFTS) {
       if (((a.gifts_out as string[] | undefined) ?? []).includes(g.key as string)) continue;   // (Way 2's cut only: a gift kept out, giftsOut)
       if (g.when === null || (g.when === "frogs" && a.frogs) || (g.when === "light" && a.light_arrows)) {
@@ -648,8 +665,8 @@ export function makeNeeds(C: Consts, T: Tables, inp: Inputs, streams: Streams,
     return GP.has(key) ? GP.get(key)! : (def as unknown[]);
   };
   // The bridge event uses the forest exit, independently of Mido and the Deku Tree.
-  const freeBridge = P >= FREE_BRIDGE_FROM && !!a.open_forest;
-  const freeCastle = P >= CHILD_ACCESS_FROM && !!a.open_forest;
+  const freeBridge = !!a.open_forest;
+  const freeCastle = !!a.open_forest;
   const dekuStory = c<string[]>("DEKU_STORY").filter(key =>
     !(freeBridge && key === "fairy_ocarina") && !(freeCastle && castleGift(key)));
   if (a.ocarina) {
@@ -689,7 +706,7 @@ export function makeNeeds(C: Consts, T: Tables, inp: Inputs, streams: Streams,
     PROGRESSION = PROGRESSION.or([MASTER]);
     const mg0 = c<Rec>("MASTER_GIFT");
     if (!(mg0.need instanceof FS)) throw new Error("MASTER_GIFT: its need is no set");
-    const mg = { ...mg0, need: masterNeed(mg0.need, a, P, _TIME) };   // (SWORD_SONG_FROM, bug 305)
+    const mg: Rec = { ...mg0, need: masterNeed(mg0.need, a, _TIME) };   // (SWORD_SONG_FROM, bug 305)
     gifts.set(giftHash(mg.key as string), mg);
     spots.set(giftHash(mg.key as string), kindSpot(mg, "gift"));
   }
@@ -713,7 +730,7 @@ export function makeNeeds(C: Consts, T: Tables, inp: Inputs, streams: Streams,
   if (a.shops) {
     PROGRESSION = PROGRESSION.or(c<FS>("SHOP_GATES"));
     for (const g of GIFTS) {
-      if (inList(c<string[]>("SHOP_WALLET_GIFTS"), g.key) && !gifts.has(giftHash(g.key as string))) {
+      if (!keepQuests && inList(c<string[]>("SHOP_WALLET_GIFTS"), g.key) && !gifts.has(giftHash(g.key as string))) {
         gifts.set(giftHash(g.key as string), g);
         spots.set(giftHash(g.key as string), kindSpot(g, "gift"));
       }
@@ -742,6 +759,16 @@ export function makeNeeds(C: Consts, T: Tables, inp: Inputs, streams: Streams,
     }
     if (k !== streams.shopPrices.length) throw new Error("streams: more shop prices than shelves");
   }
+  const logic = inp.logic_now;
+  const keptGifts = new Set<string>();
+  // Even No Logic needs the kept Bottle and Milk for tracker route descriptions.
+  if (keepQuests) for (const g of GIFTS) {
+    if (g.when !== null || ((a.gifts_out as string[] | undefined) ?? []).includes(g.key as string)) continue;
+    const id = giftHash(g.key as string);
+    if (gifts.has(id)) continue;
+    keptGifts.add(id);
+    gifts.set(id, g);
+  }
   for (const [h, g] of gifts) if (c<string[]>("BOWLING_FREE").includes(g.key as string)) gifts.set(h, { ...g, need: CHILD });
   const HOUSE_TOKENS = c<PyMap<number>>("HOUSE_TOKENS");
   for (const [h, g] of gifts) if (HOUSE_TOKENS.has(g.key as string)) gifts.set(h, { ...g, need: HOUSE_NEED.or([tokens(HOUSE_TOKENS.get(g.key as string)!)]) });
@@ -756,11 +783,11 @@ export function makeNeeds(C: Consts, T: Tables, inp: Inputs, streams: Streams,
     const prices = [...gifts.values()].filter((g) => byGift.has(g.key as string)).map((g) => byGift.get(g.key as string)!);
     if (!a.shops && prices.some((p) => wallet_need(p).size > 0)) PROGRESSION = PROGRESSION.or(c<FS>("SHOP_GATES"));   // (fairy_wallet_gates)
   }
-  if ([...spots.values()].some((s) => s[1] === CHU) || [...gifts.values()].some((g) => g.item === CHU)) PROGRESSION = PROGRESSION.or([CHU]);
-  if ([...gifts.values()].some((g) => g.item === BOTTLE || g.item === MILK)) {
-    PROGRESSION = PROGRESSION.or([BOTTLE]).or([...gifts.values()].some((g) => g.item === MILK) ? [MILK] : []);
+  const available = [...gifts.values()];
+  if ([...spots.values()].some((s) => s[1] === CHU) || available.some((g) => g.item === CHU)) PROGRESSION = PROGRESSION.or([CHU]);
+  if (available.some((g) => g.item === BOTTLE || g.item === MILK)) {
+    PROGRESSION = PROGRESSION.or([BOTTLE]).or(available.some((g) => g.item === MILK) ? [MILK] : []);
   }
-  const logic = inp.logic_now;
   const dungeon_on = dungeonTable.size > 0;
   if (dungeon_on && [...gifts.values()].some((g) => g.key === "fairy_din")) PROGRESSION = PROGRESSION.or(c<FS>("DUNGEON_GATES"));
   if (suns.size) PROGRESSION = PROGRESSION.or([SUN_ITEM]);
@@ -777,7 +804,7 @@ export function makeNeeds(C: Consts, T: Tables, inp: Inputs, streams: Streams,
   const marketName = c<PyMap<string>>("OVERWORLD_SHOPS").get("general")!;
   const market = !door_rules || a.open_forest ? NONE_FS
     : overworld_rule(overNamed.get(marketName) ?? [], PROGRESSION) ?? CHILD;
-  const pedestal = each(w => masterNeed(w, a, P, _TIME), market);
+  const pedestal = each(w => masterNeed(w, a, _TIME), market);
   const adultRoutes = waysOf(pedestal).map(w => MASTER_SHUFFLED ? w.or([MASTER]) : w);
   // (Dungeon entrances: which door leads where is the streams' (entrance_shuffle, entrance_mixed))
   const behind = new PyMap<string>();
@@ -813,12 +840,18 @@ export function makeNeeds(C: Consts, T: Tables, inp: Inputs, streams: Streams,
   const no_sword = (h: string): boolean =>
     !bosses.has(h) && (ruled.has(h) || shelves.has(h) || (gifts.has(h) && !rewardKeys.has(gifts.get(h)!.key as string)));
   // (bug 294, SONG_WAITS_FROM: the songs whose need the rules mark, from here on: dungeon_rule and song_lessons_for, 14444)
-  if (logic && P >= SONG_WAITS_FROM) songWaits = new FS(c<string[]>("SONG_WAIT_SONGS").filter((s) => !PROGRESSION.has(s)));
+  // With Open Forest, Impa can teach Lullaby before the Tree. Saria
+  // still waits for it. Marking both can lock the Scale behind itself.
+  if (logic) songWaits = new FS(c<string[]>("SONG_WAIT_SONGS").filter((s) =>
+    !PROGRESSION.has(s) && !(freeCastle && s === ZL)));
   // Use the shuffled gift's route transformations without putting the
   // fixed arrows in the reward pool or in any destination restrictions.
-  const zelda = P >= 74 && logic && a.quests && !a.light_arrows
+  const zelda = logic && questRoutes && !a.light_arrows
     ? GIFTS.find(g => g.key === "light_arrows") : undefined;
   const lightId = giftHash("light_arrows");
+  // Run fixed rewards through the same access rules as their shuffled
+  // counterparts. Remove the temporary spots before building the pool.
+  for (const id of keptGifts) spots.set(id, kindSpot(gifts.get(id)!, "gift"));
   if (zelda) {
     gifts.set(lightId, zelda);
     spots.set(lightId, kindSpot(zelda, "gift"));
@@ -846,7 +879,7 @@ export function makeNeeds(C: Consts, T: Tables, inp: Inputs, streams: Streams,
     ruled.add(key);
   }
   const where = (h: string): string => (spots.has(h) ? spots.get(h)![0] : h.split("|")[1]);
-  const deep = !!a.quests;   // (TUNIC_WATER_FROM)
+  const deep = questRoutes;
   const mapNeeds = (f: (n: Rule | null, h: string) => Rule | null): void => {
     const out = new PyMap<Rule | null>();
     for (const [h, n] of needs) out.set(h, f(n, h));
@@ -864,21 +897,21 @@ export function makeNeeds(C: Consts, T: Tables, inp: Inputs, streams: Streams,
   const slingshot_room = new Set<string>();
   for (const h of [...c<string[]>("SLINGSHOT_ROOM"), ...c<string[]>("DEKU_THIRD_FLOOR")]) if (needs.has(h)) slingshot_room.add(h);
   mapNeeds((n, h) => (slingshot_room.has(h) ? eachN((w) => w.or(CHILD), n) : n));
-  if (a.quests) mapNeeds((n, h) => (gifts.has(h) ? quest_need(gifts.get(h)!.need as FS, gifts.get(h)!.area as string, true, deep)
+  if (questRoutes) mapNeeds((n, h) => (gifts.has(h) ? quest_need(gifts.get(h)!.need as FS, gifts.get(h)!.area as string, true, deep)
     : eachN((w) => quest_need(w, where(h), true, deep), n)));
   else if (gifts.size) mapNeeds((n, h) => (gifts.has(h) ? (gifts.get(h)!.need as Rule) : n));
   const partial_well = (h: string): boolean => ruled.has(h) && where(h) === WELL && (spots.has(h) || ["adult", "either"].includes(h.split("|")[2]));
   const moved_song = (h: string, area: string): string | null => (!ruled.has(h) || !moved_to.has(area) ? area : null);
-  if (a.songs) {
+  if (a.songs || fixedSongs) {
     const HARD = c<string[]>("SONGS_HARD_SPLIT");
-    mapNeeds((n, h) => (lessons.has(h) ? n : gifts.has(h) && HARD.includes(gifts.get(h)!.key as string) ? PROGRESSION
+    mapNeeds((n, h) => (lessons.has(h) ? n : a.songs && gifts.has(h) && HARD.includes(gifts.get(h)!.key as string) ? PROGRESSION
       : eachN((w) => song_need(w, partial_well(h) ? null : spots.has(h) ? moved_song(h, where(h)) : where(h), gifts.has(h) ? gifts.get(h)!.key as string : null), n)));
   }
   if (a.magic) mapNeeds((n) => eachN(magic_need, n));
   mapNeeds((n, h) => (n === null ? null : zora_ways(n, where(h))));
   // With an open forest, needing a sword elsewhere does not mean passing
   // Mido. His equipment check belongs to the outside entrance only.
-  const midoOnly = P >= 73 && a.open_forest && !a.open_deku && inp.shield_shelf;
+  const midoOnly = a.open_forest && !a.open_deku && inp.shield_shelf;
   const gear = !midoOnly && inp.shield_shelf && !a.open_deku ? shield_need : (need: FS): FS => need;
   if (inp.shield_shelf) PROGRESSION = PROGRESSION.or(SHIELD_GATES);
   const plain_step = a.progressive ? (need: FS): FS => progressive_need(gear(need), PROGRESSION) : gear;
@@ -931,9 +964,12 @@ export function makeNeeds(C: Consts, T: Tables, inp: Inputs, streams: Streams,
   // song_lessons_for (12042)
   const songLessons = new PyMap<Rule>();
   for (const g of SONGS) if (!PROGRESSION.has(g.item as string)) songLessons.set(g.item as string, g.need as Rule);
+  if (freeCastle && songLessons.has(ZL)) songLessons.set(ZL, NONE_FS);
   for (const song of songWaits.a) {   // (its lesson waits for the Deku Tree: SONG_WAITS_FROM, 12140)
     if (songLessons.has(song)) songLessons.set(song, each((w) => w.or([SONG_WAIT_MARK]), songLessons.get(song)!));
   }
+  if (fixedSongs) for (const [item, rule] of songLessons)
+    songLessons.set(item, each(w => w.or([OCARINA]), rule));
   if (!PROGRESSION.has(DIN)) {   // (din_place: 12007)
     let song: FS = fs(ZL);
     if (!PROGRESSION.has(ZL)) {
@@ -1036,7 +1072,7 @@ export function makeNeeds(C: Consts, T: Tables, inp: Inputs, streams: Streams,
       if (made !== null) made = step(made);
       // The named shop table describes the adult. Keep the child's lake and river
       // routes too, with the wallet and forest requirements already applied.
-      if (P >= CHILD_ACCESS_FROM && shelves.get(h)![0].key === "zora") {
+      if (shelves.get(h)![0].key === "zora") {
         const child = needs.get(h);
         if (child && made) made = either(undominated([...waysOf(child), ...waysOf(made)]));
       }
@@ -1066,6 +1102,18 @@ export function makeNeeds(C: Consts, T: Tables, inp: Inputs, streams: Streams,
     if (made !== null) {
       needs.set(h, made);
       ruled.add(h);
+    }
+  }
+  if (adultNeedsFire && !PROGRESSION.has(DIN) && moved_to.has("DodongoCavern") &&
+      who_does("DodongoCavern", moved_to.get("DodongoCavern")!) === "adult") {
+    const fountain = GIFTS.find(g => g.key === "fairy_din")!;
+    const access = over_rule(null, fountain.area as string, false, FAIRY_NAMED.get("fairy_din")!)
+      ?? step(lesson_rule(DIN, songLessons, PROGRESSION));
+    const price = byGift.get("fairy_din") ?? [...FAIRY_PRICES.values()].find(([, , k]) => k === "fairy_din")![1];
+    fixedFire = andRules(access, wallet_need(price));
+    for (const h of fixedFireRoutes) {
+      const rule = needs.get(h);
+      if (rule) needs.set(h, resolveFire(rule));
     }
   }
   point("over", needs);
@@ -1120,11 +1168,11 @@ export function makeNeeds(C: Consts, T: Tables, inp: Inputs, streams: Streams,
   const skull_rule = (h: string, area: string): Rule | null =>
     own_rule(h, area, () => (skulltula_rule(h, area) as FS).or(deku3.has(h) ? CHILD : NONE_FS));
   const songStep = (n: Rule | null, area: string | null, h: string | null): Rule | null =>
-    a.songs ? eachN((w) => song_need(w, h === null ? area : moved_song(h, area!)), n) : n;
-  const questStep = (n: Rule | null, area: string): Rule | null => (a.quests ? eachN((w) => quest_need(w, area, true, deep), n) : n);
+    a.songs || fixedSongs ? eachN((w) => song_need(w, h === null ? area : moved_song(h, area!)), n) : n;
+  const questStep = (n: Rule | null, area: string): Rule | null => (questRoutes ? eachN((w) => quest_need(w, area, true, deep), n) : n);
   let skull_asks = (h: string, at: string | null = null): Rule | null => {
     const area = at ?? skulls.get(h)![0];
-    const base = a.quests ? questStep(soil_need(skull_rule(h, area)!, inp.soil.has(h), bottles), area) : skull_rule(h, area);
+    const base = questRoutes ? questStep(soil_need(skull_rule(h, area)!, inp.soil.has(h), bottles), area) : skull_rule(h, area);
     const st = songStep(base, area, h);
     return skull_door(st === null ? null : step(st), h, area);
   };
@@ -1187,6 +1235,13 @@ export function makeNeeds(C: Consts, T: Tables, inp: Inputs, streams: Streams,
     skull_asks = skull_over;
     heart_asks = heart_over;
   }
+  // Dungeon Skulltulas and hearts rebuild their routes after the main
+  // pass. Require the meter here too, before applying starting inventory.
+  if (a.magic) {
+    const skull = skull_asks, heart = heart_asks;
+    skull_asks = (h, at = null) => eachN(magic_need, skull(h, at));
+    heart_asks = h => eachN(magic_need, heart(h));
+  }
   if (userFound.size) {
     const sb = skull_asks, hb = heart_asks;
     skull_asks = (h, at = null) => user_rule(h, sb(h, at));
@@ -1200,6 +1255,7 @@ export function makeNeeds(C: Consts, T: Tables, inp: Inputs, streams: Streams,
   }
   // (Songs: Anywhere, the Great Fairies of the spells, Dampe's race: what a lesson asked about by name may hold, 14614)
   if (zelda) spots.delete(lightId);
+  for (const id of keptGifts.keys()) spots.delete(id);
   const MAGIC_KEYS = c<Rec[]>("MAGIC_GIFTS").map((m) => m.key as string);
   const fairies = [...gifts].filter(([, g]) => c<string[]>("FAIRY_GIFTS").includes(g.key as string) || MAGIC_KEYS.includes(g.key as string)).map(([h]) => h);
   const lesson_only = new PyMap<[FS, FS]>();
@@ -1214,7 +1270,8 @@ export function makeNeeds(C: Consts, T: Tables, inp: Inputs, streams: Streams,
     const lesson_safe = new FS(names.filter((i) => counts.get(i) === 1 && flaggedNames.has(LESSON_NAMED.get(i) ?? i)));   // (lesson_items 10187)
     const songs = new FS(c<string[]>("SONG_ITEMS"));
     if (a.songs === 2) for (const key of c<string[]>("SONG_ASKED")) lesson_only.set(giftHash(key), [lesson_safe, songs]);
-    for (const h of fairies) lesson_only.set(h, [lesson_safe, a.songs === 2 ? songs : NONE_FS]);
+    // A fountain can give an item but cannot run a song lesson.
+    for (const h of fairies) lesson_only.set(h, [lesson_safe, !a.magic && a.songs === 2 ? songs : NONE_FS]);
     if (a.dampe_hookshot && spots.has(DAMPE_HOOK_CHEST)) lesson_only.set(DAMPE_HOOK_CHEST, [lesson_safe, a.songs === 2 ? songs : NONE_FS]);
   }
   // (the spots of the Gold Skulltulas, the pieces and the pots: SHUFFLED_FROM)
@@ -1271,12 +1328,12 @@ export function makeNeeds(C: Consts, T: Tables, inp: Inputs, streams: Streams,
 
   // (bug 292, DOOR_WAITS_FROM: the Nocturne's lesson among the rules as a check asking for nothing, while the steps below
   //  add what the temples it waits for take; taken out again before the placement, door_waits. 14771)
-  const DOOR_WAIT_H = P >= DOOR_WAITS_FROM ? giftHash(c<string>("DOOR_WAIT")) : "";
-  const doorWait = logic && P >= DOOR_WAITS_FROM && !PROGRESSION.has(NOCTURNE) && !start_held((a.start ?? []) as string[]).has(NOCTURNE) &&
+  const DOOR_WAIT_H = giftHash(c<string>("DOOR_WAIT"));
+  const doorWait = logic && !PROGRESSION.has(NOCTURNE) && !start_held((a.start ?? []) as string[]).has(NOCTURNE) &&
     !needs.has(DOOR_WAIT_H);
   if (doorWait) needs.set(DOOR_WAIT_H, NONE_FS);
   // (bug 294, SONG_WAITS_FROM: Impa's lesson the same way, asking for CHILD as the lesson does, waiting for the Deku Tree below)
-  const SONG_WAIT_H = P >= SONG_WAITS_FROM ? giftHash(c<string>("SONG_WAIT")) : "";
+  const SONG_WAIT_H = giftHash(c<string>("SONG_WAIT"));
   const songWait = songWaits.size > 0 && !needs.has(SONG_WAIT_H);
   if (songWait) needs.set(SONG_WAIT_H, CHILD);
   const deku = ["InsideTheDekuTree"];
@@ -1312,6 +1369,7 @@ export function makeNeeds(C: Consts, T: Tables, inp: Inputs, streams: Streams,
   const stoneBosses = new Map<string, string>();
   const virtual = new Map<string, string>();
   if (zelda) virtual.set(lightId, zelda.area as string);
+  for (const id of keptGifts) virtual.set(id, gifts.get(id)!.area as string);
   for (const [d, name] of c<PyMap<string>>("STONE_BOSSES")) {
     const id = [...bosses].find(([, folder]) => folder === d)?.[0] ?? boss_heart(name);
     if (!id) throw new Error("Missing stone boss rule for " + d);
@@ -1325,7 +1383,7 @@ export function makeNeeds(C: Consts, T: Tables, inp: Inputs, streams: Streams,
   // Fixed tokens count towards the house rewards. Give them the same
   // route transformations as shuffled tokens without adding a reward slot.
   const fixedSkulls = new Map<string, string>();
-  if (P >= 71 && logic && a.skulltulas !== 3) {
+  if (logic && a.skulltulas !== 3) {
     for (const [h, [area]] of inp.every_skull) {
       if (joined.has(h)) continue;
       fixedSkulls.set(h, area);
@@ -1337,7 +1395,7 @@ export function makeNeeds(C: Consts, T: Tables, inp: Inputs, streams: Streams,
     const gated = (n: Rule | null, area: string | null) => area === treeDoor ? passMido(n) : n;
     // Saria waits for the Tree even though her lesson is in the meadow.
     // When the Tree moves, its new entrance supplies the requirements.
-    const lesson = P >= 75 && dekuStory.includes("song_saria") ? giftHash("song_saria") : null;
+    const lesson = dekuStory.includes("song_saria") ? giftHash("song_saria") : null;
     mapNeeds((n,h) => h === lesson ? passMido(n) : gated(n,areaFor(h)));
     const skull = skull_asks, heart = heart_asks;
     skull_asks = (h, at = null) => gated(skull(h, at), at ?? skulls.get(h)![0]);
@@ -1370,29 +1428,6 @@ export function makeNeeds(C: Consts, T: Tables, inp: Inputs, streams: Streams,
     const sf = skull_asks, hf = heart_asks;
     skull_asks = (h, at = null) => behind_door(h, at ?? skulls.get(h)![0], sf(h, at));
     heart_asks = (h) => behind_door(h, lyingArea(h), hf(h));
-    // Preserve the original moved-door rules when rebuilding older seeds.
-    const stones = P >= 69 || door_rules ? [] : c<string[]>("STONE_DUNGEONS").filter((d) => door_of.has(d));
-    if (stones.length) {
-      const STONE_BOSSES = c<PyMap<string>>("STONE_BOSSES");
-      const stone_boss = (d: string, hh: string): Rule | null => {
-        const st = songStep(questStep(own_rule(hh, d, () => boss_need(d)), d), d, null);
-        return skull_door(st === null ? null : step(st), hh, d);
-      };
-      const stone_need = andRules(...stones.map((d) => door_access.get(door_of.get(d)!)!),
-        ...stones.filter((d) => boss_heart(STONE_BOSSES.get(d)!)).map((d) => stone_boss(d, boss_heart(STONE_BOSSES.get(d)!)!)!));
-      const with_stones = (r: Rule | null): Rule | null => {
-        if (r === null) return r;
-        const ws = waysOf(r);
-        if (!ws.some((w) => w.sup(ADULT))) return r;
-        const out: FS[] = [];
-        for (const w of ws) out.push(...waysOf(w.sup(ADULT) ? andRules(w, stone_need) : w));
-        return fit_rule(either(undominated(out)));
-      };
-      mapNeeds((n) => with_stones(n));
-      const ss = skull_asks, hs = heart_asks;
-      skull_asks = (h, at = null) => with_stones(ss(h, at));
-      heart_asks = (h) => with_stones(hs(h));
-    }
   }
   point("doors", needs);
 
@@ -1448,7 +1483,7 @@ export function makeNeeds(C: Consts, T: Tables, inp: Inputs, streams: Streams,
     const found = dungeonTable.get(RULE_AS.get(h) ?? h);
     const blocks = !!(found && found[0] && found[0].length && found[0].every((way) => "Song of Time" in way));
     if (r === null || !((area !== null && c<FS>("TIME_LATE_AREAS").has(area)) || (area !== null && DOOR_ADULT_AREAS.has(area) && blocks))) return r;
-    const stones = ADULT.or([LETTER_AS]).and(progression).or(P >= 69 ? [stoneWait] : []);
+    const stones = ADULT.or([LETTER_AS]).and(progression).or([stoneWait]);
     return each((w) => w.or(stones), r);
   };
   const late = !a.songs && (a.open_door || a.door_song);
@@ -1457,8 +1492,8 @@ export function makeNeeds(C: Consts, T: Tables, inp: Inputs, streams: Streams,
     const temple_done = (d: string): Rule | null => {
       const hh = boss_heart(TEMPLE_BOSSES.get(d)!)!;
       let made = own_rule(hh, d, () => boss_need(d));
-      if (a.quests) made = eachN((w) => quest_need(w, d, true, deep), made);
-      if (a.songs) made = eachN((w) => song_need(w, d), made);
+      if (questRoutes) made = eachN((w) => quest_need(w, d, true, deep), made);
+      if (a.songs || fixedSongs) made = eachN((w) => song_need(w, d), made);
       made = skull_door(made === null ? null : step(made), hh, d);
       if (a.dampe_hookshot && hook_asks(d)) made = eachN((w) => hook_need(w), made);
       return late ? time_late(hh, d, made, PROGRESSION) : made;
@@ -1483,43 +1518,46 @@ export function makeNeeds(C: Consts, T: Tables, inp: Inputs, streams: Streams,
     if (stoneAreas.has(area) || area === "BottomOfTheWell") return !ENTRANCE_ADULT.includes(door);
     return DOOR_ADULT_AREAS.has(area) && who_does(area, door) === "child";
   };
-  const ageRules = P >= 69 && logic;
   // No Logic uses the same tracker requirements. Its fill shuffles the pool
   // directly and never consults the requirements (place.ts, unrestricted).
-  const toolGate = P >= 70;
-  const closedStones = (ageRules || toolGate) && !door_rules;
+  const closedStones = !door_rules;
   const adultTools = new FS([HOOK, LONG, BOW, IRON, "Item_Hammer", "Item_HoverBoot",
     "Item_Gauntlet_Silver", "Item_Gauntlet_Gold", "Item_Shield_Mirror", "Item_Arrow_Fire"]);
   // Reaching the pedestal does not require owning the sword. Fight rules supply it separately.
   // The ordinary closed Door still needs the song after all three stones.
   // With vanilla songs the moat supplies it, so do not ask the pool for it.
   const access = door_rules ? pedestal : a.songs ? new FS([_TIME]) : NONE_FS;
-  const adultAccess = a.ocarina ? ocarina_need(access) : access;
+  // A fixed Song of Time comes from the moat, but Link still has to play
+  // it. With instruments shuffled there may be none at the moat.
+  const adultAccess = a.ocarina ? ocarina_need(access, closedStones) : access;
   const adultWays = waysOf(adultAccess);
   // Closed keeps the story door. The first pull needs the three actual
   // stone routes and the song, never the sword that can be shuffled away.
-  if (toolGate && !door_rules && MASTER_SHUFFLED) {
+  if (!door_rules && MASTER_SHUFFLED) {
     const h = giftHash(c<Rec>("MASTER_GIFT").key as string);
     if (needs.get(h) != null) needs.set(h, closedStones ? each(w => w.or([stoneWait]), adultAccess) : adultAccess);
   }
   const markAdult = (n: Rule | null, h: string, at = areaFor(h)) => {
     const boss = bosses.get(h);
-    const area = boss ? boss_room.get(boss) ?? boss : at;
+    // The fixed lesson's stand-in represents the Tree boss. Its shuffled
+    // child room can require the whole child kit without requiring adulthood.
+    const roomBoss = songWait && h === SONG_WAIT_H ? deku[0] : boss;
+    const area = roomBoss ? boss_room.get(roomBoss) ?? roomBoss : at;
     const child = (area && childRoom(area)) ||
       (!grown(h, area) && maps.has(h) && checkAges(maps.get(h)!.a) === "C");
     // A child can collect a reward after an adult opens the route. Only
     // constrain the alternatives that actually use adult equipment.
     return eachN(w => {
-      if (toolGate && w.meets(adultTools)) {
+      if (w.meets(adultTools)) {
         if (closedStones) w = w.or([stoneWait]);
         return adultWays.some(route => w.sup(route)) ? w : andRules(w, adultAccess);
       }
       if (!closedStones || child || !w.sup(ADULT)) return w;
       const marked = w.or([stoneWait]);
-      return toolGate ? andRules(marked, adultAccess) : marked;
+      return andRules(marked, adultAccess);
     }, n);
   };
-  if (closedStones || toolGate) {
+  {
     mapNeeds((n, h) => markAdult(n, h));
     const kept = [...inp.every_skull].filter(([h]) => !joined.has(h));
     keptTokens = keptTokens.map(([n, t], i) => [markAdult(n, kept[i][0], kept[i][1][0]), t]);
@@ -1628,7 +1666,7 @@ export function makeNeeds(C: Consts, T: Tables, inp: Inputs, streams: Streams,
   const moat = [giftHash("song_time"), giftHash("ocarina_time")].filter(h => needs.get(h) != null);
   let bossCap = boss_need;
   let finish = (r: Rule | null): Rule | null => r;
-  if (moat.length || closedStones || (P >= 69 && logic && !a.songs)) {
+  if (moat.length || closedStones || (logic && !a.songs)) {
     const routes: Rule[] = [];
     for (const d of c<string[]>("STONE_DUNGEONS")) {
       const route = needs.get(stoneBosses.get(d)!);
@@ -1642,16 +1680,16 @@ export function makeNeeds(C: Consts, T: Tables, inp: Inputs, streams: Streams,
         routes.push(each(w => w.minus([stoneWait]), route));
         continue;
       }
-      if (!independent.length || (!toolGate && independent.length !== waysOf(route).length)) {
+      if (!independent.length) {
         // A Mixed draw can require the vanilla Song of Time before the
         // fight that awards a stone. Boss shuffle can move the fight too.
-        if (P >= 69 && late && a.entrances === 4) {
+        if (late && a.entrances === 4) {
           const name = d === "InsideTheDekuTree" ? "the Deku Tree" : d === JABU ? "Jabu-Jabu's Belly" : "Dodongo's Cavern";
           throw new NeedsStop("With songs off, reaching the boss of " + name + " requires its own stone.", true, false);
         }
         throw new Error("Stone boss depends on adult access: " + d);
       }
-      routes.push(toolGate ? either(independent) : route);
+      routes.push(either(independent));
     }
     const all = andRules(...routes);
     if (closedStones && logic) {
@@ -1670,15 +1708,26 @@ export function makeNeeds(C: Consts, T: Tables, inp: Inputs, streams: Streams,
     KING_ZORA = finish(KING_ZORA);
     for (const h of moat) needs.set(h, fit_rule(andRules(needs.get(h)!, ...routes)));
   }
-  if (toolGate || closedStones || (ageRules && late)) {
+  {
     const tracker = (r: Rule | null, h: string, area: string) => {
       const timed = late ? time_late(h, area, r, PROGRESSION) : r;
-      if (toolGate) return finish(fit_rule(markAdult(timed, h, area)));
-      return finish(closedStones ? markAdult(timed, h, area) : timed);
+      return finish(fit_rule(markAdult(timed, h, area)));
     };
     const skull = skull_asks, heart = heart_asks;
     skull_asks = (h, at = null) => tracker(skull(h, at), h, at ?? skulls.get(h)![0]);
     heart_asks = h => tracker(heart(h), h, lyingArea(h));
+  }
+  // With vanilla instruments the bridge supplies the first usable one.
+  // Apply this after combining routes, including adult access and the moat.
+  if (a.songs && !a.ocarina && !freeBridge) {
+    const bridge = c<Rec>("OCARINA_GIFT").need as FS;
+    const instrument = (r: Rule | null) => fit_rule(eachN(w => playsSong(w) ? w.or(bridge) : w, r));
+    mapNeeds(n => instrument(n));
+    keptTokens = keptTokens.map(([n,t]) => [instrument(n),t]);
+    KING_ZORA = instrument(KING_ZORA);
+    const skull = skull_asks, heart = heart_asks;
+    skull_asks = (h, at = null) => instrument(skull(h, at));
+    heart_asks = h => instrument(heart(h));
   }
   for (const id of fixedSkulls.keys()) {
     if (!needs.has(id)) throw new Error("Lost the rule for a fixed Skulltula");
@@ -1686,6 +1735,20 @@ export function makeNeeds(C: Consts, T: Tables, inp: Inputs, streams: Streams,
     needs.delete(id);
   }
   const fixedLight = zelda ? needs.get(lightId) ?? undefined : undefined;
+  const fixedQuests: Array<[Rule | null, string]> = [];
+  for (const id of keptGifts) {
+    const g = gifts.get(id)!;
+    if (!needs.has(id)) throw new Error("Lost fixed quest rule for " + g.key);
+    // With both rewards fixed, Saria can wait for a shuffled Tree
+    // behind the boulder. No rearrangement of items can move Darunia.
+    const rule = needs.get(id)!;
+    if (logic && !a.songs && g.key === "darunia" && rule &&
+        waysOf(rule).every(w => w.has(BR)) && !start_held((a.start ?? []) as string[]).has(BR)) {
+      throw new NeedsStop("Darunia's Bracelet is required to reach its own gift.", true, false);
+    }
+    fixedQuests.push([rule, g.item as string]);
+    gifts.delete(id);
+  }
   if (zelda) {
     if (!fixedLight) throw new Error("Missing fixed Light Arrows route");
     gifts.delete(lightId);
@@ -1694,7 +1757,7 @@ export function makeNeeds(C: Consts, T: Tables, inp: Inputs, streams: Streams,
   point("keys", needs);
   const lessonHashes = a.songs ? [...lessons.keys()] : [];
   const endings = a.dungeon_rewards ? REWARDS.map((g) => giftHash(g.key as string)) : [];
-  return { needs, fixedLight, progression: PROGRESSION, kingZora: KING_ZORA, counted, keptTokens, points, logic,
+  return { needs, fixedLight, fixedQuests, progression: PROGRESSION, kingZora: KING_ZORA, counted, keptTokens, points, logic,
     skullAsks: (h, at = null) => skull_asks(h, at), heartAsks: (h) => heart_asks(h),
     place: { spots, gifts, lessons: lessonHashes, endings, holds, lessonOnly: lesson_only, bossTags, smallTags, keySets: key_sets,
       doorOf: door_of, doorAccess: door_access, masterShuffled: MASTER_SHUFFLED, bossNeed: bossCap,

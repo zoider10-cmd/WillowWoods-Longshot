@@ -10,11 +10,11 @@ import { FAMILIES } from "../src/families.ts";
 import log from "longshot/log";
 import { cutSettings } from "../src/fixed.ts";
 import { optionsText, shopsOf, tablesAt, type LocalData } from "../src/pipe.ts";
-import { OLD_PLACEMENT } from "../src/maker.ts";
+import { NEW_PLACEMENT } from "../src/maker.ts";
 import { makeSeed as portMakeSeed } from "../src/port/pipeline/src/seed.ts";
 import { refWorld as world } from "./worldref.ts";
 import tables from "../data/tables.json" with { type: "json" };
-import { readTestVariants, rules64 } from "./rules.ts";
+import { readTestVariants, rules65 } from "./rules.ts";
 import { setFrameWait } from "../src/seedjobs.ts";
 import {
   ACTOR_REF, BOARD_DROP, SHOP_PARAM, SLICE_MS, pinShelves, slicer, addsOf, fitOf, heldShops, rowOf, shelfActorId, shelfFlag, shelfGameName, goodsEntry, placed, planShops, pyRound, shelfName, shelfStartFlags, shopDeclarations, turnOf,
@@ -501,8 +501,8 @@ export default {
       setFrameWait(() => game.frames(1));   // (the runner's seed jobs wait for its game's frames)
       await readTestVariants();   // (the cut's overworld variant, test/rules.ts)
       const settings = { ...cutSettings(), rando_shops: 1, rando_shop_shelves: 1 };
-      const data = { world, tables, placement: OLD_PLACEMENT, rules: rules64 } as unknown as LocalData;
-      const out = portMakeSeed(optionsText(settings), world as never, tablesAt(data, OLD_PLACEMENT), { seed: 11, crlf: false, placement: OLD_PLACEMENT });
+      const data = { world, tables, placement: 65, rules: rules65 } as unknown as LocalData;
+      const out = portMakeSeed(optionsText(settings), world as never, tablesAt(data, NEW_PLACEMENT), { seed: 11, crlf: false, placement: NEW_PLACEMENT });
       assert.equal(out.outcome, "made", out.message ?? "");
       const ss = shopsOf(out, data).shops!;
       assert.ok(ss && ss.shelves.length >= 40, `${ss?.shelves.length} shelves`);

@@ -91,7 +91,7 @@ const deku = [...moved.w.bosses].find(([, d]) => d === "InsideTheDekuTree")![0];
 if (waysOf(moved.made.needs.get(deku)!).every(w => w.has(moved.raw.BR as string))) errors.push("60150 Deku behind Well");
 
 for (const [door, songs, shuffled] of [[0, 3, 0], [0, 0, 0], [2, 0, 0], [0, 3, 1], [0, 0, 1], [2, 0, 1]]) {
-  const opts = { ...cutSettings(), rando_open_forest: 0, rando_open_door: door, rando_songs: songs,
+  const opts = { ...cutSettings(), rando_open_forest: 0, rando_open_door: door, rando_songs: songs, rando_ocarinas: Number(!!songs),
     rando_entrances: shuffled * 3, rando_boss_shuffle: shuffled };
   const on = observe69(15, opts);
   const off = observe69(15, { ...opts, rando_heart_pieces: 0 });

@@ -31,6 +31,7 @@ import { bottleState, LETTER } from "./bottles.ts";
 export { BOTTLE_BY_SAVE, bottleBySave } from "./bottles.ts";
 import { ask, seedJob } from "./seedjobs.ts";
 import { sendWorld } from "./worldstore.ts";
+import { trackerItemCount } from "./meter.ts";
 import { watchShelves } from "./shopsales.ts";
 import { pedestalDone } from "./pedestal.ts";
 import { byArea, chestFlag, giftFor, giftNotice, givesItem, holdsOf, isGift, readChecks, readHints, spoilerBlocks, spoilerParts, type Area, type Check, type Hint, type PageFiles } from "./checks.ts";
@@ -91,7 +92,7 @@ let inputs = 0, logicFor = -1, logicAt = 0;
 const logicMoved = new Set<string>();
 let tokenSteps: number[] = [];
 
-const MAGIC_ITEM = "Item_MagicMeter", MPMAX = "PlayerStatus.MPMax";
+const readCapacity = () => readFlag("PlayerStatus.MPMax");
 
 function readFlag(name: string): number | null {
   try { return flags.has(name) ? flags.get(name) : null; } catch { return null; }
@@ -131,7 +132,7 @@ function readItems(): void {
       } else if (item === "Item_Bottle_Milk") {
         // The full-progression rule tracks the pickup even after drinking it.
         n = readFlag("IsGet.Item_Bottle_Milk") ?? 0;
-      } else n = item === MAGIC_ITEM ? ((readFlag(MPMAX) ?? 0) >= 240 ? 1 : 0) : held(item) ?? 0;
+      } else n = trackerItemCount(item, readCapacity, held);
     } catch { n = 0; }
     n = logicCount(item, n, tokenSteps);
     if ((counts.get(item) ?? 0) !== n) { counts.set(item, n); inputs++; }
@@ -509,7 +510,7 @@ function Checks() {
 
 export interface Remake {
   seed: number; settings: Readonly<Record<string, number | string>>; gifts: readonly { key: string; item: string }[];
-  /** the placement the seed was made at (its plan's: maker.ts OLD_PLACEMENT when left out of it) */
+  /** the placement the seed was made at */
   placement: number;
   failTries?: Record<number, number>; budgetMs?: number;   // (tests only: worker.ts's)
 }

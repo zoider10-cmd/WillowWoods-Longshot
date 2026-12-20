@@ -87,7 +87,9 @@ export function placeStays(spots: PyMap<PlaceSpot>, which: number, keysMode: num
     const [, item, dungeon] = s;
     let why = s[3];
     if (!why && dungeon !== null && ((which === 1 && dungeon) || (which === 2 && !dungeon))) why = "not this Chests setting's";
-    if (!why && keysMode === 0 && dungeonItems.includes(item) && !loose.has(item)) why = "a dungeon's key, map or compass (Dungeon keys: Off)";
+    // Anywhere keys are tagged before this pass. Untagged Boss Keys and maps
+    // still belong in their original chests unless their own setting moves them.
+    if (!why && keysMode !== 1 && dungeonItems.includes(item) && !loose.has(item)) why = "a dungeon item kept in its original chest";
     if (why) stays.set(why, (stays.get(why) ?? 0) + 1);
     else pool.push(h);
   }

@@ -16,12 +16,12 @@ export const CHEST_SMALL: Readonly<Record<string, string>> = Object.fromEntries(
 /** Whether a chest holding `item` is made big (chest_major): a gating item of the seed's rules (PROGRESSION as main()
  *  made it for this seed: makeSeed's `progression`), a song, or magic. A dungeon item by its plain name is not (Way 1's
  *  rule: the rules count a key by its tag, not by the item). */
-export const KEY_CHESTS_FROM = 66;
-/** The seed's own facts for keys' chests: from KEY_CHESTS_FROM (the owner, 2026-12-13) a Boss Key is a big chest, and a
+
+/** The seed's own facts for keys' chests: a Boss Key is a big chest, and a
  *  key ring (a dungeon's small key with Key rings on) too; a seed made before is made again as it was. */
 export interface KeyChests { readonly placement: number; readonly keyrings: boolean }
 export function chestMajor(item: string, progression: ReadonlySet<string>, keys?: KeyChests): boolean {
-  if (keys && keys.placement >= KEY_CHESTS_FROM && (item.startsWith("Item_Dungeon_BossKey") || (keys.keyrings && item.startsWith("Item_Dungeon_SmallKey")))) return true;
+  if (keys && (item.startsWith("Item_Dungeon_BossKey") || (keys.keyrings && item.startsWith("Item_Dungeon_SmallKey")))) return true;
   return progression.has(item) || item.startsWith("Item_Melody_") || item === "Item_MagicMeter" || item === "Item_FairyBless_MPDouble";
 }
 

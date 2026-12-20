@@ -45,12 +45,14 @@ export function startBools(s: Readonly<Record<string, number | string>>): Record
   if (s.rando_open_deku) out["KokiriForest_Npc_Kokiri_Mido_Child_Blocker"] = false;
   if (s.rando_open_forest) out["KokiriForest_Npc_Kokiri_007_Child_Blocker_00"] = false;
   out["HyruleField_ArriveEntrance"] = true;            // FIELD_CLOCK
-  // CLOCK_FREE (bug 58): 0020 is Impa's send-off. Keep the original clock
-  // workaround for Open and By song. Closed must see the full Zelda chain.
-  // DoorOfTime Step01 plays it. Get_StoneOfWater (424), Npc_Hylia_043_Child
-  // (43) and Npc_Hylia_Soldier_008_Child (54, 137) also read this flag.
+  // CLOCK_FREE (bug 58): allow night before Impa for every Door setting.
+  // Her second conversation can still send Link into the field with this flag set.
+  // Leave the meeting, lesson, escape and moat events to the Closed story.
+  // DoorOfTime Step01 plays it. Npc_Hylia_043_Child (43) and
+  // Npc_Hylia_Soldier_008_Child (54, 137) query the flag. Get_StoneOfWater
+  // (424) only references a similarly named voice cue.
   const closed = Number(s.rando_open_door) === 0;
-  if (!closed) out["HavePlayedEvent.Dm_HrlField_0020"] = true;
+  out["HavePlayedEvent.Dm_HrlField_0020"] = true;
   out["#7be57cb0"] = true;                              // DPAD_HUD
   out["#2e315eb6"] = true;                              // MINIMAP
   out["HavePlayedGetEvent.Item_Arrow_Normal"] = true;   // SHUFFLED_FIRSTS

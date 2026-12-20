@@ -28,7 +28,11 @@ const bars = (game: FakeGame) => texts(game).filter((t) => /^\|*\.*$/.test(t.tex
 const numbers = (game: FakeGame) => texts(game).filter((t) => /^\d+$/.test(t.text));
 
 /** The mod up, its health bars and damage numbers listening, Link in play. */
-async function inPlay(game: FakeGame): Promise<void> {
+async function inPlay(game: FakeGame, enable = true): Promise<void> {
+  if (enable) {
+    game.setSetting("health_bars", true);
+    game.setSetting("damage_numbers", true);
+  }
   await game.start();
   game.enterMap("test-field").setPlayer({ life: 12, maxLife: 12 });
   await game.waitFor(() => has(game, /^damage numbers: (on|off)/), 900);
@@ -47,6 +51,13 @@ async function hit(game: FakeGame, key: string, type: string, most: number, amou
 }
 
 export default {
+  "health: a fresh profile has neither bars nor numbers": {
+    fake: true, run: async (game, assert) => {
+      await inPlay(game, false);
+      assert.ok(has(game, /^health bars: off/));
+      assert.ok(has(game, /^damage numbers: off/));
+    },
+  },
   "health: pure: enemies and bosses alone get a bar or a number, never a pot, a rock or a cracked wall (bug 134)": (_game, assert) => {
     assert.ok(isFoe("Enemy_Dekubaba") && isFoe("Enemy_DungeonBoss_Gohma") && isFoe("Enemy_MiddleBoss_DarkLink"));
     assert.ok(!isFoe("WallCrack") && !isFoe("Obj_Pot_A_01") && !isFoe("Obj_LiftRock_A_01") && !isFoe("Player"));
@@ -94,8 +105,8 @@ export default {
   "health: an enemy hit by Link: a small bar over it and its damage number, rising and gone; a pot hit gets neither": {
     fake: true, run: async (game, assert) => {
       await inPlay(game);
-      assert.ok(has(game, /^health bars: on/), "the bars on by default");
-      assert.ok(has(game, /^damage numbers: on/), "the numbers on by default");
+      assert.ok(has(game, /^health bars: on/), "bars explicitly enabled");
+      assert.ok(has(game, /^damage numbers: on/), "numbers explicitly enabled");
       await hit(game, "pot", "Obj_Pot_A_01", 4, 1);
       await game.frames(3);
       assert.equal(texts(game).length, 0, "nothing over a pot (bug 134): " + JSON.stringify(texts(game)));

@@ -1,5 +1,4 @@
-// The real seed maker: branch pipeline's makeSeed (the TS port of rando_seed.py at placements 64 and 65; a new seed at 65,
-// maker.ts NEW_PLACEMENT, a stored one at its plan's, each in a worker of its own placement: workerFile), run in the worker
+// The real seed maker uses only the current placement and requires the caller to name it. It runs in a worker
 // (a seed takes 0.25-3.7 s in QuickJS: over the content module's 1 s, inside a worker message's 10 s). Its inputs: the
 // slim world (the map files' actors), read by the entry from the player's own game at run time and handed to the worker
 // (C1: src/worldread.ts, src/worldstore.ts, serve.ts), and the tool's rule tables, mod/data/tables.json and the rules, made
@@ -10,10 +9,10 @@ import { makeSeed, shelfFlags } from "./port/pipeline/src/seed.ts";
 import type { World } from "./port/pipeline/src/front.ts";
 import type { Resume, Tables } from "./port/pipeline/src/seed.ts";
 import { DROP_KEY } from "./plan.ts";
-import { GIFTS, SCRUBS, PEDESTAL_GIFT, giftHash } from "./gifts.ts";
-import { GIFTS_OUT } from "./fixed.ts";
+import { GIFT_BY_KEY, PEDESTAL_GIFT, giftHash } from "./gifts.ts";
+import { excludedGifts } from "./fixed.ts";
 import { lessonAt } from "./songs.ts";
-import { OLD_PLACEMENT, type SeedRequest, type SeedResult } from "./maker.ts";
+import { NEW_PLACEMENT, type SeedRequest, type SeedResult } from "./maker.ts";
 import type { RaceInfo } from "./race.ts";
 import { seedWords, wordsConsts } from "./words.ts";
 import { pageFiles } from "./checks.ts";
@@ -24,7 +23,7 @@ import { seedShops } from "./shops.ts";
 import { kindsOf } from "./chestsize.ts";
 import { PLAIN_KINDS, namedItem, pageIds, ringsOfText, type KeySpot, type KeysPlan } from "./keys.ts";
 
-/** A placement's dungeon and overworld rule tables (ruleTableFiles: data/rules64.json, data/rules65.json); tables.json has
+/** A placement's dungeon and overworld rule tables (ruleTableFiles: data/rules65.json); tables.json has
  *  the rest, the same at both. */
 export type PlacementRules = Pick<Tables["rules"], "dungeon" | "overworld">;
 
@@ -33,7 +32,8 @@ export interface LocalData { tables: Tables; world: World; placement: number; ru
 
 /** The tables a seed of `placement` is made with (the data's own placement alone: maker.ts workerFile). */
 export function tablesAt(data: LocalData, placement: number): Tables {
-  if ((placement >= 65 ? 65 : placement) !== data.placement) throw new Error(`placement ${placement}: this worker makes ${data.placement} (maker.ts workerFile)`);
+  if (placement !== NEW_PLACEMENT) throw new Error('Unsupported placement ' + placement + '. Choose a new seed.');
+  if (data.placement !== 65) throw new Error(`placement ${placement}: this worker makes ${data.placement} (maker.ts workerFile)`);
   if (!data.rules) throw new Error(`no rule tables of placement ${placement} on this PC (mod/data/rules${placement}.json: tools/make_local.ts makes it)`);
   return { ...data.tables, rules: { ...data.tables.rules, ...data.rules } };
 }
@@ -58,9 +58,10 @@ export function startItems(text: string | null | undefined): [string, string | n
 /** A seed by makeSeed: its gives split into the chests (by the world's files: [file, id, item, own]) and the gifts;
  *  or, when place() reached the deadline, { slow } to ask again with. */
 export function pipelineSeed(req: SeedRequest, data: LocalData, slicing: Slicing = {}): SeedResult | { slow: Resume; message: string } {
-  const placement = req.placement ?? OLD_PLACEMENT;
-  const settings = placement < 66 ? { ...req.settings, rando_songs: 0 } : req.settings;
-  const out = makeSeed(optionsText(settings), data.world, tablesAt(data, placement), { seed: req.seed, crlf: false, giftsOut: Object.keys(GIFTS_OUT),
+  const placement = req.placement;
+  if (placement === undefined) throw new Error("Unsupported placement (missing). Choose a new seed.");
+  const settings = req.settings;
+  const out = makeSeed(optionsText(settings), data.world, tablesAt(data, placement), { seed: req.seed, crlf: false, giftsOut: excludedGifts(settings),
     placement, ...slicing });
   if (out.outcome === "slow" && out.resume) return { slow: out.resume, message: out.message ?? "" };
   // (a stopped seed's message is Python's own words, stop_advice's at the end: the entry shows them to the player)
@@ -76,17 +77,19 @@ export function pipelineSeed(req: SeedRequest, data: LocalData, slicing: Slicing
       where.set(a.h, list);
     }
   }
-  const giftOf = new Map([...GIFTS, ...SCRUBS].map((g) => [giftHash(g.key), g.key] as const));
-  const free = placement >= 69 && out.front?.a.no_logic;
-  const hasLessons = placement >= 66 && out.front?.a.songs === 2;
-  if (hasLessons && !free && !out.lessonSafe) throw new Error("Songs anywhere: missing lesson flag rules");
+  const giftOf = new Map([...GIFT_BY_KEY.values()].map((g) => [giftHash(g.key), g.key] as const));
+  const free = !!out.front?.a.no_logic;
+  const hasLessons = out.front?.a.songs === 2;
+  const hasEvents = hasLessons || !!out.front?.a.ocarina;
+  const needsSafeItems = hasLessons || !!out.front?.a.magic;
+  if (needsSafeItems && !free && !out.lessonSafe) throw new Error("Missing safe items for lessons or fountains");
   const pedestalAt = giftHash(PEDESTAL_GIFT);
   let pedestal: string | null = null;
   // (Chest size matches contents: each chest's actor by its item, the seed's PROGRESSION: chestsize.ts)
   const sizes = Number(req.settings.rando_chest_size ?? 0) !== 0;
   if (sizes && !out.progression) throw new Error("makeSeed gave no progression: chest sizes cannot be decided");
   const kinds = sizes ? kindsOf(data.world, out.decisions.gives, new Set(out.progression ?? []),
-    { placement, keyrings: Number(req.settings.rando_keyrings ?? 0) !== 0 }) : new Map<string, string>();
+    { placement, keyrings: !!out.front?.a.keyrings }) : new Map<string, string>();
   const chests: ([string, string, string, string] | [string, string, string, string, string])[] = [], gifts: [string, string][] = [], notes: string[] = [...out.notes];
   const unknown: string[] = [];
   const shops = shopsOf(out, data);
@@ -94,7 +97,7 @@ export function pipelineSeed(req: SeedRequest, data: LocalData, slicing: Slicing
   for (const [h, item] of out.decisions.gives) {
     if (shelfAt.has(h)) continue;   // (a shelf's: stage D, shops.ts)
     if (h === pedestalAt) { pedestal = free ? namedItem(item, new Map(out.decisions.owners).get(h)) : item; continue; }   // (Shuffle the Master Sword: the first trip's, pedestal.ts)
-    if (hasLessons && lessonAt.has(h)) continue;
+    if (hasEvents && lessonAt.has(h)) continue;
     const key = giftOf.get(h);
     if (key) { gifts.push([key, item]); continue; }
     const at = where.get(h);
@@ -106,7 +109,7 @@ export function pipelineSeed(req: SeedRequest, data: LocalData, slicing: Slicing
   }
   if (free && unknown.length) throw new Error(`No Logic: no reward route for ${unknown.length} locations`);
   if (unknown.length) notes.push(`${unknown.length} gives the mod has no place for (left as the game has them): ${unknown.slice(0, 6).join(" ")}`);
-  const keys = keysOf(out.decisions, out.files ?? {}, { chest: (h) => where.has(h), gift: (h) => (free && h === pedestalAt) || giftOf.has(h) || (hasLessons && lessonAt.has(h)), shelf: (h) => shelfAt.has(h) });
+  const keys = keysOf(out.decisions, out.files ?? {}, { chest: (h) => where.has(h), gift: (h) => (free && h === pedestalAt) || giftOf.has(h) || (hasEvents && lessonAt.has(h)), shelf: (h) => shelfAt.has(h) });
   if (keys) {
     const lost = keys.n.filter(([, , k]) => k === "x");
     if (free && lost.length) throw new Error(`No Logic: missing ${lost.length} dungeon item destinations`);
@@ -116,7 +119,7 @@ export function pipelineSeed(req: SeedRequest, data: LocalData, slicing: Slicing
   if (out.tries) notes.push(`arrangement ${out.tries} made (${out.retries.join("; ")})`);
   notes.push(`stamp: ${out.decisions.stamp}`);
   return { maker: "makeSeed", gives: out.decisions.gives, notes, chests, gifts, ms: out.ms,
-    ...(free ? { giftIds: out.giftIds } : {}), ...(hasLessons ? { lessonSafe: out.lessonSafe ?? [] } : {}), ...(pedestal ? { pedestal } : {}),
+    ...(free ? { giftIds: out.giftIds } : {}), ...(needsSafeItems ? { lessonSafe: out.lessonSafe ?? [] } : {}), ...(pedestal ? { pedestal } : {}),
     start: startItems(out.files?.["start_items.txt"]), ...(out.front?.a.dampe_hookshot ? { race: raceInfo(data.tables.consts) } : {}),
     words: seedWords(wordsConsts(data.tables.consts), out.decisions.hints, new Map(out.decisions.gives), out.front?.a ?? {}),
     page: pageFiles(out.files), ...shops, ...(keys ? { keys } : {}), drops: dropsOf(data.tables.consts, data.world, out.decisions, new Map(req.dropPins ?? []), keys?.r), ...(out.decisions.behind.length || out.decisions.fights.length ? { doors: doorsSeed(out, data.tables.consts) } : {}) };

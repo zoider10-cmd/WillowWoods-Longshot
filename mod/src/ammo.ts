@@ -44,6 +44,12 @@ const BAG_PRIZES = new Map<string, [string, number]>([
   ["Item_NutBag_Medium", ["Item_DekuNut", 30]], ["Item_NutBag_Large", ["Item_DekuNut", 40]],
 ]);
 
+/** Only these two first bags hang in the chest scene. Their ammunition
+ * creates the native Small bag and has a working pickup scene. */
+export function chestAmmo(bag: string): readonly [string, number] | undefined {
+  return bag === "Item_StickBag_Small" || bag === "Item_NutBag_Small" ? BAG_PRIZES.get(bag) : undefined;
+}
+
 /** The settings, from the seed's (fixed.ts): a mode other than 1 or 2 is off. */
 export function ammoWanted(settings: Readonly<Record<string, number | string>>): Ammo {
   const mode = Number(settings.rando_ammo_pickups ?? 0);
@@ -107,7 +113,11 @@ export const GAME_IO: AmmoIO = {
 let started = false;
 
 /** Starts the settings that are on. Once a session (its listeners are not added twice). */
-export function startAmmo(q: Ammo, io: AmmoIO = GAME_IO): void {
+export function bagFillKey(seed: string, bag: string): string {
+  return "bag-fill:" + seed + ":" + bag;
+}
+
+export function startAmmo(q: Ammo, seed: string, io: AmmoIO = GAME_IO): void {
   if (started) return;
   started = true;
   const mode = q.ammoPickups;
@@ -144,7 +154,7 @@ export function startAmmo(q: Ammo, io: AmmoIO = GAME_IO): void {
       if (count === null || count < 0 || count >= capacity) return;
       // The game's grant queue can replay an unsaved bag on reload. Its fill belongs
       // to the same save and can only be awarded once per tier.
-      give(item, capacity - count, "bag prize", `bag-fill:${e.item}`);
+      give(item, capacity - count, "bag prize", bagFillKey(seed, e.item));
     });
   });
   if (mode || q.rupeeFill) {

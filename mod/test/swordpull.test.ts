@@ -40,7 +40,7 @@ export default {
       const st = { mode: "play", age: "child", loading: false, map: "Market_Child" };
       const pull = new SwordPull({state: () => st, storyStep: () => step, travel: async () => {
         count++;
-        return {done:true};
+        return {done:true, why:null};
       }});
       const tick = async (a: boolean) => {
         game.input.setPad({ buttons: { a } });

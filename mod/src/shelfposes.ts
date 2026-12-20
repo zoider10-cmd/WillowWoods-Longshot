@@ -1,6 +1,7 @@
 // #299. Only pose our generated shelves. Longshot keeps the pose until the actor
 // goes away, so there is no need to scan the map or write the pose each frame.
-import { list, poseBone, removed, spawned, type Actor } from "longshot/actors";
+import { list, poseBone, removed, spawned } from "longshot/actors";
+type Actor = ReturnType<typeof list>[number]["actor"];
 import { state, update } from "longshot/game";
 import log from "longshot/log";
 import { MOD_ID } from "./fixed.ts";

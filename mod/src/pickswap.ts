@@ -1,4 +1,4 @@
-import { grantPrize as grant } from "./holders.ts";
+import { grantPrize as grant, grantResolved } from "./holders.ts";
 // Stage B: a Gold Skulltula's pick-up taken gives the seed's item. Each pick-up is an item() of the mod's own, a copy of
 // the token (declare_drops.ts): when Link takes one, the pouch adds it under its own name, and once its get scene is
 // over it is taken back and the seed's item granted. Its pouch names the item itself as what the pouch adds
@@ -16,7 +16,7 @@ import log from "longshot/log";
 import { startLooseLift } from "./loosespin.ts";
 import { LOOKS_DONE, LookTakes, PAY_AFTER, type LookPlace } from "./lookswap.ts";
 import { afterBagRemoval, levelForFind, resolveFound } from "./progressive.ts";
-import { familyOf, tierOf } from "./families.ts";
+import { familyOf, level, tierOf } from "./families.ts";
 import { banner } from "./swaps.ts";
 import { grantCount, isNamed } from "./keys.ts";
 import { bagPickup, skullFindLevel, standInNotice, standInOf } from "./drops.ts";
@@ -80,12 +80,41 @@ export function startPickSwaps(items: readonly string[], looks: readonly string[
   startLooseLift(looks, places, liftWrites);
   let checkNames = true;
   save.loaded.on(() => { checkNames = true; });
-  const owed: { name: string; count: number; item: string; at: number; before?: number; removal?: string; ready?: () => boolean }[] = [];
+  const owed: { name: string; count: number; item: string; at: number; before?: number; removal?: string; ready?: () => boolean; behind?: string }[] = [];
   let frame = 0;
   // A grant may finish after another pickup was queued. Consult its tier at
   // payment, not at pickup. A late promise must never affect a different save.
   let confirmed = new Map<number, number>();
-  let delivering = new Set<number>();
+  let delivering = new Map<number, string>();
+  // Longshot journals the delivery in flight, but hasn't seen the pickups
+  // waiting behind it. Remember only those, in this slot's mod data.
+  const waitingKey = "waitingPickups";
+  function keepWaiting() {
+    const rows = owed.filter(o => o.behind).map(o => ({
+      name: o.name, item: o.item, behind: o.behind, source: sources[pickOf(o.name)!] ?? "",
+    }));
+    try { save.set(waitingKey, JSON.stringify({ seed, rows })); }
+    catch (e) { log.warn("pick-ups: cannot store waiting pickups: " + String(e)); }
+  }
+  function restoreWaiting() {
+    try {
+      const raw = save.get(waitingKey);
+      if (typeof raw !== "string") return;
+      const data = JSON.parse(raw);
+      if (data?.seed !== seed || !Array.isArray(data.rows)) return;
+      const seen = new Set<number>();
+      for (const row of data.rows) {
+        if (typeof row?.name !== "string" || typeof row.behind !== "string") continue;
+        const index = pickOf(row.name);
+        if (index === null || !items[index] || items[index] !== row.item || seen.has(index) ||
+            (sources[index] ?? "") !== row.source || familyOf(row.behind) < 0 ||
+            familyOf(row.behind) !== familyOf(row.item)) continue;
+        seen.add(index);
+        owed.push({ name: row.name, item: row.item, count: 1, at: frame, behind: row.behind, before: tierOf(row.behind) + 1 });
+      }
+    } catch (e) { log.warn("pick-ups: cannot restore waiting pickups: " + String(e)); }
+  }
+  restoreWaiting();
   const takes = looks.length ? new LookTakes({
     seed, places, items: looks,
     load: () => { try { return save.get(LOOKS_DONE); } catch { return null; } },
@@ -95,7 +124,7 @@ export function startPickSwaps(items: readonly string[], looks: readonly string[
       // (Progressive items: the family's next, progressive.ts; the look's get scene named the piece, so the banner)
       const give = resolveFound(item);
       if (!give) { log.info(`looks: ${item} (${key}): nothing more of its family to give`); confirm?.(); return; }
-      void grant(give, opts(give, key)).then((r) => {
+      void grantResolved(give, opts(give, key)).then((r) => {
         log.info(`looks: ${give} (${key}): ${String(r)}`);
         finishLook(r, give, item, confirm, banner);
       },
@@ -111,7 +140,7 @@ export function startPickSwaps(items: readonly string[], looks: readonly string[
     try { map = state().map; } catch { map = null; }
     return { map, link: player.state()?.position ?? null };
   };
-  save.loaded.on(() => { confirmed = new Map(); delivering = new Set(); owed.length = 0; takes?.reload(); });
+  save.loaded.on(() => { confirmed = new Map(); delivering = new Map(); owed.length = 0; restoreWaiting(); takes?.reload(); });
   if (takes) {
     // (a look made again, a map reload: taken out when its place is done in this save)
     spawned.on((e) => {
@@ -129,7 +158,9 @@ export function startPickSwaps(items: readonly string[], looks: readonly string[
     if (item === undefined) return;
     if (!item) { log.warn(`pick-ups: ${e.item} taken, which the plan has no item for`); return; }
     // (Progressive items: what Link had of the item's family before the take, for the tier it gives: progressive.ts)
-    owed.push({ name: e.item, count: e.count, item, at: frame, before: levelForFind(item) });
+    const behind = delivering.get(familyOf(item));
+    owed.push({ name: e.item, count: e.count, item, at: frame, before: levelForFind(item), behind });
+    if (behind) keepWaiting();
     log.info(`pick-ups: ${e.item} taken (${e.reason}): ${item} owed`);
   });
   update.on(() => {
@@ -159,7 +190,13 @@ export function startPickSwaps(items: readonly string[], looks: readonly string[
     //  #3644, so the pick-up is taken back by what is held then, and remove()'s answer is only said)
     // Do not choose the next tier until the preceding pickup resolves.
     // A slow save must not block an unrelated family.
-    const next = owed.findIndex(o => !delivering.has(familyOf(o.item)));
+    const next = owed.findIndex(o => {
+      const f = familyOf(o.item);
+      if (delivering.has(f)) return false;
+      if (!o.behind) return true;
+      const target = tierOf(o.behind) + 1;
+      return (confirmed.get(f) ?? 0) >= target || level(f, k => held(k) ?? 0) >= target;
+    });
     if (next < 0 || frame - owed[next].at < PAY_AFTER) return;
     const ready = owed[next].ready;
     if (ready && !ready()) return;
@@ -189,12 +226,23 @@ export function startPickSwaps(items: readonly string[], looks: readonly string[
     const family = familyOf(o.item);
     const session = confirmed;
     const give = resolveFound(o.item, skullFindLevel(o.item, o.before, session.get(family)));
-    if (!give) { log.info(`pick-ups: ${o.item} for ${o.name}: nothing more of its family to give (${held_})`); return; }
+    if (!give) {
+      if (o.behind) keepWaiting();
+      log.info(`pick-ups: ${o.item} for ${o.name}: nothing more of its family to give (${held_})`); return;
+    }
     const index = pickOf(o.name);
     if (index === null) return;
     const key = `skull:${seed}:${sources[index] || index}`;
     const pending = delivering;
-    if (family >= 0) pending.add(family);
+    if (family >= 0) {
+      pending.set(family, give);
+      let changed = !!o.behind;
+      for (const later of owed) if (familyOf(later.item) === family) {
+        later.behind = give;
+        changed = true;
+      }
+      if (changed) keepWaiting();
+    }
     void earnedPickup(give, opts(give, key), givePickup).then((r) => {
       pending.delete(family);
       log.info(`pick-ups: ${give} for ${o.name}: ${String(r)} (${held_})`);

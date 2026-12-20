@@ -13,24 +13,19 @@ import type { SeedShops } from "./shops.ts";
 /** A placement with a drop as read in the game: its id, actor and the item it holds there. */
 export interface ChestFact { readonly id: string; readonly actor: string; readonly item: string }
 
-/** The placement a new seed is made at (the seed maker's PLACEMENT, Hookshot 1205fdc0: 65), and the one of a stored plan
- *  without `pl` (every plan made before placement 65 came: 64). A stored seed is made again at its own. */
 import { NEW_PLACEMENT } from "./fixed.ts";
 export { NEW_PLACEMENT };
-export const OLD_PLACEMENT = 64;
 
-/** The worker that makes a seed of `placement`: each loads its own placement's rule tables alone (both in one worker, with
- *  the world and the rest, are more than a mod's 64 MB beside its entry's). */
 export function workerFile(placement: number): string {
-  if ([65, 66, 67, 68, 69, NEW_PLACEMENT].includes(placement)) return "src/worker.ts";
-  if (placement === OLD_PLACEMENT) return "src/worker64.ts";
-  throw new Error(`placement ${placement}: not made by this mod (${OLD_PLACEMENT}, 65, 66, 67, 68, 69 and ${NEW_PLACEMENT} are)`);
+  if (placement !== NEW_PLACEMENT) throw new Error(
+    "Unsupported placement " + placement + ". Choose a new seed for placement " + NEW_PLACEMENT + ".");
+  return "src/worker.ts";
 }
 
 export interface SeedRequest {
   readonly seed: number;
   readonly settings: Readonly<Record<string, number | string>>;
-  /** the placement (makeSeed's; left out: OLD_PLACEMENT) */
+  /** required for real seeds, optional for stand-ins */
   readonly placement?: number;
   readonly chests: readonly ChestFact[];
   /** tests only: the test pins, a Gold Skulltula's or lying piece's hash and its item over the seed's (drops.ts dropsOf) */

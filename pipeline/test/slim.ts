@@ -1,3 +1,4 @@
+import { NEW_PLACEMENT } from "../../mod/src/placement.ts";
 // Make a QuickJS fixture of one seed (pipeline/test/run_quickjs.py): a mod's heap is 64 MB, so the fixture keeps the
 // world's actors the seed maker reads (slimWorld), of the overworld table the variants this seed's settings read, of
 // the pots' tables their pots' ids, and the record. The seed is checked here first, in Node, from the same fixture.
@@ -13,7 +14,7 @@ import { readTables } from "./node.ts";
 import { checkRecord } from "./check.ts";
 
 const [constsPath, rando, worldPath, recPath, outPath] = process.argv.slice(2);
-const tables = readTables(constsPath, rando, JSON.parse(readFileSync(recPath, "utf-8")).placement ?? 64);
+const tables = readTables(constsPath, rando, JSON.parse(readFileSync(recPath, "utf-8")).placement ?? NEW_PLACEMENT);
 const consts: Record<string, unknown> = {};
 for (const [k, v] of Object.entries(tables.consts)) consts[k] = decode(v);
 const world = slimWorld(consts, JSON.parse(readFileSync(worldPath, "utf-8")) as World);

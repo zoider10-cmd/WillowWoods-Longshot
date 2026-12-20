@@ -1,4 +1,4 @@
-import { grantPrize as grant } from "./holders.ts";
+import { grantResolved as grant } from "./holders.ts";
 // Shuffle the Master Sword (rando_master_sword 1, the owner's setting; rando_seed.py MASTER_GIFT 12610): the sword is an
 // item of the shuffle and the first trip through time a check, the pedestal's. No placement of the game's gives it (a gift
 // of the first trip), so no reward rule can give its item. Ported from the willow-woods mod's src/pedestal.ts
@@ -48,7 +48,7 @@ export interface PedestalIo {
   /** what the trip left in Link's hands, for the log (the sword slots) */
   holds?(): string;
   nearSword?(map: string): boolean;
-  swordCount?(): number;
+  swordCount?(): number | null;
   weapon?(): string | null;
   clearSword?(): void;
 }

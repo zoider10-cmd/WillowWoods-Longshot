@@ -37,7 +37,7 @@ export function writeRules(placement: number, rules: Rules, into = DATA): void {
 }
 
 if (process.argv[1]?.replace(/\\/g, "/").endsWith("tools/split_rules.ts")) {
-  for (const placement of [64, 65]) {
+  for (const placement of [65]) {
     const path = join(DATA, `rules${placement}.json`);
     const text = existsSync(path) ? readFileSync(path, "utf-8") : "null";
     const rules = JSON.parse(text);

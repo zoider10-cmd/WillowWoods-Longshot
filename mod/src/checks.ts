@@ -325,7 +325,7 @@ export const ITEM_NAMES: Readonly<Record<string, string>> = {
   Item_Arrow_Fire: "Fire Arrows", Item_Arrow_Ice: "Ice Arrows", Item_Arrow_Light: "Light Arrows", Item_Arrow_Normal: "Arrows",
   Item_BombBag_Small: "Bomb Bag", Item_BombBag_Medium: "Big Bomb Bag", Item_BombBag_Large: "Biggest Bomb Bag",
   Item_BombBundle_Small: "Bombs", Item_Bomb: "Bombs", Item_Bombchu: "Bombchus",
-  Item_BombchuBundle_Small: "Bombchus (5)", Item_BombchuBundle_Large: "Bombchus (10)",
+  Item_BombchuBundle_Small: "Bombchus (5)", Item_BombchuBundle_Large: "Bombchus (20)",
   Item_Bottle: "Bottle", Item_Bottle_Fairy: "Bottle with a Fairy", Item_Bottle_Letter: "Ruto's Letter", Item_Bottle_Milk: "Bottle with Milk",
   Item_BulletBag_Small: "Bullet Bag (30)", Item_BulletBag_Medium: "Bigger Bullet Bag (40)", Item_BulletBag_Large: "Biggest Bullet Bag (50)",
   Item_DekuNut: "Deku Nut", Item_DekuSeed: "Deku Seeds", Item_DekuStick: "Deku Stick", Item_DekuStickBundle_Small: "Deku Sticks",

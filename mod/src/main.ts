@@ -19,18 +19,19 @@ import log from "longshot/log";
 import { ClaimError, has } from "longshot";
 import { running, self as modsSelf } from "longshot/mods";
 import { MOD_ID, chosenSettings, encodeOptions, savedSettings, seedSummary, cutSettings, fnv1a, settingsStamp } from "./fixed.ts";
-import { heldOcarina, lessonId, lessonRoutes, songChecks, songPatches, songPlan } from "./songs.ts";
+import { heldOcarina, lessonId, lessonRoutes, needsLessonChecks, songChecks, songFlows, songPlan } from "./songs.ts";
 import { HOOK_PRIZE, RACE_ON, RACE_WON, modWord, raceFlowHeld, racePrize, raceQuestions, type RacePlan } from "./race.ts";
 import { FP } from "./fp.ts";
 import BASE_TYPED from "../data/fixes_typed.json" with { type: "json" };
 import FIXES_MADE from "../data/fixes.json" with { type: "json" };
 import { sarcFile } from "./mapfile.ts";
-import { nightFiles, checkNightPaths, checkNightMap, Byml, FNV_START, fnvPart, doorMaps, fixesMadeFor, same } from "./fixcheck.ts";
+import { nightFiles, checkNightPaths, checkNightMap, Byml, FNV_START, fnvPart, doorMaps, fixesMadeFor, same,
+  swordPatch, restrictedSwordsServed } from "./fixcheck.ts";
 import { rowsHeld, type RowOp } from "./rowcheck.ts";
 import { drive, driveTargets } from "./drive.ts";
 import { GIFT_BY_KEY, PEDESTAL_GIFT, giftHash, giftRules, giftsFor } from "./gifts.ts";
 import { findFlags, formulaSets, formulasHeld, startBools, startInts, valuesAt } from "./flags.ts";
-import { NEW_PLACEMENT, OLD_PLACEMENT, workerFile, type SeedResult } from "./maker.ts";
+import { NEW_PLACEMENT, workerFile, type SeedResult } from "./maker.ts";
 import { ask, seedJob } from "./seedjobs.ts";
 import { keptWorld, readAndKeep, sendWorld } from "./worldstore.ts";
 import { actorIndex, dropsByName, giftSwapOf, pickupId, piecesSwapped, planDrops } from "./drops.ts";
@@ -53,6 +54,7 @@ import { startWheel } from "./wheel.ts";
 import { cwDrive } from "./cwdrive.ts";
 import { textDeclarations } from "./texts.ts";
 import { startTracker } from "./tracker.tsx";
+import { startMagic } from "./magic.ts";
 import { giftTicks, keepPage, startChecks, trackLessons } from "./checkspage.tsx";
 import { startHealth } from "./health.ts";
 import { startVisited } from "./visited.ts";
@@ -74,6 +76,7 @@ import { startShelfPoses } from "./shelfposes.ts";
 import { checkShops, shopPlan, shopTargets } from "./shopentry.ts";
 import { pinShelves, shelfFlag, shelfStartFlags, slicer } from "./shops.ts";
 import type { Grown } from "./grown.ts";
+import { POUCH, additions, baseStamp, baseRows, pouchRows, verifyCopies } from "./pouchcopies.ts";
 import { scenePatches, verifyFixAsset } from "./fixassets.ts";
 import { buyDrive } from "./buydrive.ts";
 import { shopsInForce } from "./shopsales.ts";
@@ -100,8 +103,13 @@ const COPIES: Readonly<Record<string, { id: string; from: string; rename: [strin
 };
 
 const nextSettings = () => chosenSettings(id =>
-  id === "preset" && settings.get("resetSeedOptions") === true ? 4 : settings.get(id), settings.get("noLogic") === true);
-const STAMP = settingsStamp(nextSettings());
+  // Keep Magic hidden until the meter and fountain handover work in game.
+  id === "shuffleMagic" ? false : id === "preset" && settings.get("resetSeedOptions") === true ? 4 : settings.get(id as Parameters<typeof settings.get>[0]), settings.get("noLogic") === true);
+// Keep the entry alive to explain an invalid combination on screen.
+let settingsError = "";
+let STAMP = "";
+try { STAMP = settingsStamp(nextSettings()); }
+catch (error) { settingsError = error instanceof Error ? error.message : String(error); }
 // The pre-game content module can only read restart settings. Keep its
 // seed intact while the mod is running, including currently unused rows.
 if (has("settings.setLocked")) {
@@ -125,10 +133,7 @@ const isWanted = (p: Plan | null): p is Plan => !!p && p.seed === wantedSeed() &
 
 /** The plan the content module applied at this start (read once: a later set is the next start's). */
 const applied = storedPlan();
-const storedSettings = savedSettings(applied?.pl ?? OLD_PLACEMENT, applied?.nl === true, applied?.options);
-// An early placement 66 plan may predate the shuffle. Only remake the
-// Checks page if the settings below reproduce its original stamp.
-if (applied?.pl === 66 && !applied.songs?.song_zelda) storedSettings.rando_songs = 0;
+const storedSettings = savedSettings(NEW_PLACEMENT, applied?.nl === true, applied?.options);
 const FIXES_TYPED = doorMaps(FIXES_MADE, BASE_TYPED, storedSettings);
 const appliedSeed = seedOfParts(storedParts());
 /**
@@ -479,7 +484,9 @@ async function make(seed: number, maps: string[]): Promise<void> {
       }
     }
     const made = new Map(result.gifts ?? []);
-    const events = songPlan(gives, result.lessonSafe ?? null, noLogic, seedSettings.rando_scrubs === 2);
+    if (seedSettings.rando_magic && !result.lessonSafe) throw new Error("Missing fountain item checks");
+    const events = songPlan(gives, seedSettings.rando_songs ? result.lessonSafe ?? null : null,
+      noLogic, seedSettings.rando_scrubs === 2, seedSettings.rando_magic ? result.lessonSafe : null, !standIn && !!seedSettings.rando_ocarinas);
     if (Object.keys(events).length) {
       pb.songs = events;
       if (noLogic && result.lessonSafe) pb.lessonMarks = await lessonRoutes(events, result.giftIds ?? [],
@@ -539,6 +546,25 @@ async function make(seed: number, maps: string[]): Promise<void> {
     if (result.doors && !noDoors) pb.dr = await doorsFor(result.doors);
     // (stage G: Talon's two English lines, where his gift gives another item than the milk: read with their tags)
     let built = pb.build();
+    if (seedSettings.rando_magic || built.cp.length || built.sh?.S.length || dropsGrown(built).length) {
+      const path = Object.keys(FIXES_MADE.assets).find(key => key.startsWith(POUCH));
+      if (!path) throw new Error("Missing pouch table in prepared files");
+      const bytes = await loadRetried(path);
+      const rows = pouchRows(bytes), base = baseRows(rows);
+      const [len, hash] = FIXES_MADE.assets[path as keyof typeof FIXES_MADE.assets];
+      const original = rows.length === base && bytes.byteLength === len &&
+        fnvPart(FNV_START, new Uint8Array(bytes), 0, len) === hash;
+      const previousMagic = !!applied && !!storedSettings.rando_magic;
+      const stamp = await baseStamp(rows, previousMagic && !original ? "prepare" : false, nextFrame);
+      // The fake game supplies a 20-byte empty BYML array in trust tests only.
+      const emptyFixture = rows.length === 0 && bytes.byteLength === 20 && settings.get("trust") === true;
+      if (!original && rows.length === base && !emptyFixture && !previousMagic)
+        throw new Error("Unexpected prepared pouch table");
+      if (!original && applied?.pouchStamp !== undefined && applied.pouchStamp !== stamp) {
+        throw new Error("Pouch rows changed since the previous seed");
+      }
+      built = { ...built, pouchBase: base, pouchStamp: stamp };
+    }
     if (seedSettings.rando_skip_cutscenes && romfs.size(FOREST_FLOW) !== null) {
       try {
         const graph = await flowOverFrames(await loadRetried(FOREST_FLOW));
@@ -579,7 +605,8 @@ async function make(seed: number, maps: string[]): Promise<void> {
     // (the content module declares the typed fixes, a declaration a file, and 3 of its own beside the seed's: content.ts)
     const incompatible = fixesMadeFor(FIXES_MADE, BASE_TYPED, seedSettings);
     if (incompatible) throw new Error(incompatible);
-    const fixDecls = (doorMaps(FIXES_MADE, BASE_TYPED, seedSettings) ?? []).length + 3 + Number(!!nightFiles(FIXES_MADE, seedSettings));
+    const fixDecls = (doorMaps(FIXES_MADE, BASE_TYPED, seedSettings) ?? []).length + 3 +
+      Number(!!nightFiles(FIXES_MADE, seedSettings)) + Number(!!swordPatch(FIXES_MADE, seedSettings)) + Number(!!seedSettings.rando_magic);
     // (the plan's JSON made once and kept, its steps each in a frame of their own: w2b8, seed 6161's texts and the fit
     //  check in one frame took Longshot's 50 ms)
     let text = "", textOf: object | null = null;
@@ -892,6 +919,7 @@ async function verifyFixes(flowed: ReadonlySet<string>, grown: readonly Grown[],
   // the asset patches: each file served as make_fixes made it (its length and FNV-1a 32, 128 KiB a frame)
   let same_ = 0, files = 0;
   const night = nightFiles(FIXES_MADE, storedSettings);
+  const swords = swordPatch(FIXES_MADE, storedSettings);
   const scenes = scenePatches(applied ?? {}, !!storedSettings.rando_skip_cutscenes);
   for (const [path, [len, hash]] of Object.entries(made.assets)) {
     // A typed patch adds the gauge after the bottle edits. Check the joined flow once below.
@@ -899,6 +927,12 @@ async function verifyFixes(flowed: ReadonlySet<string>, grown: readonly Grown[],
     files++;
     try {
       const bytes = path.endsWith(".zs") ? await loadRetried(path) : await romfs.load(path);
+      if (swords && path === swords.target) {
+        if (!restrictedSwordsServed(new Byml(bytes))) throw new Error("Sword age permissions or Letter slot incorrect");
+        log.info("check fixes: age-specific swords and Letter slot verified");
+        same_++;
+        continue;
+      }
       if (night && path === night.pack) {
         // The typed selector changes the pack hash. Check the selected
         // original tree, its component binding, and the stock logic alias.
@@ -922,7 +956,10 @@ async function verifyFixes(flowed: ReadonlySet<string>, grown: readonly Grown[],
       let h = FNV_START;
       for (let at = 0; at < b.length; at += 1 << 17) { h = fnvPart(h, b, at, Math.min(b.length, at + (1 << 17))); await nextFrame(); }
       const reason = await verifyFixAsset(path, [len, hash], [b.length, h], flowed, grown, scenes,
-        async () => (await flowOverFrames(bytes)).byName);
+        async () => (await flowOverFrames(bytes)).byName,
+        applied?.pouchBase === undefined ? undefined :
+          () => verifyCopies(pouchRows(bytes), applied.cp, applied.pouchBase!, applied.pouchStamp,
+            additions(applied, has("content.item.lateName")), !!storedSettings.rando_magic, nextFrame), !!storedSettings.rando_magic);
       if (reason === null) warnings.add(`${path} served with ${b.length} bytes (hash ${h.toString(16)}), made with ${len} (${hash.toString(16)})`);
       else {
         same_++;
@@ -974,7 +1011,7 @@ async function songsHeld(plan: Plan): Promise<string> {
   const checks = songChecks(plan.songs, plan.cp);
   if (checks.error) return checks.error;
   let checked = 0;
-  if (plan.nl === true && Object.keys(plan.songs).some(k => k.startsWith("mark_"))) {
+  if (needsLessonChecks(plan)) {
     if (!plan.lessonMarks) return "Missing lesson completion checks";
     for (const rc of plan.lessonMarks.routes) {
       await nextFrame();
@@ -1050,7 +1087,7 @@ async function check(plan: Plan): Promise<void> {
   // step 6's map fixes read back (fixesHeld): each placement removed gone, each added there as the fix says, each value
   // set as it says; and each asset patch's file served as it was made
   const changedFlows = new Set(plan.dr ? expandDoors(plan.dr).o.map(([target]) => target) : []);
-  for (const p of songPatches(plan.songs)) if ("flow" in p) changedFlows.add(p.target);
+  for (const target of songFlows(plan)) changedFlows.add(target);
   const fixes0 = await fixesHeld(changedFlows,
     [...(plan.sh ? [{ tables: plan.sh.t, why: "the shops' rows (read back by check shops)" }] : []), ...dropsGrown(plan)]);
   const doorsOk = await doorsHeld(plan.dr);
@@ -1089,14 +1126,14 @@ async function check(plan: Plan): Promise<void> {
     log.info(`play plan: ${JSON.stringify({ si: plan.si ?? [] })}`);
   }
   const drops = await dropsHeld(plan);
-  if (ok === plan.c.length && flagsOk && fixes.ok && drops.ok) { inForce = true; startUpgrades(plan); startHolders(String(plan.seed)); startDoor(); startBossDoors(plan.dr); startWarp(plan.dr); shopsInForce(buying() ? undefined : plan.sh); void playDrive(plan); void fixDrive(plan); void doorDrive(plan); startSwaps(plan); startPedestalOf(plan); void dropsDrive(plan); if (buying()) void buyDrive(plan.sh); if (settings.get("cwDrive") === true) void cwDrive(); }
+  if (ok === plan.c.length && flagsOk && fixes.ok && drops.ok) { inForce = true; startUpgrades(plan); startHolders(String(plan.seed)); startDoor(String(plan.seed)); startBossDoors(plan.dr); startWarp(plan.dr); shopsInForce(buying() ? undefined : plan.sh); void playDrive(plan); void fixDrive(plan); void doorDrive(plan); startSwaps(plan); startPedestalOf(plan); void dropsDrive(plan); if (buying()) void buyDrive(plan.sh); if (settings.get("cwDrive") === true) void cwDrive(); }
   else if (settings.get("trust") === true) {
     // (tests only: a fake game that applies no content shows none of it; the real game's run checks it)
     log.warn(`seed ${plan.seed}: ${ok} of ${plan.c.length} chests, flags ${flagsOk ? "as it says" : "not as it says"}; played anyway (trust, tests only)`);
     inForce = true;
     startUpgrades(plan);
     startHolders(String(plan.seed));
-    startDoor();
+    startDoor(String(plan.seed));
     shopsInForce(plan.sh);
     startSwaps(plan);
     startPedestalOf(plan);
@@ -1132,12 +1169,13 @@ async function checkTalon(plan: Plan): Promise<void> {
  *  (timedoor.ts). A seed kept from an older version (made with Open Door of Time, 1) has its door's flags set by its own
  *  flag patch, so the door is open there as its logic says only once the song is held: told in the README. */
 let doorStarted = false;
-function startDoor(): void {
+function startDoor(seed: string): void {
   if (doorStarted) return;   // (once a session: the sword's listeners are not added twice)
   doorStarted = true;
   // (ammo pick-ups, rupees fill the wallet, infinite ammo, ammo.ts: with the seed in force, as the door's; fixes of play,
   //  never in a seed's logic)
-  startAmmo(ammoWanted(storedSettings));
+  startAmmo(ammoWanted(storedSettings), seed);
+  if (storedSettings.rando_magic) startMagic(applied?.si);
   const watch = doorWatches(storedSettings);
   if (watch.pull) startSwordPull(Number(storedSettings.rando_open_door) === 0);
   if (watch.door) startTimeDoor();
@@ -1522,6 +1560,7 @@ update.on(() => {
     held = pause();
     log.warn(`play held: ${holdWhy}`);
   }
+  if (settingsError && !sameSeed()) return;
   if (needRestart) {
     const s = state();
     if (s.mode === "play" && !stoppedSaid) {
@@ -1676,7 +1715,9 @@ if (filesChanged) {
   }
 } else if (appliedSeed === wantedSeed()) {
   log.error(`seed ${appliedSeed} was kept by another version of the mod: not read, not made again`);
-  holdPlay("This seed was made by another version of the mod and can't be read. It is not made again over your game.");
+  holdPlay("This seed was made by another version of the mod and can't be read. Choose a new seed number and a fresh save.");
+} else if (settingsError) {
+  holdPlay(settingsError, "change the settings and restart.");
 } else log.info(applied ? `stored seed is ${applied.seed} (settings ${applied.st}), wanted ${wantedSeed()} (settings ${STAMP})` : "no seed stored yet");
 
 // the health bars over enemies, a boss's at the foot of the screen, and the damage numbers (health.ts, damagenum.ts):
@@ -1687,10 +1728,10 @@ startDamageNumbers();
 
 // the Checks page and the spoiler (checkspage.tsx): the seed in force's, made again in a worker when it was not kept and
 // its settings are this version's
-const summary = sameSeed() && !filesChanged ? seedSummary(applied!.seed, applied!.st, storedSettings, applied!.pl ?? OLD_PLACEMENT) : [];
+const summary = sameSeed() && !filesChanged ? seedSummary(applied!.seed, applied!.st, storedSettings, NEW_PLACEMENT) : [];
 startChecks(sameSeed() && !filesChanged ? applied!.seed : null, applied?.st ?? STAMP, FP, null,
-  sameSeed() && !filesChanged && applied!.st === settingsStamp(storedSettings, applied!.pl ?? OLD_PLACEMENT) && applied!.mk === "makeSeed"
-    ? { seed: applied!.seed, settings: storedSettings, placement: applied!.pl ?? OLD_PLACEMENT, gifts: giftsFor(storedSettings).map((g) => ({ key: g.key, item: g.item })) } : null, summary);
+  sameSeed() && !filesChanged && applied!.st === settingsStamp(storedSettings, NEW_PLACEMENT) && applied!.mk === "makeSeed"
+    ? { seed: applied!.seed, settings: storedSettings, placement: NEW_PLACEMENT, gifts: giftsFor(storedSettings).map((g) => ({ key: g.key, item: g.item })) } : null, summary);
 
 // the tracker window (tracker.tsx): its key and the pause menu's button; it reads the Checks page's state
 // The host truncates long lines. Keep every active setting readable.

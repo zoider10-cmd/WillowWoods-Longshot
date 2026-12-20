@@ -21,10 +21,7 @@ export function saleGroup(item: string): string {
 export const SHOP_CHILD = 200;
 export const SHOP_CHILD_MORE = 0.15;
 export const SHOP_LOW_POWER = 2;      // (shop_price squares: x ** 2, see shopPrice)
-export const SHOP_TENS_FROM = 12;
 export const SHOP_AFFORDABLE = 10;
-export const SHOP_TOWNS = 11;
-export const FAIRY_PRICES_FROM = 16;
 
 /** a shelf: [its place in the goods list, the game's own actor there] */
 export type Slot = [number, string];
@@ -55,8 +52,7 @@ export const SHIELD_SHELF: [string, number, string] = ["kokiri", 6, "Shop_Weapon
 /** shops(placement): SHOPS; before SHOP_TOWNS the two Kakariko shops are not shops of their own (SHOPS_JOINT: the
  *  Market's "general" and "medicine" keep their shelves, which is all the stream reads) */
 export function shops(placement: number): readonly Shop[] {
-  if (placement >= SHOP_TOWNS) return SHOPS;
-  return SHOPS.filter((s) => s.key !== "kgeneral" && s.key !== "kmedicine");
+  return SHOPS;
 }
 
 /** shop_slots(shop, every, shield): its four; every: its other shelves too; shield: the Deku Shield's (Kokiri's) */
@@ -80,7 +76,7 @@ export function shopPrice(rng: PyRandom, mode: number, placement: number): numbe
     price = price < 10 ? price : Math.min(SHOP_PRICE_MAX, 5 * pyRound(price / 5));
   }
   if (mode === 3) return SHOP_AFFORDABLE;
-  return placement < SHOP_TENS_FROM ? price : Math.min(most, Math.max(10, 10 * pyRound(price / 10)));
+  return Math.min(most, Math.max(10, 10 * pyRound(price / 10)));
 }
 
 /** one shelf's price as main() rolls them */

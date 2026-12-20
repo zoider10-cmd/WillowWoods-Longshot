@@ -4,7 +4,7 @@
 
 import type { FakeGame, Tests } from "longshot/testing";
 import { MAP_A, MAP_B, setUp } from "./main.test.ts";
-import { bagNeeded, grantPrize, holdersNeeded } from "../src/holders.ts";
+import { bagNeeded, grantPrize, grantResolved, holdersNeeded } from "../src/holders.ts";
 
 async function inForce(game: FakeGame): Promise<void> {
   setUp(game, 5);
@@ -21,6 +21,30 @@ import { startPickSwaps } from "../src/pickswap.ts";
 import { pickupGameName } from "../src/drops.ts";
 
 export default {
+  "Bug 577 resolved rewards keep their tier and key": async (_game, assert) => {
+    const seen: unknown[] = [];
+    const options = { key: "look:7", count: 1 };
+    const item = "Item_NutBag_Medium";
+    const result = await grantResolved(item, options, async (name, opts) => {
+      seen.push([name, opts]);
+      return "given";
+    });
+    assert.equal(result, "given");
+    assert.deepEqual(seen, [[item, { ...options, exact: true }]]);
+    seen.length = 0;
+    await grantResolved(item, options, async (name, opts) => {
+      seen.push([name, opts]);
+      if (opts && "exact" in opts) throw new Error('grant: its options have no field "exact" in API 0.1');
+      return "given";
+    });
+    assert.deepEqual(seen, [[item, { ...options, exact: true }], [item, options]]);
+    let attempts = 0;
+    try {
+      await grantResolved(item, options, async () => { attempts++; throw new Error("queue full for exact grant"); });
+      assert.fail("grant should fail");
+    } catch (e) { assert.ok(String(e).includes("queue full")); }
+    assert.equal(attempts, 1);
+  },
   "ammunition room: throwing inventory still sends the keyed prize": (_game, assert) => {
     const sent: string[] = [];
     void grantPrize("Item_DekuNut", { key: "skull", count: 5 }, (name, opts) => {

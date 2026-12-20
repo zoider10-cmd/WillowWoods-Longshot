@@ -1,3 +1,4 @@
+import { NEW_PLACEMENT } from "../../mod/src/placement.ts";
 // The whole-seed check, shared by node.ts (Node) and seed.test.ts (Longshot's QuickJS): no Node imports. One record of
 // pipeline/tools/export_seed.py (Python's seed: each arrangement tried, the last one's decisions and text files) against
 // makeSeed's, from the options file's text and the world alone.
@@ -61,7 +62,7 @@ export function checkRecord(rec: any, world: World, tables: Tables, clock: () =>
     ["my_check_rules.txt", (rec.myRules as string).replace(/\r\n?/g, "\n")] as [string, string]] } : tables;
   const seedText: string = rec.seedText ?? String(rec.seed);
   const out = makeSeed(rec.options, world, tabs, { seed: seedOf(seedText), crlf: true, clock, firstTry: rec.firstTry ?? 0,
-    placement: rec.placement ?? 64 });
+    placement: rec.placement ?? NEW_PLACEMENT });
   const ms: Record<string, number> = { ...out.ms, all: clock() - t0 };
   const tries = rec.tries as any[];
   const first = tries[tries.length - 1];

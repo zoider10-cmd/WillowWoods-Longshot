@@ -13,7 +13,7 @@ import { lessonAt } from "../src/songs.ts";
 import { giveFor } from "../src/families.ts";
 import { NEW_PLACEMENT, standIn, workerFile } from "../src/maker.ts";
 import { ask, seedJob, setFrameWait } from "../src/seedjobs.ts";
-import { addRefGame, keepRefWorld, refLessonFlags, refWorld as world } from "./worldref.ts";
+import { addTestPouch, addRefGame, keepRefWorld, refLessonFlags, refWorld as world } from "./worldref.ts";
 import { WORLD_KEY, sendWorld, worldPartKey } from "../src/worldstore.ts";
 import { joinWorld, type WorldHead } from "../src/worldparts.ts";
 import type { WorldFile } from "../src/port/pipeline/src/front.ts";
@@ -131,7 +131,19 @@ function fixedRows(): Record<string, { __RowId: string; [field: string]: unknown
   return out;
 }
 
-export function setUp(game: FakeGame, seed: number): void {
+export function referencePool(game: FakeGame): void {
+  // These tests use the reference pool S, independent of fresh Custom choices.
+  game.setSetting("scrubs", 0);
+  game.setSetting("doorOfTime", 2);
+  game.setSetting("shopPrices", 0);
+  game.setSetting("goldSkulltulas", 3);
+  for (const id of ["shuffleMasterSword", "openDeku", "castleGuards", "skulltulasByDay", "soilWithoutBugs",
+    "shuffleSwordShield", "everyShelf", "shuffleQuests", "shuffleLightArrows", "shuffleHearts", "skipOpening",
+    "fastPush", "fastCrawl", "fastSkullKid", "anyFish", "archeryWins", "houseHints", "startRupees", "freeScarecrow"])
+    game.setSetting(id, true);
+}
+
+export function setUp(game: FakeGame, seed: number, reference = true): void {
   game.contentData({
     placements: { [MAP_A]: withFile(MAP_A, A), [MAP_B]: withFile(MAP_B, B), [GIFT_MAP]: withFile(GIFT_MAP, G) },
     maps: { [MAP_A]: "TestMapA", [MAP_B]: "TestMapB", [GIFT_MAP]: "KakarikoVillage" },
@@ -147,7 +159,7 @@ export function setUp(game: FakeGame, seed: number): void {
   game.setSetting("maps", `${MAP_A},${MAP_B}`);
   game.setSetting("seed", seed);
   game.setSetting("standIn", true);
-  game.setSetting("scrubs", 0); // Match the 27-gift reference pool in S.
+  if (reference) referencePool(game);
   game.setSetting("trust", true);
 }
 
@@ -336,7 +348,7 @@ export default {
       assert.deepEqual(findFlags(list, "Bool", spots).map((f) => f.name), spots);
     },
   },
-  "pure: Closed keeps Zelda's chain unseen, other doors keep the clock workaround (bug 58)": {
+  "pure: Closed frees the clock without pre-completing the meeting, lesson, escape or moat (bug 58)": {
     fake: true, run: async (_game, assert) => {
       // (the game holds the clock at 15:00 until HavePlayedEvent.Dm_HrlField_0020; Willow Woods lifted it with a code
       // patch, willow-woods-clock; OotrR's time_always_passes sets the flag. What else reads it: flags.ts CLOCK_FREE)
@@ -347,7 +359,8 @@ export default {
       // (every seed's settings: not tied to one)
       for (const rando_skip_cutscenes of [0, 1]) {
         const closed = startBools({ ...S, rando_open_door: 0, rando_skip_cutscenes });
-        for (const scene of ["HrlField_0020", "HrlCastle_0000", "TimeTemple_0000", "TimeTemple_0065",
+        assert.equal(closed["HavePlayedEvent.Dm_HrlField_0020"], true, "Closed must allow night before Impa");
+        for (const scene of ["HrlCastle_0000", "HrlCastle_0020", "HrlCastle_0050", "TimeTemple_0000", "TimeTemple_0065",
           "HrlField_0060", "MelodyGet_Zelda", "MelodyGet_Time", "TimeTemple_0010"])
           assert.ok(!closed["HavePlayedEvent.Dm_" + scene], scene);
         for (const rando_open_door of [1, 2])
@@ -554,11 +567,45 @@ export default {
     },
   },
 
-  "Scrubs default to Normal for new seeds and all three modes round-trip": {
+  "Songs off with Song of Time Door tells the player how to continue": {
+    fake: true, run: async (game, assert) => {
+      setUp(game, 78122, false);
+      game.setSetting("preset", 0);
+      game.setSetting("doorOfTime", 2);
+      game.setSetting("shuffleSongs", false);
+      await game.start();
+      game.enterMap(MAP_A);
+      await game.frames(5);
+      assert.equal(texts(game, "told the player: Choose Closed or Open for the Door of Time").length, 1);
+      assert.equal(texts(game, "new seed:").length, 0);
+    },
+  },
+  "Fresh Custom keeps songs shuffled while Default keeps the original lessons": {
+    fake: true, run: async (game, assert) => {
+      if (!world) { log.info("[skip] no local world"); return; }
+      setUp(game, 78122, false);
+      game.setSetting("standIn", false);
+      game.setSetting("noDoors", true);
+      game.setSetting("noShops", true);
+      await game.start();
+      game.enterMap(MAP_A);
+      await game.waitFor(() => !!plan(game) || texts(game, "no seed:").length > 0, 6000);
+      assert.deepEqual(texts(game, "no seed:"), []);
+      const v = chosenSettings(id => id === "preset" ? 4 : undefined, false);
+      assert.equal(v.rando_songs, 0);
+      assert.equal(v.rando_ocarinas, 0);
+      const custom = { ...v, rando_songs: 3, rando_ocarinas: 1 };
+      assert.equal(plan(game)?.pouchBase, 0);
+      assert.equal(plan(game)?.options, encodeOptions(custom));
+      assert.equal(plan(game)?.st, settingsStamp(custom));
+    },
+  },
+
+  "Scrubs default to Off for new seeds and all three modes round-trip": {
     fake: true, run: async (game, assert) => {
       await game.start();
       assert.equal(nextSeedDefaults().rando_scrubs, 1);
-      assert.equal(game.setting("scrubs"), 1);
+      assert.equal(game.setting("scrubs"), 0);
       for (const code of [undefined, "111011", "2110111", "311011131", "4110111310"])
         assert.equal(savedSettings(NEW_PLACEMENT, false, code).rando_scrubs, 0);
       for (const [mode, label] of ["Off", "Normal", "Cheap"].entries()) {
@@ -571,10 +618,10 @@ export default {
     },
   },
 
-  "Closed door: internal plans survive but have no player code": (_game, assert) => {
+  "Closed door: experimental plans round-trip with a player code": (_game, assert) => {
     const v = { ...nextSeedDefaults(), rando_open_door: 0 };
     assert.deepEqual(savedSettings(NEW_PLACEMENT, false, encodeOptions(v)), v);
-    assert.ok(!seedSummary(81, settingsStamp(v), v).join(" ").includes("WW75-"));
+    assert.ok(seedSummary(81, settingsStamp(v), v).join(" ").includes("WW79-81-0" + encodeOptions(v)));
   },
   "Phase one: both and mixed have distinct stamps and survive restart": (_game, assert) => {
     for (const free of [true, false]) {
@@ -582,8 +629,8 @@ export default {
       assert.ok(settingsStamp(values[0]) !== settingsStamp(values[1]));
       for (const v of values) {
         const code = encodeOptions(v);
-        assert.deepEqual(savedSettings(75, free, code), v);
-        assert.ok(seedSummary(81, settingsStamp(v), v).join(" ").includes("WW75-81-" + Number(free) + code));
+        assert.deepEqual(savedSettings(79, free, code), v);
+        assert.ok(seedSummary(81, settingsStamp(v), v).join(" ").includes("WW79-81-" + Number(free) + code));
       }
     }
   },
@@ -643,7 +690,9 @@ export default {
       game.romfs.add(FLAG_FILE, madeFlags({ ...S, rando_open_door: 1, rando_letter: 2 }));
       await game.start();
       // Exercise the manifest and codec even on a checkout with no prepared guard flows.
-      const selected = chosenSettings(id => bootDefaults.has(id) ? false : game.setting(id), false);
+      // The meter is still in development. Its seed digit has no live menu row.
+      const read = (id: string) => id === "shuffleMagic" ? false : game.setting(id);
+      const selected = chosenSettings(id => bootDefaults.has(id) ? false : read(id), false);
       const values = savedSettings(NEW_PLACEMENT, false, encodeOptions(selected));
       assert.deepEqual(values, selected);
       for (const key of ["rando_heart_pieces", "rando_skulltulas_day", "rando_soil_bottle", "rando_sword_shield",
@@ -658,7 +707,7 @@ export default {
       const p = plan(game)!;
       const open = !bootDefaults.has("requireLetter");
       assert.equal(!!p.fl?.e?.some(([index,value]) => index === 2 && value === flagHash("DeathMtTrailIn")), open, "open gate quest step");
-      const expected = chosenSettings(id => game.setting(id), false);
+      const expected = chosenSettings(read, false);
       assert.equal(p.options, encodeOptions(expected));
       assert.equal(p.st, settingsStamp(expected));
       const flags = madeFlags({...S,rando_letter:2}).buffer as ArrayBuffer;
@@ -676,7 +725,7 @@ export default {
       game.setSetting("infiniteAmmo", true);
       game.setSetting("seedHints", false);
       game.setSetting("chestSizes", false);
-      game.setSetting("keyRings", false);
+      game.setSetting("dungeonKeys", 0);
       game.setSetting("dungeonEntrances", 2);
       game.setSetting("shuffleBosses", false);
       game.setSetting("scrubs", 2);
@@ -687,8 +736,8 @@ export default {
       const p = plan(game)!;
       assert.equal(game.setting("openForest"), false);
       assert.equal(p.options, "7201000200210");
-      assert.equal(savedSettings(75, false, p.options).rando_open_deku, 1);
-      assert.equal(savedSettings(75, false, p.options).rando_open_forest, 0);
+      assert.equal(savedSettings(79, false, p.options).rando_open_deku, 1);
+      assert.equal(savedSettings(79, false, p.options).rando_open_forest, 0);
       assert.equal(savedSettings(NEW_PLACEMENT, false, "4201000201").rando_open_forest, 1);
       for (const old of ["111011", "2110111", "311011131"]) assert.deepEqual(savedSettings(NEW_PLACEMENT, false, old), cutSettings());
       for (const bad of ["320100040", "320100032", "32010003", "420100020", "4201000202", "5201000200", "52010002003"])
@@ -698,7 +747,7 @@ export default {
       assert.equal(fromParts(toParts({ ...p, options: "130100" })), null);
       assert.equal(fromParts(toParts({ ...p, options: "220100" })), null);
       assert.equal(fromParts(toParts({ ...p, options: "2201002" })), null);
-      game.setSetting("keyRings", true);
+      game.setSetting("dungeonKeys", 1);
       game.setSetting("dungeonEntrances", 0);
       game.setSetting("shuffleBosses", true);
       game.setSetting("openForest", true);
@@ -718,13 +767,13 @@ export default {
       game.ui.host("local/willow-woods-way2", "settings");
       game.gfx.setRenderer({ menuOpen:true });
       await game.frames(5);
-      const id = "WW75-81-0" + p.options;
+      const id = "WW79-81-0" + p.options;
       assert.ok(game.ui.text().includes(id) && game.ui.text().includes(p.st), game.ui.text());
       game.gfx.setRenderer({ menuOpen:false });
       game.ui.host(null);
       game.setSetting("noLogic", true);
-      game.setSetting("keyRings", false);
-      const custom = ["ammoPickups", "rupeeFill", "infiniteAmmo", "seedHints", "chestSizes", "keyRings", "dungeonEntrances", "shuffleBosses", "openForest", "noLogic", "doorOfTime", "shuffleMasterSword", "scrubs"];
+      game.setSetting("dungeonKeys", 0);
+      const custom = ["ammoPickups", "rupeeFill", "infiniteAmmo", "seedHints", "chestSizes", "dungeonKeys", "bossKeys", "mapsCompasses", "dungeonEntrances", "shuffleBosses", "openForest", "noLogic", "doorOfTime", "shuffleMasterSword", "scrubs"];
       const remembered = custom.map(id => game.setting(id));
       game.setSetting("preset", 3);
       game.setSetting("resetSeedOptions", true);
@@ -745,10 +794,25 @@ export default {
     },
   },
 
+  "Current placement only - never remake an obsolete seed": {
+    fake: true, run: async (_game, assert) => {
+      const p = new PlanBuilder(81, settingsStamp(cutSettings()), "test").build();
+      assert.equal(fromParts(toParts({ ...p, pl: NEW_PLACEMENT }))?.seed, 81);
+      for (const pl of [undefined, 64, 65, 69, NEW_PLACEMENT - 1, NEW_PLACEMENT + 1]) {
+        assert.equal(fromParts(toParts({ ...p, pl })), null, "reject saved placement " + pl);
+        if (pl !== undefined) {
+          let message = "";
+          try { workerFile(pl); } catch (err) { message = String(err); }
+          assert.ok(message.includes("new seed"), "refuse worker for " + pl);
+        }
+      }
+    },
+  },
+
   "No Logic uses the full seed maker and survives changing the next seed setting": {
     fake: true, run: async (game, assert) => {
-      assert.equal(NEW_PLACEMENT, 75);
-      assert.equal(workerFile(75), "src/worker.ts");
+      assert.equal(NEW_PLACEMENT, 79);
+      assert.equal(workerFile(79), "src/worker.ts");
       assert.equal(cutSettings(NEW_PLACEMENT).rando_no_logic, 0);
       assert.equal(cutSettings(NEW_PLACEMENT, true).rando_no_logic, 1);
       if (!world) { log.info("[skip] no local world"); return; }
@@ -800,7 +864,8 @@ export default {
       if (!world) { log.info("[skip] no local data on this PC (tools/make_local.ts)"); return; }
       setUp(game, 11);
       game.setSetting("ammoPickups", 1);
-      for (const k of ["keyRings","shuffleBosses","rupeeFill","seedHints","chestSizes"]) game.setSetting(k, true);
+      game.setSetting("dungeonKeys", 1);
+      for (const k of ["shuffleBosses","rupeeFill","seedHints","chestSizes"]) game.setSetting(k, true);
       game.setSetting("dungeonEntrances", 3);
       game.setSetting("openForest", true); // Match workerGives and its open-forest seed.
       game.setSetting("standIn", false);
@@ -943,6 +1008,7 @@ export default {
       // start 2, seed 11 in force, the game's map files gone (nothing can be read): a new seed number is made from the kept world
       game.fresh();
       realGame();
+      addTestPouch(game);   // Table still required even when the map cache is warm.
       await game.frames(1);
       game.enterMap(MAP_A);
       await game.frames(5);

@@ -1,3 +1,4 @@
+import { NEW_PLACEMENT } from "../../mod/src/placement.ts";
 // The whole-seed check in Node:
 //
 //   node pipeline/test/node.ts <consts.json> <frozen tools/rando> <world.json> <record.json>...
@@ -13,13 +14,13 @@ import { checkRecord } from "./check.ts";
 import { ruleTableFiles } from "../../logic/src/needs.ts";
 
 /** the tool's own files, as main reads them (the tables' 64-bit ids kept as text) */
-export function readTables(constsPath: string, rando: string, placement = 64): Tables {
+export function readTables(constsPath: string, rando: string, placement = NEW_PLACEMENT): Tables {
   const json = (name: string): any =>
     JSON.parse(readFileSync(join(rando, name), "utf-8").replace(/([\[,:]\s*)(\d{16,})(?=\s*[\],}])/g, '$1"$2"'));
   const text = (name: string): string => readFileSync(join(rando, name), "utf-8").replace(/\r\n?/g, "\n");
   return {
     consts: JSON.parse(readFileSync(constsPath, "utf-8")),
-    rules: { dungeon: json(ruleTableFiles(placement).dungeon), dungeonNames: json("dungeon_rules_25.json"), overworld: json(ruleTableFiles(placement).overworld),
+    rules: { dungeon: json(ruleTableFiles().dungeon), dungeonNames: json("dungeon_rules_25.json"), overworld: json(ruleTableFiles().overworld),
       keyless: json("dungeon_keyless.json") },
     potTables: ["overworld_rules.json", "dungeon_rules.json"].map((n) => (existsSync(join(rando, n)) ? json(n) : null)),
     checkRules: ["check_rules.txt", "my_check_rules.txt"].filter((n) => existsSync(join(rando, n))).map((n) => [n, text(n)]),
@@ -29,13 +30,13 @@ export function readTables(constsPath: string, rando: string, placement = 64): T
 
 if (process.argv[1] && process.argv[1].endsWith("node.ts")) {
   const [constsPath, rando, worldPath, ...records] = process.argv.slice(2);
-  const tablesAt = new Map<number, Tables>();   // (by the records' placement: 64 when left out)
+  const tablesAt = new Map<number, Tables>();   // (by the records' placement, current when left out)
   const world = JSON.parse(readFileSync(worldPath, "utf-8")) as World;
   let bad = 0;
   const times: number[] = [];
   for (const path of records) {
     const rec = JSON.parse(readFileSync(path, "utf-8"));
-    const at = rec.placement ?? 64;
+    const at = rec.placement ?? NEW_PLACEMENT;
     if (!tablesAt.has(at)) tablesAt.set(at, readTables(constsPath, rando, at));
     const r = checkRecord(rec, world, tablesAt.get(at)!, () => performance.now());
     console.log(r.line);

@@ -25,9 +25,8 @@ assert.equal(item("Item_ZeldaLetter"), "They say that Zelda's Letter can be foun
 assert.equal(hintItem(C, "Item_Bottle_Letter"), "Ruto's Letter");
 assert.equal(hintItem(C, "Item_GlassTruth"), "the Lens of Truth");
 assert.equal(hintText(C, { kind: "way", area: "HyruleField/LakeHylia" }), "They say that Lake Hylia is on the way of the hero.");
-assert.equal(hintText(C, { kind: "foolish", area: "Market" }), "They say that it is foolish to look in the Market.");
-assert.equal(hintText(C, { kind: "foolish", area: "Market" }, false, false, 70),
+assert.equal(hintText(C, { kind: "foolish", area: "Market" }),
   "They say that it is foolish to look in the Market (including the Temple of Time).");
-assert.equal(hintText(C, { kind: "foolish", area: "HyruleField" }, false, false, 70),
+assert.equal(hintText(C, { kind: "foolish", area: "HyruleField" }),
   "They say that it is foolish to look in Hyrule Field (including Lake Hylia and Lon Lon Ranch).");
 console.log("Bug 304: dungeon items, letters and lake wording passed");

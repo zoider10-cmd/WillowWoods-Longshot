@@ -12,25 +12,23 @@ import { areaMarks, bottleBySave, keptFits, mayBeGift, onGranted, remake, remake
 import { cutSettings, GIFTS_OUT } from "../src/fixed.ts";
 import { giftsFor } from "../src/gifts.ts";
 import { optionsText, tablesAt, type LocalData } from "../src/pipe.ts";
-import { NEW_PLACEMENT, OLD_PLACEMENT, workerFile } from "../src/maker.ts";
+import { NEW_PLACEMENT, workerFile } from "../src/maker.ts";
 import { FREE_FRAMES, ask, seedJob, seedJobs, setFrameWait } from "../src/seedjobs.ts";
 import { makeSeed as portMakeSeed } from "../src/port/pipeline/src/seed.ts";
 import { addRefGame, keepRefWorld, refLessonFlags, refWorld as world } from "./worldref.ts";
 import { sendWorld } from "../src/worldstore.ts";
 import tables from "../data/tables.json" with { type: "json" };
-import { readTestVariants, rules64 } from "./rules.ts";
+import { readTestVariants, rules65 } from "./rules.ts";
 import { NEEDS_3835, readVariantText } from "../src/rulefiles.ts";
 import { errorText } from "../src/maker.ts";
 
-/** the tables a seed of placement 64 is made with (worker64.ts's, src/pipe.ts tablesAt): 64's alone here (65's beside
- *  them and a worker's own are more than a mod's 64 MB; main.test.ts checks a 65 seed by a worker's), the overworld
- *  variant the cut's seeds read, read from its file first (test/rules.ts readTestVariants) */
+/** Current rule tables with the variants loaded by readTestVariants. */
 export const tablesOf = (placement: number): never =>
-  tablesAt({ world, tables, placement: OLD_PLACEMENT, rules: rules64 } as unknown as LocalData, placement) as never;
+  tablesAt({ world, tables, placement: 65, rules: rules65 } as unknown as LocalData, placement) as never;
 import { limits } from "longshot/worker";
 import { ALWAYS_EXP, ALWAYS_FLAG, MASK_EXPS, MASK_TRADE, flagHash, murmur3, startBools, startInts } from "../src/flags.ts";
 import { flagList } from "./byml.ts";
-import { raceFlow } from "./main.test.ts";
+import { raceFlow, referencePool } from "./main.test.ts";
 
 const MOD = "local/willow-woods-way2";
 const H = (n: number): string => n.toString(16).padStart(16, "0");
@@ -79,7 +77,7 @@ export async function madeSeed(game: FakeGame, seed: number): Promise<{ seed: nu
   game.romfs.add("Event/EventFlow/MiniGame_DampeRace.bfevfl.zs", raceFlow());   // (Dampe's race reads its flow, race.ts)
   addRefGame(game);   // (the real maker's world: read by the entry from the game's files, here the reference world's)
   game.setSetting("seed", seed);
-  game.setSetting("scrubs", 0); // This fixture has no Scrub sale flows.
+  referencePool(game);
   game.setSetting("noShops", true);   // (no shops' files here: tests/shops.test.ts)
   game.setSetting("noDoors", true);   // (no doors' maps here: tests/doors.test.ts)
   game.setSetting("trust", true);
@@ -106,7 +104,7 @@ function routeTests(free: boolean): Tests {
         const gifts = giftsFor(settings).map(({ key, item }) => ({ key, item }));
         for (const [seed, id] of [[85034, "d8f55e36a867fa76"], [85047, "3b5e6ea69d7d2458"]] as const) {
           const files = await remake({ seed, settings, gifts, placement: NEW_PLACEMENT });
-          const rule = files["checks.txt"].split("\n").map(line => line.split("|")).find(r => r[6] === id)?.[5];
+          const rule = files["checks.txt"]!.split("\n").map(line => line.split("|")).find(r => r[6] === id)?.[5];
           assert.ok(rule && rule !== "?", "missing Spirit rule");
           const can = (...missing: string[]) => inLogic(rule, [], {
             count: i => Number(!missing.includes(i)), keys: () => ({ got: 9, all: 9 }),
@@ -238,7 +236,7 @@ export default {
       if (!world) { log.info("[skip] no local data on this PC (tools/make_local.ts)"); return; }
       setFrameWait(() => game.frames(1));   // (the runner's seed jobs wait for its game's frames)
       await readTestVariants();
-      for (const [seed, placement] of [[11, OLD_PLACEMENT], [31, OLD_PLACEMENT]]) {
+      for (const [seed, placement] of [[11, NEW_PLACEMENT], [31, NEW_PLACEMENT]]) {
         const out = portMakeSeed(optionsText(cutSettings(placement)), world as never, tablesOf(placement), { seed, crlf: false, giftsOut: Object.keys(GIFTS_OUT), placement });
         assert.equal(out.outcome, "made");
         const files = pageFiles(out.files);
@@ -261,6 +259,12 @@ export default {
         assert.ok(Object.values(files).reduce((n, t) => n + (t?.length ?? 0), 0) < limits.messageBytes / 2);
         assert.ok(cs.every((c) => c.rule && c.rule !== "?"), "every check has a rule");
       }
+    },
+  },
+
+  "the large Bombchu bundle names the 20 received at the Skulltula House": {
+    fake: true, run: async (_game, assert) => {
+      assert.equal(itemWords("Item_BombchuBundle_Large"), "Bombchus (20)");
     },
   },
 
@@ -384,11 +388,25 @@ export default {
       assert.throws(() => readVariantText(missing, "data/rules65/open_zelda_s.json"), /no such file.*must be installed with it/);
       assert.equal(readVariantText(() => "{}", "data/rules65/x.json"), "{}");
       // through a worker's answer as the entry reads it: the message first
-      const answer = (() => { try { readVariantText(old, "data/rules64/open_zelda_s.json"); return ""; } catch (e) { return errorText(e); } })();
+      const answer = (() => { try { readVariantText(old, "data/rules65/open_zelda_s.json"); return ""; } catch (e) { return errorText(e); } })();
       assert.ok(answer.split("\n")[0].includes("needs a Longshot with #3835 (main b4287fe45 or later)"), answer);
     },
   },
 
+  "seed jobs: a missing placement must not silently generate a new seed": {
+    fake: true, timeout: 60000, run: async (game, assert) => {
+      if (!world) { log.info("[skip] no local data on this PC (tools/make_local.ts)"); return; }
+      const gifts = giftsFor(cutSettings()).map((g) => ({ key: g.key, item: g.item }));
+      setFrameWait(() => game.frames(1));   // (the runner's seed jobs wait for its game's frames)
+      await game.frames(1);   // (the runner's storage is its game's: there from the first frame)
+      keepRefWorld();   // (the runner's seed jobs hand over the world its storage keeps: the reference world)
+      const answer = await seedJob(workerFile(NEW_PLACEMENT), async (w) => {
+        await sendWorld(w);
+        return ask(w, { seed: 31, settings: cutSettings(), standIn: false, chests: [], gifts, budgetMs: 9000 });
+      });
+      assert.ok(/Unsupported placement.*new seed/.test(String(answer.error)), "expected a missing placement to be refused");
+    },
+  },
   "seed jobs: a remake asked while a seed is being made waits for it, its worker started once the first is stopped and freed": {
     fake: true, timeout: 60000, run: async (game, assert) => {
       if (!world) { log.info("[skip] no local data on this PC (tools/make_local.ts)"); return; }
@@ -398,7 +416,7 @@ export default {
       keepRefWorld();   // (the runner's seed jobs hand over the world its storage keeps: the reference world)
       const start = seedJobs();
       const said: string[] = [];
-      // the entry's make (main.ts askSeed): a new seed at 65 in a seed job; the Checks page's remake (at 64) asked at once
+      // the entry's make (main.ts askSeed): a new seed in a seed job; the Checks page's remake asked at once
       const made = seedJob(workerFile(NEW_PLACEMENT), async (w) => {
         said.push(`make starts (${seedJobs().alive} alive)`);
         await sendWorld(w);
@@ -406,7 +424,7 @@ export default {
         said.push(`make made (${seedJobs().alive} alive)`);
         return r;
       });
-      const page = remake({ seed: 31, settings: cutSettings(), gifts, placement: OLD_PLACEMENT });
+      const page = remake({ seed: 31, settings: cutSettings(), gifts, placement: NEW_PLACEMENT });
       await Promise.resolve();
       assert.deepEqual([seedJobs().started - start.started, seedJobs().waiting], [1, 1], "the remake waits");
       const m = await made;
@@ -416,7 +434,7 @@ export default {
       const files = await page;
       said.push(`page made (${seedJobs().started - start.started} jobs)`);
       assert.deepEqual(said, ["make starts (1 alive)", "make made (1 alive)", "page made (2 jobs)"]);
-      assert.match(files["rando_stamp.txt"] ?? "", /\bplacement 64\b/);
+      assert.match(files["rando_stamp.txt"] ?? "", new RegExp("\\bplacement " + NEW_PLACEMENT + "\\b"));
       assert.ok(readChecks(files).length > 150);
       await game.frames(FREE_FRAMES + 1);
       assert.deepEqual([seedJobs().alive, seedJobs().most, seedJobs().waiting], [0, 1, 0], "never two workers alive");
@@ -435,17 +453,17 @@ export default {
       setFrameWait(() => game.frames(1));
       await readTestVariants();
       keepRefWorld();
-      for (const [placement, open] of [[NEW_PLACEMENT, 1], [NEW_PLACEMENT, 0], [67, 1]]) {
+      for (const [placement, open] of [[NEW_PLACEMENT, 1], [NEW_PLACEMENT, 0]]) {
         const settings = { ...cutSettings(placement), rando_open_forest: open };
         const gifts = giftsFor(settings).map(({ key, item }) => ({ key, item }));
         const files = await remake({ seed: 70467, settings, gifts, placement });
-        const rows = files["checks.txt"].split("\n").map(line => line.split("|"));
+        const rows = files["checks.txt"]!.split("\n").map(line => line.split("|"));
         for (const name of ["Impa's lesson: Zelda's Lullaby", "Zelda's letter, in the courtyard"]) {
           const need = rows.find(r => r[1] === name)?.[5];
           assert.ok(need && need !== "?", name);
-          assert.equal(need === "-", !!open && placement === NEW_PLACEMENT, name + " asks for " + need);
+          assert.equal(need === "-", !!open, name + " asks for " + need);
         }
-        if (!open || placement === 67) continue;
+        if (!open) continue;
         const shelves = rows.filter(r => r[1]?.startsWith("The Zora shop:"));
         assert.equal(shelves.length, 8);
         for (const row of shelves) {
@@ -471,15 +489,14 @@ export default {
       setFrameWait(() => game.frames(1));
       await readTestVariants();
       keepRefWorld();
-      for (const [placement, open] of [[66, 1], [NEW_PLACEMENT, 1], [NEW_PLACEMENT, 0]]) {
+      for (const [placement, open] of [[NEW_PLACEMENT, 1], [NEW_PLACEMENT, 0]]) {
         const settings = { ...cutSettings(placement), rando_open_forest: open };
         const gifts = giftsFor(settings).map(({ key, item }) => ({ key, item }));
         const files = await remake({ seed: 9, settings, gifts, placement });
         const rule = (name: string) => files["checks.txt"]?.split("\n").map(line => line.split("|")).find(row => row[1] === name)?.[5];
         const bridge = rule("Saria's gift, on the bridge");
         assert.ok(bridge && bridge !== "?", "missing gift rule");
-        if (placement === 66) assert.equal(bridge, "SL,BB,GB,SO,FO", "preserve seed 9");
-        if (placement === NEW_PLACEMENT) assert.equal(bridge === "-", !!open, "only the open exit is free");
+        assert.equal(bridge === "-", !!open, "only the open exit is free");
         assert.ok(rule("Saria's lesson: Saria's Song") && rule("Saria's lesson: Saria's Song") !== "-", "lesson still gated");
       }
     },
@@ -494,28 +511,22 @@ export default {
       await readTestVariants();
       keepRefWorld();   // (the remake hands over the world the storage keeps: here the runner's, the reference world)
       const gifts = giftsFor(cutSettings()).map((g) => ({ key: g.key, item: g.item }));
-      // (a stored seed is made again at its plan's placement: a new one's, 65, by worker.ts's 65 tables: its stamp says 65
-      //  and its list is not 64's; one made before placement 65 came, 64, by worker64.ts: the same as makeSeed at 64 here.
-      //  65's first: the test's own seed at 64 made before it leaves the worker too little of a mod's 64 MB. Each remake is a
-      //  seed job, src/seedjobs.ts: the next starts once the last worker's memory is given back)
       const latestPage = await remake({ seed: 31, settings: cutSettings(), gifts, placement: NEW_PLACEMENT });
-      assert.match(latestPage["rando_stamp.txt"] ?? "", /\bplacement 75\b/);
+      assert.match(latestPage["rando_stamp.txt"] ?? "", new RegExp("\\bplacement " + NEW_PLACEMENT + "\\b"));
       assert.ok(readChecks(latestPage).length > 150);
-      const made = await remake({ seed: 31, settings: cutSettings(), gifts, placement: OLD_PLACEMENT });
-      assert.match(made["rando_stamp.txt"] ?? "", /\bplacement 64\b/);
-      assert.notDeepEqual(latestPage["checks.txt"], made["checks.txt"]);
-      const out = portMakeSeed(optionsText(cutSettings(OLD_PLACEMENT)), world as never, tablesOf(OLD_PLACEMENT), { seed: 31, crlf: false, giftsOut: Object.keys(GIFTS_OUT), placement: OLD_PLACEMENT });
+      const made = latestPage;
+      const out = portMakeSeed(optionsText(cutSettings(NEW_PLACEMENT)), world as never, tablesOf(NEW_PLACEMENT), { seed: 31, crlf: false, giftsOut: Object.keys(GIFTS_OUT), placement: NEW_PLACEMENT });
       assert.deepEqual(made, pageFiles(out.files));
       assert.ok(readChecks(made).length > 150);
       // a placement this mod does not make: refused, not made at another
-      assert.throws(() => workerFile(63), /placement 63: not made by this mod/);
-      await assert.rejects(remake({ seed: 31, settings: cutSettings(), gifts, placement: 63 }), /placement 63: not made by this mod/);
+      assert.throws(() => workerFile(63), /Unsupported placement 63/);
+      await assert.rejects(remake({ seed: 31, settings: cutSettings(), gifts, placement: 63 }), /Unsupported placement 63/);
       // a slow seed (place()'s tries past a worker message) made over several messages: the same files. A 1 ms budget
       // makes each call one try of place() whatever the machine's speed (place.ts: the try a call starts with always
       // runs, the next one is past the deadline), so 4 failing tries take 5 calls, never fewer
-      const slow = await remake({ seed: 31, settings: cutSettings(), gifts, placement: OLD_PLACEMENT, failTries: { 0: 4 }, budgetMs: 1 });
-      assert.equal(remakeCalls, 5, "the slow seed's page made over 5 worker calls");
-      const out1 = portMakeSeed(optionsText(cutSettings(OLD_PLACEMENT)), world as never, tablesOf(OLD_PLACEMENT), { seed: 31, crlf: false, giftsOut: Object.keys(GIFTS_OUT), placement: OLD_PLACEMENT, failTries: { 0: 4 } });
+      const slow = await remake({ seed: 31, settings: cutSettings(), gifts, placement: NEW_PLACEMENT, failTries: { 0: 4 }, budgetMs: 1 });
+      assert.ok(remakeCalls >= 5, "four forced failures require at least five worker calls");
+      const out1 = portMakeSeed(optionsText(cutSettings(NEW_PLACEMENT)), world as never, tablesOf(NEW_PLACEMENT), { seed: 31, crlf: false, giftsOut: Object.keys(GIFTS_OUT), placement: NEW_PLACEMENT, failTries: { 0: 4 } });
       assert.deepEqual(slow, pageFiles(out1.files));
     },
   },

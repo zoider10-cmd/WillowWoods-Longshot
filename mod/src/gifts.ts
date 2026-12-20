@@ -7,7 +7,7 @@
 // of an event flow is given by the game's system actor, so no `giver` matches it (verified-game-files-plan.md 2). The
 // scene still shows and names the old item (the owner's yes, 2026-12-11).
 
-import { GIFTS_OUT } from "./fixed.ts";
+import { excludedGifts } from "./fixed.ts";
 
 export interface Gift {
   readonly key: string;
@@ -17,6 +17,12 @@ export interface Gift {
 }
 
 const g = (key: string, olds: string[], item: string, area: string): Gift => ({ key, olds, item, area });
+
+const upgrades: readonly Gift[] = [
+  g("fairy_power", ["Item_FairyBless_MP"], "Item_FairyBless_MP", "HyruleCastle"),
+  g("fairy_wisdom", ["Item_FairyBless_MPDouble"], "Item_FairyBless_MPDouble", "DeathMountainCrater"),
+  g("fairy_courage", ["Item_FairyBless_DefenseDouble"], "Item_FairyBless_DefenseDouble", "GanonCastle"),
+];
 
 export const GIFTS: readonly Gift[] = [
   g("darunia", ["Item_Gauntlet_Goron"], "Item_Gauntlet_Goron", "GoronCity"),
@@ -68,10 +74,9 @@ export const SCRUBS: readonly Gift[] = [
 
 /** The gifts a seed of these settings shuffles: all of GIFTS with Quest rewards (frogs too: no longer a choice), the
  *  Light Arrows only with their setting, less the cut's GIFTS_OUT. */
-export function giftsFor(s: Readonly<Record<string, number | string>>, out: readonly string[] = Object.keys(GIFTS_OUT)): Gift[] {
+export function giftsFor(s: Readonly<Record<string, number | string>>, out: readonly string[] = excludedGifts(s)): Gift[] {
   const sales = s.rando_scrubs ? [...SCRUBS] : [];
-  if (!s.rando_quests) return sales;
-  return GIFTS.filter((x) => (x.key !== "zelda_letter" || s.rando_letter === 1) &&
+  return (s.rando_magic ? [...GIFTS, ...upgrades] : GIFTS).filter((x) => (x.key === "zelda_letter" ? s.rando_letter === 1 : !!s.rando_quests) &&
     (x.key !== "light_arrows" || !!s.rando_light_arrows) && !out.includes(x.key)).concat(sales);
 }
 
@@ -79,7 +84,7 @@ export function giftsFor(s: Readonly<Record<string, number | string>>, out: read
  *  the mod at the first trip through time (pedestal.ts), so not in GIFTS (no reward rule gives it). */
 export const PEDESTAL_GIFT = "master_sword";
 
-export const GIFT_BY_KEY: ReadonlyMap<string, Gift> = new Map([...GIFTS, ...SCRUBS].map((x) => [x.key, x]));
+export const GIFT_BY_KEY: ReadonlyMap<string, Gift> = new Map([...GIFTS, ...upgrades, ...SCRUBS].map((x) => [x.key, x]));
 
 /** A gift's spot in the seed maker's tables: gift_hash(key) (3315), 0xF1F7000000000000 | crc32(key), as 16 hex digits. */
 export function giftHash(key: string): string {

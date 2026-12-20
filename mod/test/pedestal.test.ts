@@ -14,9 +14,9 @@ import { readChecks } from "../src/checks.ts";
 import { isDone } from "../src/checkspage.tsx";
 import { refWorld as world } from "./worldref.ts";
 import tables from "../data/tables.json" with { type: "json" };
-import { readTestVariants, rules64 } from "./rules.ts";
+import { readTestVariants, rules65 } from "./rules.ts";
 import { setFrameWait } from "../src/seedjobs.ts";
-import { OLD_PLACEMENT } from "../src/maker.ts";
+import { NEW_PLACEMENT } from "../src/maker.ts";
 
 type St = { mode: string; loading: boolean; map: string | null; age: string | null };
 const CHILD: St = { mode: "play", loading: false, map: "Market_Child", age: "child" };
@@ -48,12 +48,12 @@ for (const door of [0, 1, 2]) for (const sword of [0, 1]) {
       const MAP = "TestMapA_Child";
       const file = `Banc/TestMapA/${MAP}_Dynamic.bcett.byml.zs`;
       game.contentData({
-        placements: { [MAP]: [{ id: "00000000000000a1", actor: "Obj_TBox_Test", params: { Drop__DropActor: "Item_TestOne" }, file }] },
+        placements: { [MAP]: [{ id: "00000000000000a1", actor: "Obj_TBox_Test", params: { Drop__DropActor: "Item_TestOne" }, layer: "dynamic" }] },
         maps: { [MAP]: "TestMapA" },
       });
       const values = { ...nextSeedDefaults(), rando_open_door: door, rando_master_sword: sword };
       const pb = new PlanBuilder(6, settingsStamp(values), "test");
-      pb.pl = 71;
+      pb.pl = NEW_PLACEMENT;
       pb.options = encodeOptions(values);
       const expected = sword ? "Item_Bottle" : "Weapon_Sword_Master";
       pb.chest(file, "00000000000000a1", "Item_TestOne", "Item_TestOne");
@@ -261,7 +261,7 @@ export default {
       const s = cutSettings();
       const gifts = giftsFor(s).map((g) => ({ key: g.key, item: g.item }));
       for (const seed of [11, 31, 5]) {
-        const r = pipelineSeed({ seed, settings: s, placement: OLD_PLACEMENT, chests: [], gifts }, { world, tables, placement: OLD_PLACEMENT, rules: rules64 } as unknown as LocalData);
+        const r = pipelineSeed({ seed, settings: s, placement: NEW_PLACEMENT, chests: [], gifts }, { world, tables, placement: 65, rules: rules65 } as unknown as LocalData);
         assert.ok(!("slow" in r), "made");
         const res = r as Exclude<typeof r, { slow: unknown }>;
         assert.match(res.notes.find((n) => n.startsWith("stamp: ")) ?? "", / master sword 2/, "the stamp says the sword is shuffled");
@@ -271,6 +271,10 @@ export default {
         assert.equal(new Map(res.gives).get(giftHash(PEDESTAL_GIFT)), ped, "the gives' own");
         assert.ok(!res.notes.some((n) => n.includes(giftHash(PEDESTAL_GIFT))), "not a give the mod has no place for");
         const sword = res.gives.filter(([, i]) => i === "Item_Sword_Master" || i === "Weapon_Sword_Master").map(([h]) => h);
+        // Skulltula drops have a separate delivery path. One check may appear in several map files.
+        const tokens = new Set((res.drops?.skulls ?? []).filter(([, , item]) =>
+          item === "Item_Sword_Master" || item === "Weapon_Sword_Master").map(([, h]) => h));
+        sword.push(...tokens);
         assert.equal(sword.length, 1, `seed ${seed}: the Master Sword at one spot`);
         const where = sword[0] === giftHash(PEDESTAL_GIFT) ? "the pedestal" : (res.chests ?? []).some(([, h]) => h === sword[0]) ? "a chest"
           : (res.gifts ?? []).some(([k]) => giftHash(k) === sword[0]) ? "a gift" : "elsewhere";

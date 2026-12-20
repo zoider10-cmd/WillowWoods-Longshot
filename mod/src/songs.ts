@@ -1,4 +1,4 @@
-import { ASKED, LESSON_NAMES, LESSONS, SHARED_GIFTS } from "./lessonEvents.ts";
+import { FOUNTAINS, ASKED, LESSON_NAMES, LESSONS, SHARED_GIFTS } from "./lessonEvents.ts";
 import { GIFT_BY_KEY, SCRUBS, giftHash } from "./gifts.ts";
 import type { Copy } from "./plan.ts";
 import { MOD_ID } from "./fixed.ts";
@@ -12,8 +12,27 @@ export const lessonAt = new Map(LESSONS.map(l => [giftHash(l.key), l.key] as con
 export const melodies = new Set<string>(LESSONS.filter(l => l.key.startsWith("song_")).map(l => l.item));
 export const songModel = (item: string): string => melodies.has(item) ? "Item_Harp_Sheik" : item;
 
-export const lessonId = (key: string): string => "Lesson" + key.slice(5);
+const fountainKeys = new Set<string>(FOUNTAINS.map(f => f.key));
+export const lessonId = (key: string): string => fountainKeys.has(key)
+  ? "Fairy" + key[6].toUpperCase() + key.slice(7) : "Lesson" + key.slice(5);
 const lessonFlag = (key: string): string => modWord(MOD_ID) + "." + lessonId(key);
+type LessonPlan = { songs?: SongPlan; lessonMarks?: LessonMarks; nl?: boolean };
+
+export function needsLessonChecks(plan: LessonPlan): boolean {
+  return plan.nl === true && Object.keys(plan.songs ?? {}).some(k => k.startsWith("mark_"));
+}
+
+export function songFlows(plan: LessonPlan): Set<string> {
+  const flows = new Set<string>();
+  for (const p of songPatches(plan.songs)) if ("flow" in p) flows.add(p.target);
+  // No Logic can redirect a repeat-visit question in a different file from the prize.
+  // Only include routes that songsHeld checks against the served event graph.
+  if (needsLessonChecks(plan)) {
+    for (const route of plan.lessonMarks?.routes ?? []) if (route.q.length) flows.add(route.flow);
+  }
+  return flows;
+}
+
 export interface LessonMarks { ids: [string, string][]; routes: RacePlan[] }
 
 // A repeatable reward cannot say which lesson was taken. Track the lesson
@@ -28,7 +47,7 @@ export async function lessonRoutes(plan: SongPlan, giftIds: readonly (readonly [
     }
     return to;
   };
-  for (const { key, targets } of LESSONS) {
+  for (const { key, targets } of [...LESSONS, ...FOUNTAINS]) {
     const f = plan["mark_" + key];
     if (!f) continue;
     const page = pages.get(giftHash(key));
@@ -55,7 +74,8 @@ export async function lessonRoutes(plan: SongPlan, giftIds: readonly (readonly [
 }
 
 // null means the seed has no shuffled lessons. The minigames still use event patches.
-export function songPlan(gives: ReadonlyMap<string, string>, safe: readonly string[] | null = [], noLogic = false, cheapScrubs = false): SongPlan {
+export function songPlan(gives: ReadonlyMap<string, string>, safe: readonly string[] | null = [], noLogic = false, cheapScrubs = false,
+  fountainSafe: readonly string[] | null = null, instruments = safe !== null): SongPlan {
   const plan: SongPlan = {};
   for (const sale of SCRUBS) {
     if (!gives.has(giftHash(sale.key))) continue;
@@ -64,11 +84,19 @@ export function songPlan(gives: ReadonlyMap<string, string>, safe: readonly stri
     }
     if (cheapScrubs) plan.cheapScrubs = "1";
   }
-  if (safe === null) return addPrizeEvents(plan, gives);
+  // Magic and Songs are independent. A No Logic prize can repeat, so its
+  // own item flag cannot stand in for the fountain's completion.
+  if (fountainSafe !== null) for (const {key} of FOUNTAINS) {
+    const item = gives.get(giftHash(key));
+    if (!item || (!noLogic && !fountainSafe.includes(item))) throw new Error("Invalid fountain reward for " + key);
+    if (noLogic) plan["mark_" + key] = lessonFlag(key);
+    plan[key] = item;
+  }
   for (const [hash, key] of lessonAt) {
+    if (key.startsWith("song_") ? safe === null : !instruments) continue;
     const item = gives.get(hash);
     if (!item) throw new Error(`Songs anywhere: missing reward for ${key}`);
-    if (!noLogic && ASKED.has(key) && !melodies.has(item) && !safe.includes(item)) {
+    if (!noLogic && ASKED.has(key) && !melodies.has(item) && !safe?.includes(item)) {
       throw new Error(`Songs anywhere: ${key} cannot check ${item}`);
     }
     if (noLogic && (ASKED.has(key) || key === "song_prelude")) plan["mark_" + key] = lessonFlag(key);
@@ -76,7 +104,7 @@ export function songPlan(gives: ReadonlyMap<string, string>, safe: readonly stri
   }
   // The Prelude's scene flag can follow its prize too, but only if that
   // prize is unique and has both flags. The lesson itself is unrestricted.
-  if (safe.includes(plan.song_prelude)) plan.preludeFlag = plan.song_prelude;
+  if (safe?.includes(plan.song_prelude)) plan.preludeFlag = plan.song_prelude;
   return addPrizeEvents(plan, gives);
 }
 
@@ -84,7 +112,7 @@ function addPrizeEvents(plan: SongPlan, gives: ReadonlyMap<string, string>): Son
   // A rule keyed by map and original prize also matches a lesson giving
   // that prize. Patch just those gifts directly, following chains until
   // no directly awarded item can trigger another replacement.
-  const direct = new Set(LESSONS.filter(l => plan[l.key]).map(l => l.area + "/" + plan[l.key]));
+  const direct = new Set([...LESSONS, ...FOUNTAINS].filter(l => plan[l.key]).map(l => l.area + "/" + plan[l.key]));
   // CheckHeart reads the handover's actor before the reward rule can correct
   // the piece count (#302, #311). Forest Stage shares both bag tiers with the
   // scrubs, so a map-wide rule would replace their sale too (#310).
@@ -142,7 +170,7 @@ type SongPatch = { target: string; flow: SongOp[] } |
 export function songPatches(plan?: SongPlan, shown: ReadonlyMap<string, string> = new Map()): SongPatch[] {
   if (!plan) return [];
   const flows = new Map<string, SongOp[]>(), patches: SongPatch[] = [];
-  for (const { key, item, targets } of [...LESSONS, ...SHARED_GIFTS]) {
+  for (const { key, item, targets } of [...LESSONS, ...FOUNTAINS, ...SHARED_GIFTS]) {
     const prize = plan[key];
     const marker = plan["mark_" + key];
     if (!prize || (prize === item && !marker && !GIFT_BY_KEY.has(key))) continue;
@@ -151,7 +179,7 @@ export function songPatches(plan?: SongPlan, shown: ReadonlyMap<string, string> 
     for (const [flow, event, param, prefix, role] of targets) {
       // Way 1's song_words: only the eight restricted lessons guarantee
       // a unique item flag. A song always has both flags.
-      if (!marker && role === "ask" && !song && !ASKED.has(key) && plan.preludeFlag !== prize) continue;
+      if (!marker && role === "ask" && !song && !fountainKeys.has(key) && !ASKED.has(key) && plan.preludeFlag !== prize) continue;
       // Learning adds a song independently of the reward scene. Use Way 1's
       // green rupee for non-songs so a unique prize isn't added twice.
       if (marker && role === "ask" && param === "ActorName") continue; // routed by lessonRoutes

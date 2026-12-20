@@ -1,10 +1,10 @@
 // The made-up-case check: place/test/fuzz_fixture.json's small worlds (fuzz_make.py: made-up items, areas and hashes,
-// no game data), each answered by Python's own place() at placement 64 with random.Random("fuzz:<n>"). The TypeScript
+// no game data), each answered by Python's own place() with current dungeon item rules with random.Random("fuzz:<n>"). The TypeScript
 // place() runs each with PyRandom("fuzz:<n>") and must give the same gives (in order), stays, spheres, error and
 // generator state after. These worlds reach what real seeds rarely do: the 400 tries running out, two bound groups,
 // the `even` items' other spot sorted by the hash's decimal text, the shared fill, both "nothing left" errors.
 //
-//   node place/test/fuzz.ts [fixture.json]      (exit 1 on any difference)
+//   node --experimental-transform-types place/test/fuzz.ts [fixture.json]      (exit 1 on any difference)
 
 import { readFileSync } from "node:fs";
 import { decode, FS, type PyMap, type Rule } from "../../logic/src/py.ts";

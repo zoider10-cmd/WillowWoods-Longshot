@@ -46,30 +46,33 @@ def rounds():
     return [[x, round(x)] for x in xs]
 
 
+# Retired placement versions are no longer supported. Exercise the current
+# algorithm on different draws instead of repeating each draw at four versions.
+CURRENT = 79
+
+
 def shop_price():
     out = []
-    for text in ["shop prices:%d:%d" % (s, m) for s in seeds()[:30] for m in (1, 2, 3)] + ["made up %d" % i for i in range(20)]:
+    for text in ["shop prices:%d:%d" % (s, m) for s in seeds() for m in (1, 2, 3)] + ["made up %d" % i for i in range(194)]:
         for mode in (0, 1, 2, 3):
-            for placement in (1, 11, 12, 63):
-                rng = random.Random(text)
-                out.append([text, mode, placement, [R.shop_price(rng, mode, placement) for _ in range(25)]])
+            rng = random.Random(text)
+            out.append([text, mode, CURRENT, [R.shop_price(rng, mode, CURRENT) for _ in range(25)]])
     return out
 
 
 def shop_stream():
     """main()'s loop (rando_seed.py 14226-14229) on the real shops() and shop_slots()"""
     out = []
-    for draw in seeds()[:24]:
+    for draw in seeds() + list(range(300, 314)):
         for mode in (1, 2, 3):
-            for placement in (5, 11, 12, 63):
-                for every in (0, 1):
-                    for shield in (False, True):
-                        roll = random.Random("shop prices:%d:%d" % (draw, mode))
-                        got = []
-                        for shop in R.shops(placement):
-                            for k, (index, actor) in enumerate(R.shop_slots(shop, every, shield)):
-                                got.append(R.shop_price(roll, mode, placement))
-                        out.append([enc(draw), mode, placement, every, shield, got])
+            for every in (0, 1):
+                for shield in (False, True):
+                    roll = random.Random("shop prices:%d:%d" % (draw, mode))
+                    got = []
+                    for shop in R.shops(CURRENT):
+                        for k, (index, actor) in enumerate(R.shop_slots(shop, every, shield)):
+                            got.append(R.shop_price(roll, mode, CURRENT))
+                    out.append([enc(draw), mode, CURRENT, every, shield, got])
     return out
 
 
@@ -83,7 +86,7 @@ def fairy_modes():
 
 def shops_table():
     return [[p, [[s.key, [list(x) for x in R.shop_slots(s, e, sh)]] for s in R.shops(p) for e in (0, 1) for sh in (False, True)]]
-            for p in (1, 10, 11, 12, 63)]
+            for p in (CURRENT,)]
 
 
 ALL_DOORS = list(R.ENTRANCE_ADULT) + list(R.ENTRANCE_CHILD) + [R.JABU, R.SPIRIT]
@@ -190,23 +193,28 @@ def doors_code():
 def doors():
     """main()'s own lines run on made-up settings (no rules: the doors' and bosses' part needs none), so the order
     of `behind` and `fights` as main builds them is in the committed fixture"""
-    code = compile(doors_code(), "doors", "exec")
+    # Current Closed seeds must leave the cavern available before adulthood.
+    code = doors_code().replace("child_pool(True)", "child_pool(True, not door_rules and not a.no_logic)")
+    code = compile(code, "doors", "exec")
     out = []
-    placements = [40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 62, 63, 64]
     for case in range(400):
         a = A()
         a.entrances = G.choice([0, 1, 2, 3, 3])
         a.entrance_mix, a.no_logic, a.open_forest, a.open_door, a.door_song, a.deku_shut, a.well_shut, a.boss_shuffle = (
             G.random() < p for p in (0.5, 0.15, 0.7, 0.6, 0.2, 0.4, 0.4, 0.6))
         a.ageless = G.choice([None, 0, 1, 2, 3, 4, 6, 7])
-        placement = G.choice(placements)
+        placement = CURRENT
         prog = set(R.THIRTEEN) | ({R.NOCTURNE} if G.random() < 0.7 else set()) | ({R._TIME} if G.random() < 0.6 else set())
         ct = frozenset(G.sample(list(R.ENTRANCE_ADULT), G.randrange(0, 7)))
         af = frozenset(G.sample(["DodongoCavern", "InsideTheDekuTree", "BottomOfTheWell"], G.randrange(0, 4)))
         draw = G.randrange(2 ** 31)
         ns = dict(vars(R))
+        # The mixed pool cannot count an adult cavern clear if the stones
+        # themselves are needed to open the Door of Time.
+        shut = not (a.open_door or (a.door_song and R._TIME in prog) or a.no_logic)
+        eligible = (ct | af) - ({"DodongoCavern"} if shut else set())
         ns.update({"a": a, "placement": placement, "draw": draw, "PROGRESSION": frozenset(prog), "print": lambda *x: None,
-                   "child_temples": lambda ct=ct: ct, "adult_finished": lambda af=af: af})
+                   "child_temples": lambda: ct & eligible, "adult_finished": lambda: af & eligible})
         try:
             exec(code, ns)
             want = [list(ns["behind"].items()), list(ns["fights"].items())]
@@ -364,7 +372,9 @@ MORE_KEYS = ["hints", "chest_size", "epona_song", "castle_guards", "any_fish", "
 
 
 def stamps():
-    code = compile(rest_code(), "rest", "exec")
+    # Ocarinas can now be shuffled with songs off.
+    code = rest_code().replace('if a.songs else "") + (" rewards 1"', 'if a.songs else " ocarina 1" if a.ocarina else "") + (" rewards 1"')
+    code = compile(code, "rest", "exec")
     more = compile(more_code(), "more", "exec")
     rewrite = compile(rewrite_code(), "rewrite", "exec")
     out = []
@@ -393,7 +403,7 @@ def stamps():
         exec(code, ns)
         rest = ns["rest"]
         qol = "".join(word for word in R.QOL_STAMP if word + " " in rest or word + "\n" in rest)
-        placement = G.choice([12, 50, 63, 64, 64, 65])
+        placement = CURRENT
         given = {k: getattr(a, k) for k in keys}   # (the settings as given: main's rewrite changes a)
         ns3 = {"a": a, "placement": placement, "which": which, "logic_now": logic_now, "rest": R.stamp_settings(rest),
                "MAJOR_ALWAYS_FROM": R.MAJOR_ALWAYS_FROM, "FIXED_SETTINGS_FROM": R.FIXED_SETTINGS_FROM,

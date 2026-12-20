@@ -4,12 +4,12 @@
 //    <case>.json), each checked by pipeline/test/check.ts with the placement's rules written split into a scratch data
 //    folder and read back as a worker reads them (only the variant the seed asks for), and made again with the whole
 //    rules: makeSeed's whole result the same both ways.
-// 2. The mod's own: with --mod <whole data folder> (mod/data as it was before the split: rules64.json and rules65.json
+// 2. The mod's own: with --mod <whole data folder> (mod/data as it was before the split: rules65.json
 //    whole) and --seeds, each seed made by src/pipe.ts pipelineSeed as the worker makes it (the cut's settings,
 //    giftsOut) from that data and from mod/data split: the SeedResult the same (but its times).
 //
 //   node --experimental-transform-types mod/tools/diff_split.ts --rando <frozen tools/rando> --work <run_check's --work>
-//        --scratch <a scratch folder> [--mod <whole data folder> --seeds 31,7,11 [--placements 64,65]]
+//        --scratch <a scratch folder> [--mod <whole data folder> --seeds 31,7,11]
 //
 // Everything read and written is made from the game: keep --work and --scratch under a scratch folder, deleted after.
 import { mkdirSync, readFileSync, readdirSync } from "node:fs";
@@ -21,7 +21,7 @@ import { makeSeed, type Tables } from "../../pipeline/src/seed.ts";
 import { withVariants, type SplitRules } from "../src/rulefiles.ts";
 import { writeRules } from "./split_rules.ts";
 import { pipelineSeed, type LocalData, type PlacementRules } from "../src/pipe.ts";
-import { cutSettings } from "../src/fixed.ts";
+import { NEW_PLACEMENT, cutSettings } from "../src/fixed.ts";
 import { giftsFor } from "../src/gifts.ts";
 
 const arg = (name: string): string | undefined => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : undefined; };
@@ -53,7 +53,7 @@ if (work && rando) {
   for (const name of recs) {
     const rec = JSON.parse(readFileSync(join(work, name), "utf-8"));
     if (!rec.tries) continue;
-    const placement = rec.placement ?? 64;
+    const placement = rec.placement ?? NEW_PLACEMENT;
     if (!whole.has(placement)) whole.set(placement, readTables(consts, rando, placement));
     const T = whole.get(placement)!;
     const read: string[] = [];
@@ -71,7 +71,7 @@ if (work && rando) {
 
 if (modData) {
   const seeds = (arg("--seeds") ?? "31").split(",").map(Number);
-  const placements = (arg("--placements") ?? "64,65").split(",").map(Number);
+  const placements = (arg("--placements") ?? String(NEW_PLACEMENT)).split(",").map(Number);
   // (the world is no longer the mod's data: both sides read this PC's reference world, test/local/world.json)
   const world = JSON.parse(readFileSync(join(MOD_DATA, "..", "test", "local", "world.json"), "utf-8"));
   const tables = JSON.parse(readFileSync(join(modData, "tables.json"), "utf-8"));
@@ -80,12 +80,12 @@ if (modData) {
   if (readFileSync(join(MOD_DATA, "version.json"), "utf-8") !== readFileSync(join(modData, "version.json"), "utf-8")) throw new Error("mod/data/version.json is not --mod's");
   const gifts = giftsFor(cutSettings()).map((g) => ({ key: g.key, item: g.item }));
   for (const placement of placements) {
-    const rules = JSON.parse(readFileSync(join(modData, `rules${placement}.json`), "utf-8"));
+    const rules = JSON.parse(readFileSync(join(modData, "rules65.json"), "utf-8"));
     for (const seed of seeds) {
       const read: string[] = [];
       const req = { seed, settings: cutSettings(), placement, chests: [], gifts };
-      const was = pipelineSeed(req, { world, tables, placement, rules } as LocalData);
-      const now = pipelineSeed(req, { world, tables, placement, rules: readSplit(MOD_DATA, placement, read) } as LocalData);
+      const was = pipelineSeed(req, { world, tables, placement: 65, rules } as LocalData);
+      const now = pipelineSeed(req, { world, tables, placement: 65, rules: readSplit(MOD_DATA, 65, read) } as LocalData);
       const ok = same(was) === same(now) && read.length === 1;
       if (!ok) bad++;
       console.log(`${ok ? "MOD SAME" : "MOD DIFFERS"}: seed ${seed} at ${placement}, the cut's settings, variant read ${read.join(" + ") || "none"}; ` +

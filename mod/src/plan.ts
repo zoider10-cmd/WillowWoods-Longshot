@@ -4,7 +4,7 @@
 // content module and the tests. No game names or ids here: they come from the game at run time.
 
 import { FLOW_FLAGS } from "./fixcheck.ts";
-import { validOptions } from "./fixed.ts";
+import { NEW_PLACEMENT, validOptions } from "./fixed.ts";
 import { type DropsPlan, dropDeclarations } from "./drops.ts";
 import type { ModSettings } from "longshot";
 import { videoPatches } from "./videos.ts";
@@ -89,7 +89,7 @@ export interface Plan {
   readonly st: string;                                  // the settings' stamp
   readonly mk: string;                                  // which seed maker made it ("stand-in", "pipeline ...")
   readonly fp?: string;                                 // what it was made from: the game's flag list and this PC's data (main.ts fingerprint)
-  readonly pl?: number;                                 // the placement it was made at (left out: 64, maker.ts OLD_PLACEMENT)
+  readonly pl?: number;                                 // the placement it was made at
   readonly options?: string;
   readonly nl?: true;                                   // No Logic is fixed when this seed is made
   readonly F: readonly string[];                        // map files
@@ -99,6 +99,8 @@ export interface Plan {
   readonly c: readonly (readonly [number, string, number, number, number?])[];
   readonly g: readonly (readonly [string, number])[];   // gifts: [key, item]
   readonly cp: readonly Copy[];
+  readonly pouchBase?: number;
+  readonly pouchStamp?: number;
   /** starting flags: the list's path, and [position, value] of its Bool and Int lists */
   readonly fl: {
     readonly t: string; readonly b: readonly (readonly [number, number])[]; readonly n: readonly (readonly [number, number])[];
@@ -245,7 +247,7 @@ export function fromParts(parts: readonly string[]): Plan | null {
   if (!text) return null;
   try {
     const p = JSON.parse(text) as Plan;
-    return p && (p.options === undefined || validOptions(p.options)) && p.v === PLAN_VERSION && typeof p.seed === "number" && Array.isArray(p.c) &&
+    return p && p.pl === NEW_PLACEMENT && (p.options === undefined || validOptions(p.options)) && p.v === PLAN_VERSION && typeof p.seed === "number" && Array.isArray(p.c) &&
       (!packed || Number(packed[1]) === p.seed) ? p : null;
   } catch {
     return null;
@@ -273,8 +275,8 @@ export class PlanBuilder {
   cp: Copy[] = [];
   fl: Plan["fl"] = null;
   fp = "";
-  /** the placement (0: left out of the plan, a plan of OLD_PLACEMENT) */
-  pl = 0;
+  /** the placement */
+  pl = NEW_PLACEMENT;
   options?: string;
   nl = false;
   si: [string, string | null, number][] = [];

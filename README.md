@@ -8,13 +8,14 @@ Willow Woods makes a randomized adventure inside Longshot. Choose a seed number 
 
 - [The mod](mod/README.md) explains how seed generation, item placement and tracking fit together.
 - [The random number generator](rng/random.ts) reproduces Python's draws in TypeScript.
-- The stream fixtures let you check those draws without running Longshot. From the repository root, use Node 22.6 or newer.
+- The stream fixtures let you check those draws without running Longshot. From the repository root, use Node 22.23.5 or newer.
 
 ~~~sh
 node --experimental-strip-types streams/test/node.ts
+node --experimental-transform-types place/test/fuzz.ts
 ~~~
 
-The command compares the implementation with stored answers from the Python seed maker. A successful comparison checks reproducibility. It cannot tell you whether Link can finish a particular seed.
+These checks compare the implementation with stored answers from the Python seed maker. The generators adapt its rules for current shop prices, dungeon item settings, entrances and independent ocarinas. A successful comparison checks reproducibility. It cannot tell you whether Link can finish a particular seed.
 
 ## Reference and build inputs
 

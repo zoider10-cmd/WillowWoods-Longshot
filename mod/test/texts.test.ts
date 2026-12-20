@@ -12,7 +12,7 @@ import { HEARD_FLAG, HOUSE_FILE, HOUSE_LABELS, LANGUAGES, PAGE_TAG, STONE_FILE, 
   type SeedWords } from "../src/texts.ts";
 import { housePages, seedWords, wordsConsts } from "../src/words.ts";
 import { encodeTagged, taggedText, toHex } from "./tagcodec.ts";
-import { raceFlow } from "./main.test.ts";
+import { raceFlow, referencePool } from "./main.test.ts";
 import { POOL_FRAME_READS, POOL_SLICE_MS, pool, withTexts } from "../src/stones.ts";
 import { addRefGame, refLessonFlags, refWorld as world } from "./worldref.ts";
 import tables from "../data/tables.json" with { type: "json" };
@@ -221,6 +221,7 @@ export default {
       game.romfs.add(FLAG_FILE, madeFlags());
       game.setSetting("maps", MAP_A);
       game.setSetting("seed", 5);
+      referencePool(game);
       game.setSetting("standIn", true);
       game.setSetting("trust", true);
       await game.start();
@@ -293,7 +294,7 @@ export default {
       game.setSetting("seed", 11);
       game.setSetting("seedHints", true);
       game.setSetting("standIn", false);
-      game.setSetting("scrubs", 0); // This fixture has no Scrub sale flows.
+      referencePool(game);
       game.setSetting("noShops", true);   // (no shops' files here: tests/shops.test.ts)
       game.setSetting("noDoors", true);   // (no doors' maps here: tests/doors.test.ts)
       game.setSetting("trust", true);
@@ -375,7 +376,7 @@ export default {
       game.romfs.add("Event/EventFlow/MiniGame_DampeRace.bfevfl.zs", raceFlow());
       addRefGame(game);   // (the real maker's world: read by the entry from the game's files, here the reference world's)
       game.setSetting("maps", MAP_A);
-      game.setSetting("scrubs", 0); // This fixture has no Scrub sale flows.
+      referencePool(game);
       game.setSetting("noShops", true);   // (no shops' files here: tests/shops.test.ts)
       game.setSetting("noDoors", true);   // (no doors' maps here: tests/doors.test.ts)
       game.setSetting("standIn", false);

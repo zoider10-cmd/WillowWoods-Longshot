@@ -18,6 +18,7 @@ import { grant, held, nativeItemEligible } from "longshot/items";
 import { save } from "longshot/storage";
 import log from "longshot/log";
 import { bottleState } from "./bottles.ts";
+import { familyOf } from "./families.ts";
 
 export const BOWS = ["Item_Range_Bow", "Weapon_Range_Bow"];
 export const QUIVERS = ["Item_Quiver_Small", "Item_Quiver_Medium", "Item_Quiver_Large"];
@@ -89,6 +90,22 @@ export function grantPrize(item: string, options: { key?: string; count?: number
       e => log.warn(`holders: ${bag} for ${item}: ${e}`));
   }
   return send(item, options);
+}
+
+/** A check already resolved to its tier. On older hosts only an option
+ * rejection can be retried safely. Keep the original delivery key. */
+export async function grantResolved(item: string, options: { key?: string; count?: number },
+    send: typeof grant = grant): ReturnType<typeof grant> {
+  if (familyOf(item) < 0) return grantPrize(item, options, send);
+  const exact = { ...options, exact: true };
+  try { return await grantPrize(item, exact, send); }
+  catch (e) {
+    const message = String(e);
+    if (!message.includes('options have no field "exact" in API ') &&
+        !message.includes('has a field "exact" that GrantOptions does not have in API ')) throw e;
+    log.info("rewards: this runtime cannot preserve the selected tier on replay");
+    return grantPrize(item, options, send);
+  }
 }
 
 /** Starts it for the seed in force: a Bow or a Slingshot comes with its holder, a mod's nuts or sticks with their bag. */

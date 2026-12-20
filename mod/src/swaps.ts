@@ -1,4 +1,4 @@
-import { grantPrize as grant } from "./holders.ts";
+import { grantResolved as grant } from "./holders.ts";
 // Stage B: what a lying Piece of Heart, a boss's Heart Container, Lake Hylia's Fire Arrows (the sun's shot) and Ruto's
 // Letter give: the seed's item (src/drops.ts' swaps). Ported from the willow-woods mod's src/pieces.ts (Way 1), its
 // words kept below; without the dungeon items' words (DUNGEON_PICKUP is not made yet). With Progressive items the item

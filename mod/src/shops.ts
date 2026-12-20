@@ -109,9 +109,7 @@ interface ShopConst { key: string; params: string[]; areas: string[]; slots: [nu
 /** shops(placement) (2076): the shops a seed of this placement has */
 export function shopsOf(consts: Readonly<Record<string, unknown>>, placement: number): ShopConst[] {
   const all = plain(consts.SHOPS) as ShopConst[];
-  if (placement >= (consts.SHOP_TOWNS as number)) return all;
-  const joint = plain(consts.SHOPS_JOINT) as Record<string, ShopConst>;
-  return all.filter((s) => s.key !== "kgeneral" && s.key !== "kmedicine").map((s) => joint[s.key] ?? s);
+  return all;
 }
 
 /** shop_slots(shop, every, shield) (2103) */

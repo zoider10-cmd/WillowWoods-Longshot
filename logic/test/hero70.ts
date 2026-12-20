@@ -113,7 +113,7 @@ assert.ok(!free.out.decisions.hints.some(([, text]) => text.includes("way of the
 // including a new magic location that originally held filler.
 const lost: string[] = [];
 let relocatedRequired = false;
-for (const seed of [4, 2, 29, 8, 21, 28, 32, 39]) {
+for (const seed of [4, 2, 29, 8, 21, 28, 32, 39, 54]) {
   const {out, sweep, made, prep} = observe69(seed, { ...cutSettings(), rando_hints: 1, rando_magic: 1 });
   assert.ok(sweep);
   const {world, list, ids} = sweep;

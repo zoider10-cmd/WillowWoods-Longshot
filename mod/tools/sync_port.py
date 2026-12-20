@@ -2,7 +2,7 @@
 their folders, so the mod's worker can import pipeline's makeSeed (a mod imports only files of its own folder).
 src/port/ is generated and git-ignored: run this after a merge that changes the port.
 
-Rule tables made before the split (data/rules64.json and rules65.json holding every overworld variant) are split here
+Rule tables made before the split (data/rules65.json holding every overworld variant) are split here
 as tools/split_rules.ts splits them: the dungeon table and the variants' names stay, each variant goes to
 data/rules<p>/<name>.json (src/rulefiles.ts), of which a worker reads only the one its seed asks for.
 
@@ -15,7 +15,7 @@ import shutil
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 OUT = os.path.join(os.path.dirname(HERE), "src", "port")
-PARTS = ["mod/src/families.ts", "rng/random.ts", "logic/src", "streams", "place/src", "hints/src", "pipeline/src"]
+PARTS = ["mod/src/placement.ts", "mod/src/families.ts", "rng/random.ts", "logic/src", "streams", "place/src", "hints/src", "pipeline/src"]
 
 
 def variant_path(data, placement, key):
@@ -25,7 +25,7 @@ def variant_path(data, placement, key):
 
 def split_rules(data):
     """Each placement's rules held whole split into the dungeon table and the variants' names, and a file a variant."""
-    for placement in (64, 65):
+    for placement in (65,):
         path = os.path.join(data, "rules%d.json" % placement)
         if not os.path.exists(path):
             continue
@@ -91,7 +91,7 @@ def main():
             shutil.copy2(f, dst)
             n += 1
     print("sync_port: %d files into %s" % (n, OUT))
-    for name in ("tables.json", "rules64.json", "rules65.json", "version.json", "fixes_typed.json", "fixes.json"):   # (none on this PC: `null`, the worker says so; tools/make_local.ts makes them)
+    for name in ("tables.json", "rules65.json", "version.json", "fixes_typed.json", "fixes.json"):   # (none on this PC: `null`, the worker says so; tools/make_local.ts makes them)
         path = os.path.join(os.path.dirname(HERE), "data", name)
         if not os.path.exists(path):
             os.makedirs(os.path.dirname(path), exist_ok=True)

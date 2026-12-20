@@ -3,17 +3,13 @@
 // not. `node --experimental-transform-types logic/test/dodongo66.ts`. Made-up words, no game data.
 
 import { strict as assert } from "node:assert";
-import { BRACELET_ENTRY_FROM, flowerEntries, PLACEMENTS } from "../src/needs.ts";
+import { flowerEntries } from "../src/needs.ts";
 import { FS } from "../src/py.ts";
 
 const own = new FS(["Bomb", "Slingshot", "Sword"]);
 const show = (r: FS[] | null): string[] | null => (r === null ? null : r.map((x) => [...x.a].sort().join("+")));
-assert.equal(BRACELET_ENTRY_FROM, 66);
-assert.ok(PLACEMENTS.includes(BRACELET_ENTRY_FROM));
 // from 66, the bracelet a gating item: the one way in names the bracelet, not the bombs
-assert.deepEqual(show(flowerEntries(own, "Bomb", "Bracelet", 66, true)), ["Bracelet+Slingshot+Sword"]);
-// before 66: as made (null: the old entries stand)
-assert.equal(flowerEntries(own, "Bomb", "Bracelet", 65, true), null);
+assert.deepEqual(show(flowerEntries(own, "Bomb", "Bracelet", true)), ["Bracelet+Slingshot+Sword"]);
 // the bracelet not a gating item (Quest rewards off): as before
-assert.equal(flowerEntries(own, "Bomb", "Bracelet", 66, false), null);
+assert.equal(flowerEntries(own, "Bomb", "Bracelet", false), null);
 console.log("dodongo66: ok");

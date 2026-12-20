@@ -45,6 +45,7 @@ export default {
       void grant(bag);   // pickswap gives the resolved reward without a key
       await game.frames(60);
       assert.deepEqual(fills(), [20], "a first bag from a Skulltula should come with 20 nuts");
+      assert.equal(game.grants.find(g => g.item === nuts)?.key, "bag-fill:5:" + bag, "fill key belongs to this seed");
       game.setHeld(nuts, 4);
       game.takeItem("Item_NutBag_Medium", 1, "event");
       game.takeItem("Item_NutBag_Medium", 1, "event");
@@ -183,7 +184,7 @@ export default {
       };
       await game.start();
       await game.frames(2);
-      startAmmo({ ammoPickups: 2, rupeeFill: true, infiniteAmmo: true }, io);
+      startAmmo({ ammoPickups: 2, rupeeFill: true, infiniteAmmo: true }, "5", io);
       await game.frames(30);
       assert.deepEqual(gives, [], "the first look remembers");
       heldNow.Item_Bomb = 17;

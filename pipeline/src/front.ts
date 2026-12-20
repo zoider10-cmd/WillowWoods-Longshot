@@ -12,9 +12,9 @@
 
 import { FS, PyMap, cmpStr, type Rec } from "../../logic/src/py.ts";
 import { pyInt, pyStrip } from "./pytext.ts";
-import { UNRESTRICTED_FROM, type Consts, type Spot } from "../../logic/src/needs.ts";
+import { requirePlacement, PLACEMENT, type Consts, type Spot } from "../../logic/src/needs.ts";
 
-export const PLACEMENT = 64;
+export { PLACEMENT };
 
 // ---- the settings ----
 
@@ -124,6 +124,8 @@ export interface Front {
 
 /** main() 13649-14003 for a new seed at placement 64, from the options file's text */
 export function settingsOf(C: Consts, optionsText: string, over: FrontOverrides = {}): Front {
+  const placement = over.placement ?? PLACEMENT;
+  requirePlacement(placement);
   const got = settings(optionsText);
   const ini = got as Record<string, number>;   // (all but rando_seed numbers)
   const notes: string[] = [];
@@ -146,7 +148,7 @@ export function settingsOf(C: Consts, optionsText: string, over: FrontOverrides 
   keysMode = keysMode >= 0 && keysMode <= 2 ? keysMode : 0;
   a.event_chests = a.event_chests || ini.rando_major !== 0;
   a.songs = a.songs !== null ? a.songs : ini.rando_songs;
-  a.ocarina = !!C.SONGS_ANYWHERE && (a.songs === 3 || (!!(a.ocarinas || ini.rando_ocarinas === 1) && (a.songs === 1 || a.songs === 2)));
+  a.ocarina = !!C.SONGS_ANYWHERE && !!(a.ocarinas || ini.rando_ocarinas === 1);
   a.songs = a.songs === 3 ? 2 : a.songs;
   a.songs = a.songs === 1 || a.songs === 2 ? (C.SONGS_ANYWHERE ? a.songs : 1) : 0;
   a.dungeon_rewards = a.dungeon_rewards !== null ? a.dungeon_rewards : ini.rando_dungeon_rewards;
@@ -170,13 +172,9 @@ export function settingsOf(C: Consts, optionsText: string, over: FrontOverrides 
   a.entrances = ini.rando_entrances === 4 ? 4 : (C.ENTRANCE_POOLS as PyMap).has(String(ini.rando_entrances)) ? ini.rando_entrances : 0;
   a.no_logic = a.no_logic || ini.rando_no_logic === 1;
   // Even dungeon-local keys need owner tags when No Logic can send them outside the dungeon.
-  if ((over.placement ?? PLACEMENT) >= UNRESTRICTED_FROM && a.no_logic && keysMode === 1) keysMode = 2;
+  if (a.no_logic && keysMode === 1) keysMode = 2;
   a.keyrings = ini.rando_keyrings === 1 && keysMode === 2;
   a.boss_keys = ini.rando_boss_keys === 1;
-  if (keysMode === 2) {
-    a.boss_keys = true;
-    a.maps = a.maps || 1;
-  }
   a.soil_bottle = ini.rando_soil_bottle !== 0;
   a.fast_push = ini.rando_fast_push !== 0;
   a.low_health = ini.rando_low_health !== 0;
@@ -204,10 +202,6 @@ export function settingsOf(C: Consts, optionsText: string, over: FrontOverrides 
   a.master_sword = a.master_sword || ini.rando_master_sword === 1;
   a.gerudo_card = a.gerudo_card || ini.rando_gerudo_card === 1;
   a.dampe_hookshot = a.dampe_hookshot || ini.rando_dampe_hookshot === 1;
-  if ((over.placement ?? PLACEMENT) < 70 && a.master_sword && !(a.open_door || a.door_song)) {
-    notes.push("Shuffle the Master Sword needs Open Door of Time: left off");
-    a.master_sword = false;
-  }
   a.skip_intro = a.skip_intro || ini.rando_skip_intro !== 0;
   a.skip_cutscenes = a.skip_cutscenes || ini.rando_skip_cutscenes !== 0;
   a.start_rupees = a.start_rupees || ini.rando_start_rupees !== 0;
@@ -227,19 +221,18 @@ export function settingsOf(C: Consts, optionsText: string, over: FrontOverrides 
   a.light_arrows = a.quests && (a.light_arrows || ini.rando_light_arrows !== 0);
 
   // (the stamp: from the settings as they are here, 13809; main changes them below)
-  const placement = over.placement ?? PLACEMENT;
   const stampArgs: Rec = { ...a, start: [...a.start] };
   const whichAtStamp = which, logicNowAtStamp = logicNow;
 
-  if (placement >= (C.MAJOR_ALWAYS_FROM as number) && !a.event_chests) {
+  if (!a.event_chests) {
     a.event_chests = true;
     logicNow = !a.no_logic;
   }
-  if (placement >= (C.FIXED_SETTINGS_FROM as number) && (which === 1 || a.gerudo_card)) {
+  if ((which === 1 || a.gerudo_card)) {
     which = which === 1 ? 3 : which;
     a.gerudo_card = false;
   }
-  a.dampe_hookshot = a.dampe_hookshot || placement >= (C.DAMPE_HOOK_FROM as number);
+  a.dampe_hookshot = true;
   const nothing = !on || which === 0
     ? `nothing to shuffle: ${!on ? "Randomizer is Off" : "Chests is Off"}, so no item is shuffled and the other shuffles (Gold ` +
       "Skulltulas, Shops, Songs...) are not made either. Set Chests to Overworld, Dungeons or All in the launcher's Randomizer " +
@@ -463,7 +456,7 @@ export function worldOf(C: Consts, a: Record<string, any>, placement: number, wo
     for (const [h, pos] of here) setdefault(everySkull, h, [folder, pos]);
     // Even with shuffle Off, route rules need the map ages to distinguish
     // child-only tokens from tokens reachable with adult equipment.
-    if (placement >= 71 && !a.no_logic && !a.skulltulas)
+    if (!a.no_logic && !a.skulltulas)
       for (const [h] of here) addMap(h, base);
     here = a.skulltulas ? here : [];
     if (here.some(([, , can]) => !can) && f.parses) here = here.map(([h, pos, , dungeon]) => [h, pos, true, dungeon]);

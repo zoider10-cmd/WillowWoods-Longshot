@@ -169,10 +169,9 @@ export default {
     const ops = patches.flatMap(p => "flow" in p ? p.flow : []);
     assert.equal(ops.find(o => o.event === "Event4")?.set.ActorName, "Item_Ocarina_Time", "the moat needs the real ocarina");
   },
-  "Songs anywhere: placement 66 restores the owner's song shuffle": (_game, assert) => {
+  "Songs anywhere: the current settings shuffle both ocarinas": (_game, assert) => {
     assert.equal(cutSettings().rando_songs, 3, "Songs anywhere with the Fairy Ocarina");
-    assert.equal(cutSettings(66).rando_ocarinas, 1);
-    for (const p of [64, 65]) assert.equal(cutSettings(p).rando_songs, 0);
+    assert.equal(cutSettings().rando_ocarinas, 1);
   },
   "Song events: Zelda's two prizes in the moat scene remain separate": (_game, assert) => {
     const patches = songPatches({ song_time: "Item_TestSongPrize", ocarina_time: "Item_TestMoatPrize" });

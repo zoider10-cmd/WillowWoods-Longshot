@@ -4,6 +4,8 @@
 
 import type { FakeGame, Tests } from "longshot/testing";
 import { grant, held } from "longshot/items";
+import { resolveFound, startProgressive } from "../src/progressive.ts";
+import { grantResolved } from "../src/holders.ts";
 import { giftHash } from "../src/gifts.ts";
 import { MAP_A, MAP_B, plan, setUp, texts } from "./main.test.ts";
 import { chestsOf, giftsOf } from "../src/plan.ts";
@@ -44,6 +46,168 @@ async function inForce(game: FakeGame, pins: string, map: string): Promise<void>
 }
 
 export default {
+  "Bug 580 progressive off changes only Small chests and never refills a full bag": {
+    fake: true, run: async (game, assert) => {
+      await game.start();
+      game.enterMap(MAP_B);
+      const small = "Item_StickBag_Small", medium = "Item_StickBag_Medium";
+      startProgressive("5", false, [
+        {id: CHEST, item: small, folder: MAP_B},
+        {id: "00000000000000a1", item: small, folder: MAP_B},
+        {id: "00000000000000b1", item: medium, folder: MAP_B},
+      ]);
+      game.setHeld(small, 1).setHeld("Item_DekuStick", 2).checkPlace("00000000000000b1");
+      await game.frames(5);
+      assert.deepEqual(game.grants.filter(g => g.key === "bag-fill:5:" + small), []);
+      game.setHeld(small, 1).setHeld("Item_DekuStick", 10).checkPlace(CHEST);
+      await game.frames(5);
+      assert.deepEqual(game.grants.filter(g => g.key === "bag-fill:5:" + small), []);
+      game.setHeld("Item_DekuStick", 2).checkPlace("00000000000000a1");
+      await game.frames(5);
+      assert.deepEqual(game.grants.filter(g => g.key === "bag-fill:5:" + small).map(g => g.count), [8]);
+      assert.equal(eventGives(game, medium), medium);
+    },
+  },
+  "Bug 580 a chest flag just before the item still fills once": {
+    fake: true, run: async (game, assert) => {
+      const small = "Item_NutBag_Small";
+      await inForce(game, CHEST + "=" + small, MAP_B);
+      game.setState({mode:"movie"}).checkPlace(CHEST);
+      await game.frames(4);
+      game.takeItem(small, 1, "putBack").takeItem("Item_DekuNut", 1, "event");
+      await game.frames(2);
+      game.setState({mode:"play"});
+      await game.frames(90);
+      assert.deepEqual(game.grants.filter(g => g.key === "bag-fill:5:" + small).map(g => g.count), [19]);
+    },
+  },
+  ...Object.fromEntries(["Stick", "Nut"].flatMap(kind => ["Small", "Large"].map(nominal => [
+    "Bug 580 first " + kind + " bag from a " + nominal + " chest",
+    { fake: true, run: async (game, assert) => {
+      const family = "Item_" + kind + "Bag_", small = family + "Small", ammo = "Item_Deku" + kind;
+      const capacity = kind === "Stick" ? 10 : 20;
+      const item = family + nominal;
+      await inForce(game, CHEST + "=" + item, MAP_B);
+      const chestRule = () => texts(game, "progressive: chest " + CHEST + " (" + item + ") gives ").slice(-1)[0] ?? "";
+      assert.ok(chestRule().endsWith("gives " + ammo), "first bag must use the ammo scene");
+      assert.equal(eventGives(game, small), small, "other event rewards stay bags");
+      game.setState({mode:"movie"}).takeItem(small, 1, "putBack").takeItem(ammo, 1, "event");
+      await game.frames(3);
+      game.setHeld(small, 1).setHeld(ammo, 1);
+      await game.frames(10);
+      const fills = () => game.grants.filter(g => g.key === "bag-fill:5:" + small).map(g => g.count);
+      assert.deepEqual(fills(), [], "ordinary first ammo must not fill the bag");
+      game.checkPlace(CHEST).setState({mode:"play"});
+      await game.frames(100);
+      assert.deepEqual(fills(), [capacity - 1], "only fill the missing amount");
+      assert.equal(held(family + "Medium") ?? 0, 0, "only one tier");
+      assert.equal(eventGives(game, small), family + "Medium", "next find can upgrade");
+      assert.ok(chestRule().endsWith("gives " + family + "Medium"), "later chest uses the bag scene");
+    }} satisfies Tests[string],
+  ]))),
+  ...Object.fromEntries([["BombBag", "Obj_Bomb"], ["NutBag", "Obj_DekuNut"], ["StickBag", "Obj_DekuStick"]].flatMap(([bag, actor]) =>
+    [true, false].map(first => [
+      "S19 stationary pickup " + bag + (first ? " before putBack" : " after putBack"),
+      { fake: true, run: async (game, assert) => {
+        const small = "Item_" + bag + "_Small", medium = "Item_" + bag + "_Medium";
+        await inForce(game, CHEST + "=" + small, MAP_B);
+        game.setPlayer({position:{x:0,y:0,z:0}});
+        if (first) game.takeItem(actor, 1, "pickedUp");
+        game.takeItem(small, 1, "putBack");
+        if (!first) game.takeItem(actor, 1, "pickedUp");
+        await game.frames(5);
+        game.setState({mode:"movie"});
+        await game.frames(40);
+        const reward = eventGives(game, small);
+        game.checkPlace(CHEST).takeItem(reward, 1, "event");
+        await game.frames(3);
+        game.setHeld(reward, 1).setState({mode:"play"});
+        await game.frames(90);
+        assert.equal(held(medium), 1, "the chest after a separate loose pickup owes Medium");
+      }} as Tests[string],
+    ]))),
+  ...Object.fromEntries(["old", "scene", "higher tier"].map(source => [
+    "S19 ignore unrelated pickup evidence from " + source,
+    { fake: true, run: async (game, assert) => {
+      const small = "Item_BombBag_Small", medium = "Item_BombBag_Medium";
+      await inForce(game, CHEST + "=" + small, MAP_B);
+      game.setPlayer({position:{x:0,y:0,z:0}});
+      if (source === "scene") {
+        game.setState({mode:"movie"}).takeItem(small, 1, "putBack");
+        await game.frames(1);
+        game.setState({mode:"play"}).takeItem("Obj_Bomb", 1, "pickedUp");
+      } else {
+        game.takeItem("Obj_Bomb", 1, "pickedUp");
+        if (source === "old") await game.frames(2);
+        game.takeItem(small, 1, "putBack");
+        if (source === "higher tier") game.setHeld(medium, 1);
+      }
+      // Give the periodic inventory scan time to observe the higher tier too.
+      await game.frames(60);
+      assert.equal(eventGives(game, small), small, "unrelated evidence must not confirm a separate first bag");
+    }} as Tests[string],
+  ])),
+  "S15 moving from a loose pickup to the chest counts two finds": {
+    fake: true, run: async (game, assert) => {
+      const small = "Item_NutBag_Small", medium = "Item_NutBag_Medium";
+      await inForce(game, CHEST + "=" + small, MAP_B);
+      game.setPlayer({position:{x:0,y:0,z:0}}).takeItem(small, 1, "putBack");
+      await game.frames(2);
+      game.setPlayer({position:{x:4,y:0,z:0}});
+      await game.frames(10);
+      game.setState({mode:"movie"});
+      await game.frames(60);
+      const reward = eventGives(game, small);
+      game.checkPlace(CHEST).takeItem(reward, 1, "event");
+      await game.frames(3);
+      game.setHeld(reward, 1).setState({mode:"play"});
+      await game.frames(90);
+      assert.equal(held(medium), 1, "lost the chest after moving away from a pickup");
+    },
+  },
+  ...Object.fromEntries(["BombBag", "NutBag", "StickBag"].flatMap(bag =>
+    ["before", "interrupted", "grant"].map(kind => [
+      "S15 " + bag + " " + kind,
+      { fake: true, run: async (game, assert) => {
+        const small = "Item_" + bag + "_Small", medium = "Item_" + bag + "_Medium";
+        await inForce(game, CHEST + "=" + small, MAP_B);
+        if (kind === "grant") {
+          startProgressive("5", true, [{ id: CHEST, item: small, folder: MAP_B }]);
+          await game.frames(100);
+        }
+        game.takeItem(small, 1, "putBack");
+        await game.frames(1);
+        game.setHeld(small, 1);
+        if (kind === "interrupted") {
+          game.setState({mode:"movie"});
+          await game.frames(60);
+          game.setState({mode:"play"});
+        }
+        await game.frames(kind === "before" ? 119 : kind === "grant" ? 30 : 60);
+        game.setState({mode:"movie"});
+        await game.frames(90);
+        const reward = eventGives(game, small);
+        game.checkPlace(CHEST).takeItem(reward, 1, "event");
+        await game.frames(3);
+        game.setHeld(reward, 1).setState({mode:"play"});
+        if (kind === "before") {
+          await game.frames(1);
+          game.saveGame(1);
+          await game.frames(2);
+          game.loadSlot(1);
+        }
+        await game.frames(5);
+        if (kind === "grant") {
+          const next = resolveFound("Item_" + bag + "_Large");
+          assert.equal(next, medium, "expected Medium before sending, got " + String(next));
+          if (next) void grantResolved(next, {key:"second"});
+        }
+        await game.frames(100);
+        assert.equal(held("Item_" + bag + "_Large") ?? 0, 0, "extra Large after two finds");
+        assert.equal(held(medium) ?? 0, kind === "grant" ? 1 : 0, "wrong Medium count");
+        assert.equal(reward, small, "chest advanced its own first bag");
+      }} satisfies Tests[string],
+    ]))),
   ...Object.fromEntries(["NutBag", "StickBag", "BombBag"].map(bag => [
     "Bug 576 keep the first " + bag + " through an interrupted movie",
     { fake: true, run: async (game: FakeGame) => {
@@ -63,6 +227,39 @@ export default {
       if (eventGives(game, first) !== "Item_" + bag + "_Medium") throw Error(bag + " still held after event");
     }},
   ])),
+  ...Object.fromEntries(["during", "after"].map(when => [
+    "Bug 576 keep a separate upgrade requested " + when + " a chest scene",
+    { fake: true, run: async (game, assert) => {
+      const small = "Item_BombBag_Small", medium = "Item_BombBag_Medium";
+      await inForce(game, CHEST + "=" + small, MAP_B);
+      game.takeItem(small, 1, "putBack").setState({mode:"movie"});
+      await game.frames(30);
+      if (when === "during") void grant(medium, {key:"separate"});
+      await game.frames(30);
+      game.checkPlace(CHEST).takeItem(small, 1, "event");
+      await game.frames(3);
+      game.setHeld(small, 1).setState({mode:"play"});
+      await game.frames(5);
+      if (when === "after") void grant(medium, {key:"separate"});
+      await game.frames(90);
+      assert.equal(held(medium), 1, "lost the separate Medium grant");
+    }} satisfies Tests[string],
+  ])),
+  "Bug 576 standalone bag then a chest within the history window": {
+    fake: true, run: async (game, assert) => {
+      const small = "Item_BombBag_Small", medium = "Item_BombBag_Medium";
+      await inForce(game, CHEST + "=" + medium, MAP_B);
+      game.takeItem(small, 1, "putBack");
+      await game.frames(1);
+      game.setHeld(small, 1);
+      await game.frames(60);
+      game.setState({mode:"movie"}).checkPlace(CHEST).takeItem(medium, 1, "event");
+      await game.frames(5);
+      game.setHeld(medium, 1).setState({mode:"play"});
+      await game.frames(90);
+      assert.equal(held(medium), 1, "lost second tier after a standalone pickup");
+    },
+  },
   "Bug 576 mod grant then a chest counts both upgrades": {
     fake: true, run: async (game, assert) => {
       const small = "Item_BombBag_Small", medium = "Item_BombBag_Medium";
@@ -176,7 +373,8 @@ export default {
       const net = () => game.grants.filter((g) => g.key === `progressive:5:${CHEST}`);
       // opened, the pouch unchanged (the Hookshot's rule missed): the Hookshot granted after the scene's wait
       game.checkPlace(CHEST, { map: MAP_B });
-      await game.waitFor(() => net().length > 0, 600);
+      await game.waitFor(() => net().length > 0 || game.logs.some(l => l.text.includes("not granted:")), 600);
+      assert.ok(net().length, game.logs.find(l => l.text.includes("not granted:"))?.text);
       assert.deepEqual(net().map((g) => g.item), ["Item_Hookshot"], texts(game, "progressive: ").slice(-3).join(" | "));
       assert.ok(texts(game, `progressive: ${CHEST} gave nothing new`).length === 1);
       assert.deepEqual(game.faults, []);

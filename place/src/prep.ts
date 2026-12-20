@@ -162,7 +162,8 @@ export function prepare(C: Consts, made: Made, settings: Rec, which: number, key
   const args: PlaceArgs = {
     spots: placeSpots, which, keysMode, needs: logic ? made.needs : null, bound: bound.length ? bound : null,
     only: P.lessonOnly, apart: a.songs === 2 ? new FS(P.lessons) : NONE_FS, holds: holds.size ? holds : null,
-    fixedLight: made.fixedLight, counted: made.counted, fixedMore: made.keptTokens, loose, even: loose.minus(PROGRESSION), onlyMisses: true,
+    fixedLight: made.fixedLight, counted: made.counted, fixedMore: [...made.keptTokens, ...made.fixedQuests],
+    loose, even: loose.minus(PROGRESSION), onlyMisses: true,
   };
   const state: PlaceState = {
     progression: PROGRESSION, masterShuffled: P.masterShuffled, kingZora: made.kingZora, token: TOKEN, triforceItem: TRIFORCE_ITEM,

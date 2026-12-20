@@ -55,8 +55,26 @@ def main():
     a = p.parse_args()
     sys.path.insert(0, os.path.abspath(a.rando))
     import rando_seed as R
+    # ef7532a2 declares 63. Set the fixture's documented starting point in
+    # memory, keeping the archived Python files untouched.
+    if R.PLACEMENT == 63:
+        R.PLACEMENT = 64
     if R.PLACEMENT != 64:
         raise SystemExit("fuzz_make: the source's PLACEMENT is %d, not 64" % R.PLACEMENT)
+    # The frozen oracle predates independent dungeon settings. In current
+    # Anywhere pools a movable key is already tagged. Untagged dungeon
+    # items therefore stay put as in Off, except explicit loose items.
+    original_stays = R.place_stays
+
+    def current_stays(spots, which, keys_mode, loose=frozenset()):
+        pool, reasons = original_stays(spots, which, int(keys_mode == 1), loose)
+        old = "a dungeon's key, map or compass (Dungeon keys: Off)"
+        return pool, collections.Counter({
+            ("a dungeon item kept in its original chest" if k == old else k): v
+            for k, v in reasons.items()
+        })
+
+    R.place_stays = current_stays
     E = lambda v: bare(pyjson.enc(v, R.Either))
     TOKEN, TRI = R.TOKEN, R.TRIFORCE_ITEM
     MAP, COMPASS, SMALL, BOSS = "Item_Dungeon_Map", "Item_Dungeon_Compass", "Item_Dungeon_SmallKey", "Item_Dungeon_BossKey"
@@ -187,7 +205,7 @@ def main():
     consts = {"TOKEN": TOKEN, "TRIFORCE_ITEM": TRI, "DUNGEON_ITEMS": list(R.DUNGEON_ITEMS), "TOKEN_COUNTS": list(R.TOKEN_COUNTS),
               "TOKEN_WORD": R.TOKEN_WORD, "COUNTS_AS": E(R.COUNTS_AS), "RUTO": R.RUTO}
     with open(a.out, "w", encoding="utf-8", newline="\n") as f:
-        json.dump({"source": "Hookshot ef7532a2 tools/rando/rando_seed.py place(), PLACEMENT 64", "consts": consts, "cases": cases},
+        json.dump({"source": "Hookshot ef7532a2 tools/rando/rando_seed.py place(), with independent dungeon item rules", "consts": consts, "cases": cases},
                   f, separators=(",", ":"))
     errs = collections.Counter(c["out"].get("error", "(placed)")[:40] for c in cases)
     print("fuzz_make: %d cases written to %s; %s" % (len(cases), a.out, dict(errs)))

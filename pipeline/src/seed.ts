@@ -9,7 +9,7 @@
 // Everything given in is read at run time: nothing here is game-made.
 
 import { cmpStr, decode, Either, FS, PyMap, type Rec, type Rule } from "../../logic/src/py.ts";
-import { CHILD_ACCESS_FROM, FREE_BRIDGE_FROM, UNRESTRICTED_FROM, makeNeeds, NeedsStop, type Inputs, type Spot, type Streams, type Tables as RuleTables, type UserPoint } from "../../logic/src/needs.ts";
+import { makeNeeds, NeedsStop, type Inputs, type Spot, type Streams, type Tables as RuleTables, type UserPoint } from "../../logic/src/needs.ts";
 import { PyRandom } from "../../rng/random.ts";
 import { proveHero, place, placeBudget, PlaceError, PlaceSlow, type PlaceResult } from "../../place/src/place.ts";
 import { prepare, SeedStop } from "../../place/src/prep.ts";
@@ -20,7 +20,7 @@ import { sphereLines } from "../../hints/src/spoiler.ts";
 import { trackerRules } from "../../hints/src/tracker.ts";
 import { pageGiftIds, seedStamp, seedTextFiles, skullTiers, type SeedFacts } from "../../hints/src/files.ts";
 import { bossFights, dungeonEntrances, type DoorSettings } from "../../streams/entrances.ts";
-import { fairyPriceMode, fairyPrices, FAIRY_PRICES_FROM, separatePrices, shopPrices, shops, shopSlots } from "../../streams/shops.ts";
+import { fairyPriceMode, fairyPrices, separatePrices, shopPrices, shops, shopSlots } from "../../streams/shops.ts";
 import { seedDrawn, SEED_TRIES } from "../../streams/seed.ts";
 import { pyD } from "../../streams/util.ts";
 import type { StampArgs } from "../../streams/stamp.ts";
@@ -126,10 +126,8 @@ export function shelfFlags(C: Consts, count: number, every: boolean, shield: boo
   const WORDS = C.list<string>("SHELF_FLAG_WORDS");
   const actors = [...C.list<string>("SHELF_FLAG_NEVER"), ...C.list<string>("SHELF_FLAG_SHOP").filter((n) => !sold.has(n))];
   const names = WORDS.flatMap((w) => actors.map((x) => w + x));
-  if (placement >= C.num("SHELF_ARROWS_FROM")) {
-    names.push(...WORDS.flatMap((w) => C.list<string>("SHELF_FLAG_MORE_NOW").map((x) => w + x)));
-    names.push(...["Weapon_Lure", ...C.list<string>("SHELF_FLAG_ARROWS")].map((x) => WORDS[0] + x));
-  } else names.push(...WORDS.flatMap((w) => C.list<string>("SHELF_FLAG_MORE").map((x) => w + x)));
+  names.push(...WORDS.flatMap((w) => C.list<string>("SHELF_FLAG_MORE_NOW").map((x) => w + x)));
+  names.push(...["Weapon_Lure", ...C.list<string>("SHELF_FLAG_ARROWS")].map((x) => WORDS[0] + x));
   if (count > names.length) throw new SeedStop(`the shops: ${count} shelves and ${names.length} flags to keep them sold by. Nothing written.`);
   return names.slice(0, count);
 }
@@ -233,8 +231,11 @@ export function makeSeed(optionsText: string, world: World, tables: Tables, opts
   // Keep the first Mixed draws intact. If crossings fail, give the
   // child-safe pool the normal five attempts, including the first fallback.
   const a = front.a;
-  const lastDraw = !a.no_logic && a.open_door && !a.songs && a.entrances === 4
-    ? SEED_TRIES * 2 : SEED_TRIES;
+  // A fixed Bracelet can block the route to Saria's lesson via the
+  // shuffled Tree. Give those draws extra chances without relaxing logic.
+  const fixedBracelet = !a.quests && a.open_forest && (a.entrances || a.boss_shuffle);
+  const lastDraw = !a.no_logic && !a.songs && fixedBracelet ? SEED_TRIES * 4 :
+    !a.no_logic && a.open_door && !a.songs && a.entrances === 4 ? SEED_TRIES * 2 : SEED_TRIES;
   for (let k = opts.resume?.k ?? opts.firstTry ?? 0; k <= lastDraw; k++) {
     try {
       placeBudget.deadline = opts.deadline ?? null;
@@ -291,7 +292,7 @@ function makeOnce(C: Consts, raw: Record<string, unknown>, front: Front, world: 
   // ---- the random streams ----
   const shelfPriceList = a.shops ? shopPrices(draw, a.shops as number, front.placement, !!a.shop_shelves, front.shieldShelf) : [];
   const fairyMode = fairyPriceMode(a.fairy_prices as number, a.shops as number);
-  const fairyCost = fairyMode && front.placement >= FAIRY_PRICES_FROM ? fairyPrices(draw, fairyMode) : new Map<string, number>();
+  const fairyCost = fairyMode ? fairyPrices(draw, fairyMode) : new Map<string, number>();
   let doors: DoorSettings | null = null, doorsOut: ReturnType<typeof dungeonEntrances> | null = null;
   const T = tables.rules;
   const childTemples = Object.entries(T.dungeon.child_temples ?? {}).filter(([, i]) => i.boss_heart == null || i.boss).map(([f]) => f);
@@ -363,12 +364,12 @@ function makeOnce(C: Consts, raw: Record<string, unknown>, front: Front, world: 
   // ---- prepare and place ----
   t = clock();
   const prep = prepare(raw, made, a, which, keysMode, draw, []);
-  const unrestricted = front.placement >= UNRESTRICTED_FROM && !!a.no_logic;
+  const unrestricted = !!a.no_logic;
   prep.args.unrestricted = unrestricted;
   // Partial shops also run short of compatible filler when all 100 tokens move.
-  const tightPool = !a.shops || (front.placement >= 72 && a.skulltulas === 3 && !a.shop_shelves);
-  prep.args.tightTokens = front.placement >= 71 && tightPool && !a.no_logic && made.logic;
-  if (a.hints && front.placement >= 70 && world.stoneLabels !== null) prep.args.required = new Set<string>();
+  const tightPool = !a.shops || (a.skulltulas === 3 && !a.shop_shelves);
+  prep.args.tightTokens = tightPool && !a.no_logic && made.logic;
+  if (a.hints && world.stoneLabels !== null) prep.args.required = new Set<string>();
   ms.prepare = clock() - t;
   t = clock();
   let placed: PlaceResult;
@@ -397,7 +398,7 @@ function makeOnce(C: Consts, raw: Record<string, unknown>, front: Front, world: 
   }), which, !!a.event_chests, made.logic);
   ms.after = clock() - t;
   // Compare the purchased item after dungeon owners have been split off.
-  if (front.placement >= 70 && P.shelves.size) {
+  if (P.shelves.size) {
     const rows = [...P.shelves].map(([h, [shop]]) => ({
       h, shop: String(shop.key), item: out.gives.get(h)!, price: P.shelfPrices.get(h)!,
     }));
@@ -452,10 +453,10 @@ function makeOnce(C: Consts, raw: Record<string, unknown>, front: Front, world: 
   t = clock();
   // The original tracker's fixed-size field can drop routes after key tags
   // are added. Way 2 reads whole lines. Keep the maker's limits unchanged.
-  const trackerC = front.placement >= 69 ? new Consts({ ...raw, CHECK_NEED: Number.MAX_SAFE_INTEGER }) : C;
+  const trackerC = new Consts({ ...raw, CHECK_NEED: Number.MAX_SAFE_INTEGER });
   const tr = trackerRules(trackerC, {
-    freeBridge: front.placement >= FREE_BRIDGE_FROM && !!a.open_forest,
-    freeCastle: front.placement >= CHILD_ACCESS_FROM && !!a.open_forest,
+    freeBridge: !!a.open_forest,
+    freeCastle: !!a.open_forest,
     needs: made.needs, gives: out.gives, owners: out.owners, skullDrops: out.skullDrops, potDrops: out.potDrops, fights: P.fights,
     bosses: w.bosses, gifts: new PyMap<string>([...giftsKA].map(([h, [key]]) => [h, key])), shelves: [...P.shelves.keys()],
     soil: new Set(w.soil.a), took: a.skulltulas ? P.able : [], pots: [...w.pots.keys()], pieces: [...w.pieces.keys()],
@@ -516,7 +517,9 @@ function makeOnce(C: Consts, raw: Record<string, unknown>, front: Front, world: 
     if (tied.length || byHash(now) !== byHash(userFound)) again = now;
     void lost;
   }
-  const restricted = P.lessons.find(h => P.lessonOnly.has(h));
+  // The six fountains need the same safe-item list even without lessons.
+  const restricted = P.lessons.find(h => P.lessonOnly.has(h)) ??
+    (a.magic ? [...P.lessonOnly.keys()][0] : undefined);
   return {
     ...(restricted ? { lessonSafe: P.lessonOnly.get(restricted)![0].a } : {}),
     ...(unrestricted ? { giftIds: [...pageGiftIds(C, facts)] } : {}),

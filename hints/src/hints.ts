@@ -119,7 +119,7 @@ export function hintText(C: Consts, h: Hint, progressive = false, keyrings = fal
   if (h.kind === "item") return `They say that ${hintItem(C, h.item, progressive, keyrings)} can be found in ${hintArea(C, h.area)}.`;
   if (h.kind === "way") return `They say that ${hintArea(C, h.area)} is on the way of the hero.`;
   // Foolish applies to the whole map. Parentheses preserve the tracker's area key.
-  const parts = placement < 70 ? "" : h.area === "HyruleField" ? " (including Lake Hylia and Lon Lon Ranch)"
+  const parts = h.area === "HyruleField" ? " (including Lake Hylia and Lon Lon Ranch)"
     : h.area === "Market" ? " (including the Temple of Time)" : "";
   return `They say that it is foolish to look in ${hintArea(C, h.area)}${parts}.`;
 }

@@ -21,7 +21,7 @@ async function shop(game: FakeGame, ids = [2, 5]) {
   soldHooks.push(id => sold.push(id));
   shopsInForce({ S: rows } as unknown as ShopPlan);
   const messages: string[] = [];
-  watchShelves(checks, { info: text => messages.push(text), warn: text => messages.push(text) });
+  watchShelves(checks, { info: text => messages.push(String(text)), warn: text => messages.push(String(text)) });
   await game.frames(2);
   async function pay(index: number, rupees: number) {
     game.setFlag("Shop_SelectItemIndex", index, { kind: "int" });

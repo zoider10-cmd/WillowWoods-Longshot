@@ -50,7 +50,7 @@ export function stampRest(a: StampArgs, seed: number | bigint, which: number, ke
     (a.quests ? " quests 1" + times(" frogs", a.frogs) + times(" light", a.light_arrows) : "") + (a.scrubs ? " scrubs 1 words 2" : "") +
     (a.scrubs_cheap ? " scrubs cheap" : "") + (a.shops ? " shops " + d(a.shops) + " prices 5" : "") + (a.shop_shelves ? " shelves all" : "") +
     (a.fairy_prices ? " fairies " + d(a.fairy_prices) : "") + (a.sword_shield ? " sword and shield 1" : "") + (a.progressive ? " progressive 1" : "") +
-    (a.songs ? " songs 2" + (a.songs === 2 ? " anywhere 2" : "") + (a.ocarina ? " ocarina 1" : "") : "") + (a.dungeon_rewards ? " rewards 1" : "") +
+    (a.songs ? " songs 2" + (a.songs === 2 ? " anywhere 2" : "")  : "") + (a.ocarina ? " ocarina 1" : "") + (a.dungeon_rewards ? " rewards 1" : "") +
     (a.heart_pieces ? " hearts 2" : "") + (a.skulltulas_day ? " skulltulas by day" : "") + (a.letter ? " letter 1" : "") +
     (a.gate_open ? " gate open" : "") + (a.start && a.start.length ? " start " + a.start.join(",") : "") +
     (a.master_sword ? " master sword 2" : "") + (a.dampe_hookshot ? " dampe hookshot 1" : "") + (a.magic ? " magic 1" : "") +
@@ -79,8 +79,6 @@ export function adultShutWords(line: string): [string, string[]] {
   return [line, words];
 }
 
-export const MAJOR_ALWAYS_FROM = 64;
-export const FIXED_SETTINGS_FROM = 64;
 
 /** major_always_words(rest): Major items always on: "major 0 logic L" made "major 1 logic 1" (0 with No logic), and
  *  " gated all" after the first " skulltulas N" when the logic was off and is now on (Python's regexes, as written) */
@@ -108,8 +106,8 @@ export function stampOf(a: StampArgs, seed: number | bigint, which: number, keys
   const full = stampRest(a, seed, which, keysMode, logicNow);
   const qol = qolWords(full);
   let rest = stampSettings(full);
-  if (placement >= MAJOR_ALWAYS_FROM && !a.event_chests) rest = majorAlwaysWords(rest);
-  if (placement >= FIXED_SETTINGS_FROM && (which === 1 || a.gerudo_card)) rest = fixedSettingsWords(rest);
+  if (!a.event_chests) rest = majorAlwaysWords(rest);
+  if ((which === 1 || a.gerudo_card)) rest = fixedSettingsWords(rest);
   let stamp = "placement " + pyD(placement) + rest + "fixes " + pyD(fixes) + "\n";
   if (qol) stamp = stamp.slice(0, -1) + qol + "\n";
   let more = "";

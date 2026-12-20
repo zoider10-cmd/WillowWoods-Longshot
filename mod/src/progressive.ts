@@ -18,7 +18,10 @@
 //   the game's own add put in above it taken back first (a pick-up's pouch adds the seed's item itself).
 
 import { flags, state, update } from "longshot/game";
-import { checked, grant, granted, held, remove } from "longshot/items";
+import player from "longshot/player";
+import { checked, granted, held, remove } from "longshot/items";
+import { grantResolved } from "./holders.ts";
+import { bagFillKey, chestAmmo, pickupAmmo } from "./ammo.ts";
 import { rewards } from "longshot/rules";
 import { save } from "longshot/storage";
 import { notify } from "longshot/ui";
@@ -49,7 +52,17 @@ const NO_SCENE = 5 * 60;    // (frames: a chest opened with no scene seen is rea
 let inPlaySince = 0;
 // Receiving ammunition can put a bag in the pouch before the matching event.
 const bagFamilies = new Set(["Item_BombBag_Small", "Item_StickBag_Small", "Item_NutBag_Small"].map(familyOf));
-const pendingBags = new Set<number>();
+function bagOrigin() {
+  const p = player.state()?.position;
+  const s = state();
+  return { at: frame, map: s.map, position: p && { ...p }, sceneAt: s.mode === "movie" ? frame : null };
+}
+const pendingBags = new Map<number, ReturnType<typeof bagOrigin>>();
+// A world actor and the bag it supplies can be reported in either order.
+// A chest's own ammunition arrives as an event, not a picked-up actor.
+const pickupFrames = new Map<number, number>();
+const pickupFamilies = new Map(["Bomb", "DekuStick", "DekuNut"].map(name =>
+  ["Item_" + name, familyOf("Item_" + name.replace("Deku", "") + "Bag_Small")] as const));
 const delivered = new Map<number, number>();
 let refreshBags = false;
 // (each upgrade chest's open flag at the last read, while in play or a scene; null when not known: a load, the title)
@@ -101,9 +114,11 @@ function set(rules: Map<string, { give: string; rule: { remove(): boolean } }>, 
 function apply(): void {
   for (const c of chests) {
     if (pendingBags.has(familyOf(c.item))) continue;
-    const give = giveNow(c.item);
+    const tier = giveNow(c.item);
+    const give = chestAmmo(tier)?.[0] ?? tier;
     set(chestRules, c.id, give === c.item ? null : give, { location: c.id }, `chest ${c.id} (${c.item})`);
   }
+  if (!on) return;
   const want = new Map(giveRules(levelsNow()));
   FAMILIES.forEach((f, i) => {
     if (pendingBags.has(i)) return;
@@ -141,8 +156,13 @@ export function resolveFound(item: string, before?: number | "proxy"): string | 
   if (!on || f < 0) return item;
   // A proxy pickup grants no native tier. Its first real grant can be
   // newer than the oldest sample in the three-second chest history.
-  const prior = before ?? levelBefore(f);
   const now = levelNow(f);
+  // A second, independent scripted find can arrive before settle() has
+  // retired the chest. Count only the tier we can see it delivered. The
+  // chest's own correction always supplies its explicit pre-open level.
+  const chest = before === undefined && bagFamilies.has(f) ? opened.find(o => o.family === f) : undefined;
+  const prior = before ?? (chest && FAMILIES[f][chest.before]?.some(name => count(name) > 0)
+    ? chest.before + 1 : levelBefore(f));
   const was = prior === "proxy" ? now : prior;
   const fam = FAMILIES[f];
   const above = now > 0 ? fam[now - 1].find((n) => count(n) > 0) ?? fam[now - 1][0] : null;
@@ -188,12 +208,53 @@ function watchChests(): void {
   }
 }
 
+// A loose stick or nut also supplies a bag. Only a checked chest with
+// the replacement rule earns a fill, and only after the native add.
+const waitingFills = new Map<number, { id: string; at: number }>();
+function fillChest(id: string, family: number): void {
+  const small = FAMILIES[family][0][0];
+  const ammo = chestAmmo(small);
+  if (!ammo || chestRules.get(id)?.give !== ammo[0]) return;
+  waitingFills.set(family, {id, at: frame});
+  checkFills();
+}
+
+function checkFills(): void {
+  for (const [family, { id, at }] of waitingFills) {
+    if (frame - at > WAIT_MAX) { waitingFills.delete(family); continue; }
+    const small = FAMILIES[family][0][0];
+    const [item, capacity] = chestAmmo(small)!;
+    const count = held(item);
+    if ((held(small) ?? 0) <= 0 || count === null || count <= 0) continue;
+    waitingFills.delete(family);
+    if (pendingBags.delete(family)) {
+      readFamily(family);
+      refreshBags = true;
+    }
+    if (count >= capacity) continue;
+    void grantResolved(item, { count: capacity - count, key: bagFillKey(seed, small) }).then(
+      r => log.info(`progressive: ${id} filled ${small}: ${r}`),
+      e => log.warn(`progressive: ${id} could not fill ${small}: ${e}`));
+  }
+}
+
 function onChecked(e: { id: string }): void {
   const id = e.id.includes("/") ? e.id.slice(e.id.lastIndexOf("/") + 1) : e.id;
   const c = chests.find((x) => x.id === id);
   if (!c || opened.some((o) => o.id === id)) return;
   const f = familyOf(c.item);
   if (f < 0) return;
+  fillChest(id, f);
+  if (!on) return;
+  // A direct check after a pickup, without an intervening movie. The
+  // chest still owes a tier even if the original pickup is in history.
+  const bag = pendingBags.get(f);
+  if (bag && (bag.sceneAt === null || bag.sceneAt === frame) && frame > bag.at &&
+      FAMILIES[f][0].some(name => count(name) > 0)) {
+    confirmTier(f, 1);
+    pendingBags.delete(f);
+    refreshBags = true;
+  }
   // (the lowest of the last 3 s: the pouch may take the item a little before the chest's flag is set)
   // A second chest can open before the previous one's settling delay ends.
   const prior = opened.findIndex(o => o.family === f);
@@ -236,7 +297,7 @@ function settle(mode: string | null): void {
     const give = c ? resolveFound(c.item, o.before) : null;
     if (!give) continue;
     log.info(`progressive: ${o.id} gave ${after > o.before ? "a tier ahead of its turn" : "nothing new"} (${FAMILIES[o.family][0][0]} family ${o.before} -> ${after}): granting ${give}`);
-    void grant(give, { key: `progressive:${seed}:${o.id}` }).then((r) => {
+    void grantResolved(give, { key: `progressive:${seed}:${o.id}` }).then((r) => {
       reportProgressive(give, o.id, r, text => notify(text, { key: "way2-progressive", seconds: 6 }));
     }, (err) => log.warn(`progressive: ${give} not granted: ${err}`));
   }
@@ -252,20 +313,52 @@ let roundChanged = false;
 
 function step(): void {
   frame++;
+  if (waitingFills.size) checkFills();
   let mode: string | null = null;
   try { mode = state().mode; } catch { mode = null; }
   inPlaySince = mode === "play" ? inPlaySince + 1 : 0;
   // A granted item can appear in the pouch one frame after its notification.
   // Refresh before the next chest, even between the normal inventory scans.
   if (delivered.size) {
-    for (const [family, tier] of delivered) confirmTier(family, Math.min(tier, levelNow(family)));
+    for (const [family, tier] of delivered) {
+      const visible = Math.min(tier, levelNow(family));
+      const prior = opened.findIndex(o => o.family === family);
+      // A separate script reward can arrive before the chest's delayed check.
+      // Retire the check only if the chest's own lower tier is also present.
+      if (prior >= 0) {
+        const index = opened[prior].before;
+        if (visible > index + 1 && FAMILIES[family][index]?.some(name => count(name) > 0)) {
+          opened.splice(prior, 1);
+        }
+      }
+      confirmTier(family, visible);
+    }
     delivered.clear();
     for (const fn of listeners) { try { fn(); } catch (e) { log.warn(`progressive: ${e}`); } }
     refreshBags = true;
   }
-  // A standalone ammo pickup may never have a corresponding event.
-  if (pendingBags.size && inPlaySince >= AFTER) {
-    pendingBags.clear();
+  // "play" can persist before a movie or return in its middle. A pause
+  // in the movie cannot prove that the player found a second bag.
+  for (const [family, bag] of pendingBags) {
+    const pickup = pickupFrames.get(family);
+    if (pickup !== undefined && Math.abs(pickup - bag.at) <= 1 &&
+        bag.sceneAt === null && !opened.some(o => o.family === family) && levelNow(family) === 1) {
+      confirmTier(family, 1);
+      pendingBags.delete(family);
+      pickupFrames.delete(family);
+      refreshBags = true;
+      continue;
+    }
+    if (mode === "movie" && bag.sceneAt === null) bag.sceneAt = frame;
+    if (mode !== "play") continue;
+    const p = player.state()?.position, start = bag.position;
+    const moved = p && start && Math.hypot(p.x - start.x, p.y - start.y, p.z - start.z) > 2;
+    const left = state().map !== bag.map || (bag.sceneAt === null && moved);
+    // Bound a missing event by the same timeout as a lost chest scene.
+    // Never turn the timeout alone into a confirmed reward.
+    if (!left && frame - bag.at <= WAIT_MAX) continue;
+    if (left && !opened.some(o => o.family === family) && levelNow(family) === 1) confirmTier(family, 1);
+    pendingBags.delete(family);
     refreshBags = true;
   }
   if (refreshBags) { refreshBags = false; apply(); }
@@ -296,18 +389,32 @@ function step(): void {
 /** Track upgrade chests and event rewards for this seed. */
 export function startProgressive(seedId: string, isOn: boolean, list: readonly UpgradeChest[]): void {
   on = isOn;
-  if (!on) return;
   seed = seedId;
-  chests = list.filter(c => familyOf(c.item) >= 0)
+  chests = list.filter(c => on ? familyOf(c.item) >= 0 : !!chestAmmo(c.item))
     .map((c) => ({ ...c, flag: chestFlag({ name: "chest", id: c.id }) }));   // (its open flag, worked out once)
   apply();   // (as for nothing held: the first round of reads, a few frames on, puts them as Link's items ask)
   checked.on(onChecked);
+  save.loaded.on(() => waitingFills.clear());
+  if (!on) {
+    if (chests.length) {
+      save.loaded.on(() => chestOpen.clear());
+      update.on(() => {
+        if (++frame % 10 === 5) watchChests();
+        if (waitingFills.size) checkFills();
+      });
+    }
+    return;
+  }
   granted.on(e => {
     if (!e.currentSave || e.count <= 0) return;
+    if (e.reason === "pickedUp" && !e.mod && state().mode === "play") {
+      const family = pickupFamilies.get(pickupAmmo(e.item) ?? "");
+      if (family !== undefined) pickupFrames.set(family, frame);
+    }
     const f = familyOf(e.item);
     if (f < 0) return;
     if (e.reason === "putBack" && bagFamilies.has(f)) {
-      pendingBags.add(f);
+      pendingBags.set(f, bagOrigin());
       inPlaySince = 0;
     }
     if (e.reason === "event" && pendingBags.delete(f)) refreshBags = true;
@@ -315,7 +422,7 @@ export function startProgressive(seedId: string, isOn: boolean, list: readonly U
   });
   // (another save loaded: its own pouch; what was seen before is not its)
   save.loaded.on(() => {
-    pendingBags.clear(); delivered.clear(); refreshBags = false;
+    pendingBags.clear(); pickupFrames.clear(); delivered.clear(); refreshBags = false;
     history.length = 0; opened.length = 0; chestOpen.clear();
   });
   update.on(step);

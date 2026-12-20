@@ -22,7 +22,7 @@ import { INSET_BOX, OFF_ALPHA, OUTLINE, TRACKER_TITLE, TAB_TITLES, ZOOM, drawIte
 import { madeSeed, tablesOf } from "./checks.test.ts";
 import { readTestVariants } from "./rules.ts";
 import { setFrameWait } from "../src/seedjobs.ts";
-import { OLD_PLACEMENT } from "../src/maker.ts";
+import { NEW_PLACEMENT } from "../src/maker.ts";
 import type { Draw } from "longshot/ui";
 import { cutSettings, GIFTS_OUT } from "../src/fixed.ts";
 import { optionsText } from "../src/pipe.ts";
@@ -249,12 +249,12 @@ export default {
   "the real maker's hints: each one naming an area of a check names one on the list": {
     fake: true, run: async (game, assert) => {
       if (!world) { log.info("[skip] no local data on this PC (tools/make_local.ts)"); return; }
-      // (tablesOf's rules64 is test/rules.ts's: the overworld variant the cut's seeds read, read first by a seed job,
+      // (tablesOf's rules65 is test/rules.ts's: the overworld variant the cut's seeds read, read first by a seed job,
       //  whatever test ran before this one)
       setFrameWait(() => game.frames(1));   // (the runner's seed jobs wait for its game's frames)
       await readTestVariants();
       for (const seed of [11, 31]) {
-        const out = portMakeSeed(optionsText(cutSettings()), world as never, tablesOf(OLD_PLACEMENT), { seed, crlf: false, giftsOut: Object.keys(GIFTS_OUT) });
+        const out = portMakeSeed(optionsText(cutSettings()), world as never, tablesOf(NEW_PLACEMENT), { seed, crlf: false, giftsOut: Object.keys(GIFTS_OUT) });
         const cs = readChecks(out.files ?? {});
         const areas = new Set(byArea(cs).map((a) => areaKey(a.name)));
         const hints = readHints(out.files?.["rando_hints.txt"]);
@@ -956,7 +956,7 @@ export default {
       assert.equal(images(), 0, "previous floor left on screen");
       await floor("B2");
       assert.ok(view().includes(boss.name), "boss still selectable on its floor");
-      assert.ok(game.ui.canvas(drawnCanvases(game)[1]).some(c => c.op === "text" && c.text.includes("on the list only")),
+      assert.ok(game.ui.canvas(drawnCanvases(game)[1]).some(c => c.op === "text" && typeof c.text === "string" && c.text.includes("on the list only")),
         "a separate boss room has no proven point on the native picture");
       await floor("all");
       assert.ok(view().includes("All floors"));

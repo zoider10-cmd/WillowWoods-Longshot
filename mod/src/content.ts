@@ -11,7 +11,7 @@ import { chestDrop } from "./bombchest.ts";
 import { FP } from "./fp.ts";
 import BASE_TYPED from "../data/fixes_typed.json" with { type: "json" };
 import FIXES_MADE from "../data/fixes.json" with { type: "json" };
-import { nightFiles, flowDefaults, doorMaps, fixesMadeFor } from "./fixcheck.ts";
+import { nightFiles, flowDefaults, doorMaps, fixesMadeFor, swordPatch } from "./fixcheck.ts";
 import { savedSettings } from "./fixed.ts";
 import { lessonId, melodies, songModel, songPatches } from "./songs.ts";
 import { RACE_ON, RACE_WON, raceOps } from "./race.ts";
@@ -55,7 +55,8 @@ const rules = savedSettings(plan?.pl, !!plan?.nl, plan?.options);
 for (const row of flowDefaults(plan ? rules : null, plan ? chestsOf(plan) : [])) flag(row);
 const FIXES_TYPED = doorMaps(FIXES_MADE, BASE_TYPED, rules);
 const night = nightFiles(FIXES_MADE, rules);
-const fixCount = ((FIXES_TYPED ?? []) as unknown[]).length + Number(!!night);
+const swords = swordPatch(FIXES_MADE, rules);
+const fixCount = ((FIXES_TYPED ?? []) as unknown[]).length + Number(!!night) + Number(!!swords) + Number(!!rules.rando_magic);
 if (!plan) {
   log.info("content: no seed yet");
 } else if ((plan.fp ?? "") !== FP) {
@@ -100,6 +101,13 @@ if (!plan) {
   // made on this PC, git-ignored): declared with a seed in force only
   const fixes = (FIXES_TYPED ?? []) as { target: string; description: string }[];
   if (night) alias({from:night.from, to:night.to});
+  if (swords) patch(swords);
+  if (rules.rando_magic) patch({
+    target: "RSDB/PouchActorInfo.Product.111.rstbl.byml.zs",
+    description: "Willow Woods: only Magic pickups grant a meter",
+    rows: [{ op: "set", where: { key: "*", fields: { ExpansionAvility: "MPMaxUP", MPMax: 24 } },
+      path: "MPMax", value: 0 }],
+  });
   for (const t of fixes) patch(t as never);
   // Keep the real song actor so the game learns the song. Only its model changes.
   if (plan.songs?.song_zelda) for (const actor of melodies) changeActor({ actor, model: modelOf(songModel(actor)) });

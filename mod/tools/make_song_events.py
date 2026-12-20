@@ -39,9 +39,12 @@ def asset(flow):
     return Path(R.GIFT_FLOWS) / (flow + ".bfevfl.zs")
 
 
+fountains = [g for g in R.GIFTS if g.key in R.FAIRY_GIFTS] + list(R.MAGIC_GIFTS)
+if len({g.key for g in fountains}) != 6 or len(fountains) != 6:
+    raise ValueError("Expected six distinct fountain rewards")
 song_flows = dict.fromkeys((*R.SONG_FLOWS, R.SONG_PLAY_FLOW, *R.OCARINA_KINDS))
 if args.list_assets:
-    for flow in sorted(set(song_flows) | {g.flow for g in shared_gifts()} | {R.SCRUB_FLOW}):
+    for flow in sorted(set(song_flows) | {g.flow for g in shared_gifts()} | {R.SCRUB_FLOW} | {g.flow for g in fountains}):
         print(asset(flow).as_posix())
     sys.exit(0)
 
@@ -101,6 +104,23 @@ for item, row in lessons.items():
     if not ({"give", "play"} if item in own else {"ocarina"}) <= roles:
         raise ValueError("Missing event for " + item)
 
+# Only change the fountain's own reward check and handover. Other questions
+# in these flows choose dialogue and may refer to another fairy.
+fairy_rows = []
+for g in fountains:
+    row = record(g)
+    for event, key, value, _ in events(g.flow):
+        call = event.data
+        if (isinstance(call, evfl.SwitchEvent) and call.actor_query.v.v == "EventQueryIsGameDataBool"
+                and key == "GameDataName" and value == "IsGet." + g.item):
+            row["targets"].append([g.flow, event.name, key, "IsGet.", "ask"])
+        if (isinstance(call, evfl.SubFlowEvent) and call.res_flowchart_name == "Dm_SY_GetInEvent"
+                and key == "ActorName" and value == g.item):
+            row["targets"].append([g.flow, event.name, key, "", "give"])
+    if sorted(t[-1] for t in row["targets"]) != ["ask", "give"]:
+        raise ValueError("Expected one question and one handover for " + g.key)
+    fairy_rows.append(row)
+
 # Include every shuffled gift sharing a map with a directly awarded prize.
 # A replacement may itself match another gift's old prize in the same area.
 gifts = []
@@ -151,7 +171,7 @@ gifts.extend(sale_rows.values())
 path = args.out or Path(__file__).resolve().parents[1] / "src" / "lessonEvents.ts"
 with path.open("w", encoding="utf8", newline="\n") as out:
     print("// Local data from tools/make_song_events.py. Never commit.", file=out)
-    for key, rows in (("LESSONS", list(lessons.values())), ("SHARED_GIFTS", gifts)):
+    for key, rows in (("LESSONS", list(lessons.values())), ("SHARED_GIFTS", gifts), ("FOUNTAINS", fairy_rows)):
         print("export const " + key + " = " + json.dumps(rows) + " as const;", file=out)
     print("export const LESSON_NAMES: Readonly<Record<string, string>> = " + json.dumps(R.LESSON_NAMED) + ";", file=out)
     print("export const ASKED = new Set<string>(" + json.dumps(list(R.SONG_ASKED)) + ");", file=out)
