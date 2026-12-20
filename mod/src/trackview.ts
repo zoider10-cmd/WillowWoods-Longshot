@@ -218,8 +218,8 @@ export function stoneArea(areas: readonly Area[], folder: string): string {
 
 // ---- the Map tab: an area's checks as marks where they lie, drawn by us (no picture of the game's) ----
 //
-// The game's own map pictures cannot be shown by a mod (a mod's Image and Canvas take only the PNGs of its own folder;
-// share/research-2026-12-12/way2-tracker-map.md), so the map is our own drawing: each check's mark at its place in the
+// The game's own map pictures cannot be shown by a mod (a mod's Image and Canvas take only the PNGs of its own folder),
+// so the map is our own drawing: each check's mark at its place in the
 // map's files (checks.txt's place, a grotto's check at its hole in the field), north up (the game's -z), x to the right.
 // The marks are Willow Woods' tracker map's (gpu/vk/vk_menu.cpp tracker_mark at Hookshot 42d0dec2): a shape a kind
 // (a chest a square, a Gold Skulltula a diamond, a pot a small circle, anything else a circle), filled when in logic, an

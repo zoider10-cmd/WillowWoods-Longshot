@@ -1,4 +1,4 @@
-// The tracker window (Way 2's Option A, share/research-2026-12-12/way2-tracker-design.md): its own key (the keybind
+// The tracker window: its own key (the keybind
 // setting tracker_open, F6 by default, no controller chord (L+R played the ocarina too); the player rebinds it on the
 // Mods tab's Keybinds page) and
 // the pause menu's "Tracker" button open it; the key, Esc, B or its close box close it. The Checks tab is Progress's

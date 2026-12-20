@@ -4,7 +4,7 @@
 
 /** The mod's id (mod.toml's): Longshot names its content flags by it (src/race.ts modWord), and tools/make_fixes.py
  *  writes the flag's name into the tomb's logic files from mod.toml. */
-export const MOD_ID = "local/willow-woods-way2";
+export const MOD_ID = "wollie/willow-woods";
 
 /** The owner's choices, as the seed builder wrote them (rando_seed left out: the mod's own "seed" setting is it). */
 export const OWNER: Readonly<Record<string, number | string>> = {

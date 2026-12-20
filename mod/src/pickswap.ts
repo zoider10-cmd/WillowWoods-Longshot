@@ -3,7 +3,6 @@ import { grantPrize as grant, grantResolved } from "./holders.ts";
 // the token (declare_drops.ts): when Link takes one, the pouch adds it under its own name, and once its get scene is
 // over it is taken back and the seed's item granted. Its pouch names the item itself as what the pouch adds
 // (drops.ts pouchSets: PouchActor), so the game may add the item in its place: then nothing is left to do here.
-// share/research-2026-12-12/way2-pickup-grant.md.
 
 import { flags, state, update } from "longshot/game";
 import { LAKE_TAKEN } from "./lake.ts";

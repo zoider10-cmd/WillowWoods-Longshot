@@ -6,7 +6,7 @@ import { PlanBuilder, declarations, fromParts, toParts, partsOfText } from "../s
 import { songChecks, songPatches, songPlan } from "../src/songs.ts";
 
 const fairy = "Item_Ocarina_Fairy";
-const held = "Item_M6c0221f4_HeldOcarinaFairy";
+const held = "Item_M8065adcf_HeldOcarinaFairy";
 const copy = { item: fairy, id: "HeldOcarinaFairy", from: "Item_Melody_SunSong" };
 
 function acceptsActor(key: string, event: string, got: string) {

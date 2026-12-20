@@ -1,6 +1,6 @@
 // The Checks page's list: the seed's checks read from the small text files the worker's makeSeed writes (checks.txt,
 // check_after.txt, check_ways.txt, dungeon_items.txt, ...), as the willow-woods mod's seed builder reads them from
-// Python's files (longshot-mod/tools/seed_to_mod.py read_seed, its "checks", at Hookshot-longshot-mod 07d1baf4): the
+// Python's files (longshot-mod/tools/seed_to_mod.py read_seed, its "checks", at Way 1 07d1baf4): the
 // same fields, the same values, checked against it seed by seed (tools/diff_checks.py). Never what a check gives, but
 // whether it holds a Triforce Piece or a Gift of Doubled Magic, an upgrade (Progressive items), a gift's item (its mark
 // is ticked when that item comes) and the swaps of the checks whose actor gives its own item. Pure: no Longshot import.

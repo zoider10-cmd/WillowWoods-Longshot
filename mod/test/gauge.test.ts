@@ -1,4 +1,4 @@
-// Bug 207 (share/research-2026-12-12/bug207-heart-gauge.md): a Heart Container bought while hurt showed a heart too few
+// Bug 207: a Heart Container bought while hurt showed a heart too few
 // until a map change (w2shops14: 16/16 drawn as 3 hearts). The shops' flow (DisplayShop) tells the HUD's heart gauge only
 // for the shop's own hearts; the mod's flow patch tells it after every purchase, with the game's own three actions of
 // Dm_SY_Get. Here: the patch's ops, the served flow's read-back, the declarations. The game's own flow is made up (its
@@ -12,7 +12,7 @@ import { PlanBuilder, declarations } from "../src/plan.ts";
 import { modWord } from "../src/race.ts";
 import { shopDeclarations } from "../src/shops.ts";
 
-const MOD = "local/willow-woods-way2";
+const MOD = "wollie/willow-woods";
 const ev = (name: string, o: Partial<FlowEvent> = {}): FlowEvent => ({ name, kind: 0, actor: null, does: null, params: null, next: null, cases: new Map(), odd: [], ...o });
 const flow = (events: FlowEvent[]): Flow => ({ events, byName: new Map(events.map((e) => [e.name, e])), entries: new Map([["DisplayShop", "Event1"]]) });
 

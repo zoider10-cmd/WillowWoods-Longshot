@@ -50,7 +50,7 @@ import { grantCount, isNamed, keyWords } from "./keys.ts";
 //  the seed's item, but the flow's own heart step (Dm_SY_Get::CheckHeart) still reads the game's prize's name and counts a
 //  piece: one taken back, nothing granted. "giftGetsPiece", the reverse: the seed's item a piece, the game's prize not:
 //  CheckHeart sees the game's prize, so the piece may not be counted: given when it was not. Both started by the Checks
-//  page's tick of the gift, giftTicked below. share/research-2026-12-12/way2-bug-target-prize.md, Bombchu Bowling)
+//  page's tick of the gift, giftTicked below, Bombchu Bowling)
 export type Own = "piece" | "container" | "sun" | "letter" | "held" | "giftPiece" | "giftGetsPiece";
 
 /** A check whose actor gives its own item where the seed put another (tools/seed_to_mod.py OWN_GIVES). */

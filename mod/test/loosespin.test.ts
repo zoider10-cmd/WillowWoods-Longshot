@@ -23,10 +23,10 @@ export default {
       const at = { x: 5, y: 2, z: 1 };
       game.setPlayer({ position: { x: 3, y: 2, z: 1 } });
       const prefix = game.hasFeature("content.item.lateName") ? "Zed" : "Obj";
-      const file = prefix + "_M6c0221f4_Look0";
+      const file = prefix + "_M8065adcf_Look0";
       game.setActor("ranch", { file, position: { ...at, y: 2.08 } });
-      game.setActor("alias", { file: prefix + "_M6c0221f4_Look2", position: { ...at, x: 8 } });
-      game.setActor("other", { file: prefix + "_M6c0221f4_Look1", position: at });
+      game.setActor("alias", { file: prefix + "_M8065adcf_Look2", position: { ...at, x: 8 } });
+      game.setActor("other", { file: prefix + "_M8065adcf_Look1", position: at });
       game.setActor("foreign", { file: prefix + "_M12345678_Look0", position: at });
       game.setActor("away", { file, position: { ...at, x: 10 } });
       game.setActor("held", { file: "Item_Range_SlingShot", position: at });
@@ -50,7 +50,7 @@ export default {
         { id: "0000000000000001", look: 1, at: [5, 2, 1], folder: "HyruleField" },
       ], "306", undefined, undefined, writes);
       await game.frames(65);
-      const alias = prefix + "_M6c0221f4_Look2";
+      const alias = prefix + "_M8065adcf_Look2";
       assert.deepEqual(lifts, [
         [file, { x: 5, y: 2.45, z: 1 }], [alias, { x: 8, y: 2.45, z: 1 }],
       ], "one physical lift per Slingshot from its seed height, even across repeated searches");

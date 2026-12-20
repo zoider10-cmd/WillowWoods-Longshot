@@ -247,15 +247,15 @@ export default {
       // the pick-up's texts, and its number back from its game name (the swap, pickswap.ts)
       assert.equal(pickupLabel("Item_BombBag_Small"), "Bomb Bag");
       assert.equal(pickupLabel("Item_Wallet_Medium"), "Adult's Wallet");
-      assert.equal(pickOf("Obj_M6c0221f4_Pick15"), 15);
-      assert.equal(pickOf("Obj_M6c0221f4_Look3"), null);
+      assert.equal(pickOf("Obj_M8065adcf_Pick15"), 15);
+      assert.equal(pickOf("Obj_M8065adcf_Look3"), null);
       assert.equal(pickOf("Item_Boomerang"), null);
       // a piece's look taken: its item owed as a pick-up's (w2b6b: the look an actor(), Link stood on it, nothing came)
-      assert.equal(lookOf("Obj_M6c0221f4_Look3"), 3);
-      assert.equal(lookOf("Obj_M6c0221f4_Pick3"), null);
-      assert.equal(owedFor("Obj_M6c0221f4_Look1", ["Item_Wallet_Medium"], ["Item_Boomerang", "Item_Longshot"]), "Item_Longshot");
-      assert.equal(owedFor("Obj_M6c0221f4_Pick0", ["Item_Wallet_Medium"], ["Item_Boomerang"]), "Item_Wallet_Medium");
-      assert.equal(owedFor("Obj_M6c0221f4_Look5", [], ["Item_Boomerang"]), null);
+      assert.equal(lookOf("Obj_M8065adcf_Look3"), 3);
+      assert.equal(lookOf("Obj_M8065adcf_Pick3"), null);
+      assert.equal(owedFor("Obj_M8065adcf_Look1", ["Item_Wallet_Medium"], ["Item_Boomerang", "Item_Longshot"]), "Item_Longshot");
+      assert.equal(owedFor("Obj_M8065adcf_Pick0", ["Item_Wallet_Medium"], ["Item_Boomerang"]), "Item_Wallet_Medium");
+      assert.equal(owedFor("Obj_M8065adcf_Look5", [], ["Item_Boomerang"]), null);
       assert.equal(owedFor("Obj_Heart_Piece", ["Item_Wallet_Medium"], ["Item_Boomerang"]), undefined);
       // the looks' placements left out of swaps.ts's list (else granted again at WAIT_MAX); the others kept
       assert.deepEqual(piecesSwapped([{ id: "a" }, { id: "b" }, { id: "c" }], [{ id: "b" }]).map((w) => w.id), ["a", "c"]);

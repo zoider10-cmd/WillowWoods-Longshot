@@ -1,6 +1,6 @@
 """Chest size matches contents, the differential test: the chests the mod resizes (src/chestsize.ts kindsOf on
 makeSeed's decisions and its PROGRESSION) against the frozen Python's seed files, seed by seed, with the Way 2 harness
-(way2-port-harness/harness: dump.py).
+(harness: dump.py).
 
 For each case (the mod's cut settings, rando_chest_size 1 in them, on 10 seed numbers, and the owner's settings whole
 on two):
@@ -14,7 +14,7 @@ on two):
 
 Everything made is made from the game: it stays under --work and is deleted unless --keep.
 
-  python -I mod/tools/diff_chestsize.py --harness <way2-port-harness/harness> --hookshot <Hookshot-longshot-mod checkout>
+  python -I mod/tools/diff_chestsize.py --harness <harness> --hookshot <Way 1 checkout>
       --work <scratch folder> --node <node.exe> [--jobs 2] [--only a,b] [--keep] [--reuse]
 """
 import argparse

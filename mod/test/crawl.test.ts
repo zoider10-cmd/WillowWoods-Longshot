@@ -1,5 +1,5 @@
-// Link crawls faster (rando_fast_crawl, src/crawl.ts): ported from Way 1's game-fixes mod (Hookshot-longshot-mod/
-// longshot-mod/willow-woods-fixes/src/crawl.ts, crawl-run.ts), with Longshot's player.setSpeedRate (state.write, which
+// Link crawls faster (rando_fast_crawl, src/crawl.ts): ported from Way 1's game-fixes mod (
+// willow-woods-fixes/src/crawl.ts, crawl-run.ts), with Longshot's player.setSpeedRate (state.write, which
 // this mod holds already) in place of Way 1's rules.toml at player.speedMove (hooks.change, a permission more to ask for).
 // Its own file, so branches that change test/main.test.ts merge with it.
 import type { FakeGame, Tests } from "longshot/testing";

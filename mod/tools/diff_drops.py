@@ -1,6 +1,6 @@
 """Stage B's differential test: the Gold Skulltulas' drops, the lying pieces' looks and their swaps, as the mod plans
 them (src/drops.ts dropsOf on makeSeed's decisions) against the frozen Python's seed files, seed by seed, with the Way 2
-harness (way2-port-harness/harness: dump.py).
+harness (harness: dump.py).
 
 For each case (the mod's cut settings with rando_skulltulas=3 and rando_heart_pieces=1 on 20 seed numbers, and the
 owner's settings whole on two):
@@ -15,7 +15,7 @@ owner's settings whole on two):
 
 Everything made is made from the game: it stays under --work (in %TEMP%) and is deleted unless --keep.
 
-  python -I mod/tools/diff_drops.py --harness <way2-port-harness/harness> --hookshot <Hookshot-longshot-mod checkout>
+  python -I mod/tools/diff_drops.py --harness <harness> --hookshot <Way 1 checkout>
       --work <%TEMP% folder> --node <node.exe> [--jobs 4] [--only a,b] [--keep]
 """
 import argparse

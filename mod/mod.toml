@@ -1,6 +1,6 @@
 #:schema https://longshot.magicbean.dev/schemas/mod.schema.json
-# Willow Woods, Way 2: the seed made inside the game. Local only (never pushed or published without the owner's yes).
-id = "local/willow-woods-way2"
+# Willow Woods, Way 2: the seed made inside the game.
+id = "wollie/willow-woods"
 name = "Willow Woods (Way 2, first cut)"
 version = "0.1.0"
 license = "GPL-3.0-or-later"

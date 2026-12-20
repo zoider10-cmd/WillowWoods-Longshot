@@ -10,7 +10,7 @@
 // - a lying piece or container, a look, a Gold Skulltula's pick-up: the mod's own grant (swaps.ts, pickswap.ts) of the
 //   named item, a ring's count at once (grantCount);
 // - a gift and a shop's shelf: TEMPORARY, until Longshot lets an event's gift be a dungeon's item in place of another
-//   item (share/research-2026-12-12/longshot-ask-dungeon-items-anywhere.md, the ask): the gift gives the plain item
+//   item: the gift gives the plain item
 //   (counted for none outside a dungeon) and keyplay.ts counts the named one when the gift is ticked, as Way 1's keys.ts
 //   did, taking back what the game counted for the dungeon Link was in.
 // Pure (no Longshot import): the worker, the entry, the swaps and the tests share it.

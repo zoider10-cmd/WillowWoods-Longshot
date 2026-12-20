@@ -1,6 +1,6 @@
 // Ammo pick-ups (rando_ammo_pickups), rupees fill the wallet (rando_rupee_fill) and infinite ammo (rando_infinite_ammo):
 // Willow Woods's quality-of-life settings (host/hos_main.c oot_pickup_qol, oot_infinite_ammo), ported from Way 1's
-// src/qol.ts (Hookshot-longshot-mod/longshot-mod/willow-woods) as src/ammo.ts. The owner has the first two on; before
+// src/qol.ts (willow-woods) as src/ammo.ts. The owner has the first two on; before
 // this port they did nothing in Way 2. Its own file, so branches that change test/main.test.ts merge with it.
 // Fake game: main.test.ts's made-up maps, the seed in force (trust), as holders.test.ts.
 
@@ -106,7 +106,7 @@ export default {
     assert.equal(pickupAmmo("Obj_Bombchu"), null, "a Bombchu's pick-up is no bomb's");
     assert.equal(pickupAmmo("Item_DekuNut"), null, "a chest's or a shop's nuts are no pick-up");
     assert.equal(pickupAmmo("Obj_Rupee_Green"), null);
-    assert.equal(pickupAmmo("Obj_M6c0221f4_Pick15"), null, "a seed's own pick-up (pickswap.ts) is no ammunition");
+    assert.equal(pickupAmmo("Obj_M8065adcf_Pick15"), null, "a seed's own pick-up (pickswap.ts) is no ammunition");
     assert.equal(pickupExtra(1, 1), 4, "5 each: one nut, 4 more");
     assert.equal(pickupExtra(1, 5), 0);
     assert.equal(pickupExtra(1, 10), 0, "a bundle of 10 is left as it is");

@@ -5,7 +5,7 @@
 
 import type { Assert, FakeGame, Tests } from "longshot/testing";
 import log from "longshot/log";
-import { chosenSettings, numericOption, cutSettings, settingsStamp, savedSettings, nextSeedDefaults, encodeOptions, seedSummary } from "../src/fixed.ts";
+import { MOD_ID, chosenSettings, numericOption, cutSettings, settingsStamp, savedSettings, nextSeedDefaults, encodeOptions, seedSummary } from "../src/fixed.ts";
 import { LESSONS } from "../src/lessonEvents.ts";
 import { ALWAYS_EXP, ALWAYS_FLAG, MASK_EXPS, MASK_TRADE, findFlags, flagHash, formulaOps, formulaSets, murmur3, startBools, startInts } from "../src/flags.ts";
 import { GIFTS, giftHash, giftRules, giftsFor } from "../src/gifts.ts";
@@ -378,7 +378,7 @@ export default {
       assert.deepEqual(racePrize(race, new Map([["de9e", "Item_Hookshot"]])), { flag: "IsGet.Item_Hookshot", changed: false });
       assert.deepEqual(racePrize(race, new Map([["de9e", "Item_HeavyBoot"]])), { flag: "IsGet.Armor_Adult_HeavyBoot", changed: true });
       assert.deepEqual(racePrize(race, new Map([["de9e", "Item_Bomb"]])), { flag: "IsGet.Item_Bomb", changed: true });
-      assert.equal(modWord("local/willow-woods-way2").length, 9);
+      assert.equal(modWord("wollie/willow-woods").length, 9);
       const ops = raceOps({ f: "IsGet.Item_Bomb", flow: race.flow, q: [["Event39", "Event40", "Event41"], ["Event108", "Event109", null]] }, "Mx.RaceOn") as Record<string, unknown>[];
       // a question with a "no": the prize's check (yes), then RaceOn's (no); with none: RaceOn's goes to an action that ends there
       assert.deepEqual(ops.map((o) => `${o.op} ${o.id} ${o.before ?? ""} ${o.flag ?? ""} ${o.then ?? ""}`.trim()), [
@@ -388,7 +388,7 @@ export default {
       assert.equal((ops[3] as { next?: unknown }).next, undefined);
       // the questions found in a flow (a made-up one): yes and no by their cases; one with no "no"; this mod's own
       // checks before a question read back as the question's own targets
-      const found = raceQuestions(raceFlow().buffer as ArrayBuffer, race.asks, "local/willow-woods-way2");
+      const found = raceQuestions(raceFlow().buffer as ArrayBuffer, race.asks, "wollie/willow-woods");
       assert.deepEqual(found.q, [["Event0", "Event2", "Event3"], ["Event1", "Event2", null], ["Event4", "Event2", "Event0"]]);
       // a "no" at an earlier question goes to that question's own check, never the bare question (round 2's
       // Event18 -> Event0): else the prize's check would be skipped
@@ -764,7 +764,7 @@ export default {
       assert.ok(texts(game, "Active seed 81").some(l => l.includes(p.st)));
       for (const line of ["Ammo pickups — Fill bag", "Open Forest — Off", "Door of Time — Open", "Shuffle Master Sword — Off"])
         assert.ok(texts(game, line).length, line);
-      game.ui.host("local/willow-woods-way2", "settings");
+      game.ui.host("wollie/willow-woods", "settings");
       game.gfx.setRenderer({ menuOpen:true });
       await game.frames(5);
       const id = "WW79-81-0" + p.options;
@@ -1064,10 +1064,10 @@ export default {
     fake: true, timeout: 60000, run: async (game, assert) => { await makeFaultTest(game, assert, "stall"); },
   },
 
-  "another randomizer mod holds items.rewards (the willow-woods mod): told on screen and play held": {
+  "a different mod holds items.rewards against the willow-woods mod: told on screen and play held": {
     fake: true, run: async (game, assert) => {
       setUp(game, 5);
-      game.claimHeldBy("items.rewards", "wollie/willow-woods");
+      game.claimHeldBy("items.rewards", "example/other-randomizer");
       await game.start();
       game.enterMap(MAP_A);
       await game.waitFor(() => texts(game, "told the player: Another randomizer mod").length > 0, 600);
@@ -1086,9 +1086,19 @@ export default {
     },
   },
 
-  "the willow-woods mod running without declaring items.rewards (our declared claim refuses it): still told and play held": {
+  "the willow-woods mod ID blocks only a separate legacy instance": {
     fake: true, run: async (game, assert) => {
       setUp(game, 5);
+      // The release uses the legacy ID. Longshot cannot load a second mod under our own ID.
+      if (MOD_ID === "wollie/willow-woods") {
+        await game.start();
+        game.enterMap(MAP_A);
+        await game.frames(30);
+        assert.deepEqual(texts(game, "rewards:"), []);
+        assert.deepEqual(texts(game, "told the player: Another randomizer mod"), []);
+        assert.equal(game.claims["items.rewards"], undefined);
+        return;
+      }
       game.fakeMod("wollie/willow-woods", { permissions: ["items.read"] }); // (no claims; a stand-in can't say multiplayer, which items.grant needs)
       await game.start();
       game.enterMap(MAP_A);

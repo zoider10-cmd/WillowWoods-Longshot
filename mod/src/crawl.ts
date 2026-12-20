@@ -1,5 +1,5 @@
 // Link crawls faster: Willow Woods's setting rando_fast_crawl (host/hos_main.c hos_oot_cct_speed, OOT_CRAWL_FASTER), ported
-// from Way 1's game-fixes mod (Hookshot-longshot-mod/longshot-mod/willow-woods-fixes/src/crawl.ts and crawl-run.ts).
+// from Way 1's game-fixes mod (willow-woods-fixes/src/crawl.ts and crawl-run.ts).
 // Way 1 scaled the speed with a rules.toml rule at the game's sites player.speedMove and player.speedMoveOther, which
 // needs hooks.change. Here the same two sites are reached through Longshot's player.setSpeedRate (the Debug tab's
 // Movement speed's engine, hos_site_speed_per_frame, at both: game-core debug.rs cct_speed), which needs only

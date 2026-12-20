@@ -82,7 +82,7 @@ and the retry loops.
   - the hints stream (`"hints:%d"`, `choose_hints`: logic);
   - `place()`'s `"stage2:..."`.
 
-## Traps (from this port and the RNG cold check, `share/research-2026-12-12/verified-way2-rng.md`)
+## Traps (from this port and the RNG cold check)
 
 - **round-half-even.** `shop_price` does `5 * round(price / 5)`, then `10 * round(price / 10)` from placement 12. Every
   odd multiple of 5 lands on a half, and `Math.round` would change about 21% of prices. Use `pyRound`.

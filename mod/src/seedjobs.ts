@@ -1,4 +1,4 @@
-// One seed-maker worker at a time (share/research-2026-12-12/way2-limits-and-pots.md, 3a). A mod's 64 MB is shared by
+// One seed-maker worker at a time. A mod's 64 MB is shared by
 // its entry and all its workers, and a seed worker holds 20-22 MB of tables before it makes anything: two at once (the
 // entry's make and the Checks page's remake, or a 64 and a 65) can pass it with the owner's settings. Every seed job
 // (main.ts make, checkspage.tsx remake, the tests') goes through `seedJob`: it waits for the job before it, runs in a

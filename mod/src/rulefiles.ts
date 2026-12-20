@@ -1,4 +1,4 @@
-// A placement's rule tables as tools/make_local.ts writes them (share/research-2026-12-12/way2-limits-and-pots.md, 3b):
+// A placement's rule tables as tools/make_local.ts writes them:
 // data/rules<p>.json holds the dungeon table and the overworld's variant names, and each of its 24 overworld variants
 // is a file of its own, data/rules<p>/<name>.json. A seed reads one variant (logic/src/needs.ts: its variantKey, from
 // the forest, the gate, the door and the Master Sword), so a worker reads only that one, when the seed maker asks for

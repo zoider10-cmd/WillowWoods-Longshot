@@ -15,7 +15,7 @@ import { barHeight, barOf, isFoe } from "../src/health.ts";
 import { bossName, heartsOf, shareOf } from "../src/bossbar.tsx";
 import { SHOW, numberLook, numbered } from "../src/damagenum.ts";
 
-const MOD = "local/willow-woods-way2";
+const MOD = "wollie/willow-woods";
 const SEC = 60;
 const has = (game: FakeGame, re: RegExp): boolean => game.logs.some((l) => re.test(l.text));
 const lines = (game: FakeGame, re: RegExp): string[] => game.logs.filter((l) => re.test(l.text)).map((l) => l.text);

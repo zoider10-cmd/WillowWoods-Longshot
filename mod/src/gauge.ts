@@ -1,4 +1,4 @@
-// Bug 207 (share/research-2026-12-12/bug207-heart-gauge.md): the HUD's heart gauge keeps its own copy of Link's hearts
+// Bug 207: the HUD's heart gauge keeps its own copy of Link's hearts
 // and takes the flags only when a flow tells it (ExecuteStartRecoverOrAddHeartGauge). The shops' flow, DisplayShop,
 // tells it only for the shop's own hearts (EventQueryCheckShopSelectItemName's cases 0 and 1: Dm_SY_Get's
 // CheckHeart_Shop); every other item, a seed's Heart Container on a shelf too, goes Event543 (EventTriggerGetItemAtShop)

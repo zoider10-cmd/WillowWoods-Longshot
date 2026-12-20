@@ -2,7 +2,7 @@ import { grantResolved as grant } from "./holders.ts";
 // Shuffle the Master Sword (rando_master_sword 1, the owner's setting; rando_seed.py MASTER_GIFT 12610): the sword is an
 // item of the shuffle and the first trip through time a check, the pedestal's. No placement of the game's gives it (a gift
 // of the first trip), so no reward rule can give its item. Ported from the willow-woods mod's src/pedestal.ts
-// (Hookshot-longshot-mod/longshot-mod/willow-woods/src/pedestal.ts at 34d1f89f), as Willow Woods's game code gave it
+// (willow-woods/src/pedestal.ts at 34d1f89f), as Willow Woods's game code gave it
 // (host/hos_main.c oot_pedestal_give): the first time young Link turns adult in the Temple of Time (the Market's folder),
 // once the trip is over and he is in play, the pedestal's item is granted, once (the grant's key, and the save's own
 // record, which the Checks page reads for its tick). With Way 2's door by the Song of Time the trip is the sword pull's

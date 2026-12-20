@@ -17,8 +17,8 @@ no tiers) are left out of the comparison and counted apart.
 
 Everything made is made from the game: it stays under --work (in %TEMP%) and is deleted unless --keep.
 
-  python -I mod/tools/diff_shops.py --hookshot <Hookshot-longshot-mod checkout> --work <%TEMP% folder> --node <node.exe>
-      [--harness <way2-port-harness/harness>] [--jobs 4] [--only a,b] [--keep]
+  python -I mod/tools/diff_shops.py --hookshot <Way 1 checkout> --work <%TEMP% folder> --node <node.exe>
+      [--harness <harness>] [--jobs 4] [--only a,b] [--keep]
 """
 import argparse
 import concurrent.futures

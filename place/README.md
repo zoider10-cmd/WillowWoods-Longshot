@@ -49,7 +49,7 @@ Inputs the mod reads from the game at run time (game-made, never shipped): the s
 
 ## The check
 
-1. `py -I place/tools/run_diff.py --rando <frozen tools/rando> --romfs <romfs> --harness <way2-port-harness/harness>
+1. `py -I place/tools/run_diff.py --rando <frozen tools/rando> --romfs <romfs> --harness <harness>
    --work <%TEMP% folder> --node <node.exe> [--more more.txt] [--jobs 6]`: for every case of the harness's
    `regression.txt` (Chests Off makes no place() call) and `MORE`, `tools/export_place.py` runs the frozen seed maker
    (a private copy with `PLACEMENT = 64`, `--dry-run` on a private game folder; `rando_major` needs nothing: at 64 Major
@@ -94,7 +94,7 @@ state after):
 | test pins: a gating item pinned, a pin of an item many spots hold, a map pinned to a Gold Skulltula (standard 11, everything 11); a gating item and the Hookshot on a Gold Skulltula (everything 33) | pins; the two everything seeds end in "no arrangement" after 400 tries, in both |
 
 Branches seen taken: retries inside place() (2, 3, 4 and 16 tries), `only_misses` (spares and a song sent), the fussy
-spots' shared fallback (keys Anywhere here; the cold check, `share/research-2026-12-12/verified-way2-place.md`, saw it
+spots' shared fallback (keys Anywhere here; the cold check saw it
 also with key rings in their own dungeon, standard 603, and with the Master Sword, Dampe's Hookshot and Boss Keys and
 maps Anywhere), test pins, the 400-try error, No logic's `fill_only`. Not taken by any real
 seed: the `even` items' other spot (`holds_fill`) and the shared fallback together; the probe reached them on the keys

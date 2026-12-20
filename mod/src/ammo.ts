@@ -1,5 +1,5 @@
 // Three of Willow Woods's quality-of-life settings (host/hos_main.c oot_pickup_qol, oot_infinite_ammo), ported from Way 1's
-// src/qol.ts (Hookshot-longshot-mod/longshot-mod/willow-woods), through Longshot's mod API (by the MagicBeanDev team and
+// src/qol.ts (willow-woods), through Longshot's mod API (by the MagicBeanDev team and
 // Longshot's contributors):
 // - Ammo pick-ups (rando_ammo_pickups): bombs, Deku Nuts, Deku Seeds, Deku Sticks and arrows picked up in the world
 //   (lying there, or dropped by grass, pots and enemies). 1: at least 5 each. 2: the bag filled.

@@ -1,7 +1,7 @@
 """Stage B's gift hearts: every gift of the shuffle whose game prize is a Piece of Heart and whose give runs the flow's
 own heart step (Dm_SY_Get::CheckHeart) must be on src/swaps.ts PIECE_BACK_GIFTS. The reward rule renames only the
 add; CheckHeart reads the flow's own item name, so with another seed item there it counts a piece as well (Bombchu
-Bowling's second win, the owner's try-out 2026-12-12: share/research-2026-12-12/way2-bug-target-prize.md).
+Bowling's second win, the owner's try-out 2026-12-12).
 
 Game-free (no game run): the game's own flows on this PC's romfs, read with the frozen Python's evfl and dictionaries
 (tools/rando at Hookshot ef7532a2, git archive'd into --work, read only). For each gift of the frozen GIFTS and SCRUBS tables, each
@@ -9,7 +9,7 @@ event of its flow naming one of its prizes is walked (next events, switch cases,
 until CheckHeart. Says, for the cut's gifts (fixed.ts cutSettings, GIFTS_OUT), which run it; fails when one with a
 piece is missing from the list. Nothing made from the game is written.
 
-  python -I mod/tools/check_gift_hearts.py --hookshot <Hookshot-longshot-mod checkout> --node <node.exe>
+  python -I mod/tools/check_gift_hearts.py --hookshot <Way 1 checkout> --node <node.exe>
       [--romfs <romfs>] --work <scratch>
 """
 import argparse

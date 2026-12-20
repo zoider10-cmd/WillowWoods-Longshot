@@ -1,6 +1,6 @@
 // The Gossip Stones heard: a hint shows in the tracker (the Hints tab, an area's "hint / hero / foolish" word, a check's
 // "Hint:") only once a stone that says it was heard, as Willow Woods' Tracker did (host/hos_main.c oot_stone_heard; the
-// willow-woods mod's src/hints.ts at Hookshot-longshot-mod). The stones' flow is patched (declare_texts.ts) so a stone
+// willow-woods mod's src/hints.ts). The stones' flow is patched (declare_texts.ts) so a stone
 // talked to sets the game's flag GossipStone_NaviTalk_Temporary just before it says its line; seen set here, it is put
 // out and the stone of the seed nearest Link in his map (within NEAR metres) is heard. The stones heard are kept with
 // the save slot (storage.save "heard"), so they go back with the game when an older save is loaded; never in the plan or

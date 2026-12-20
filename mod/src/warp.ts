@@ -1,5 +1,5 @@
 // Stage F in play: a boss's blue warp with Dungeon entrances or Boss shuffle, ported from the willow-woods mod's warp.ts
-// (Way 1, Hookshot-longshot-mod/longshot-mod/willow-woods/src/warp.ts; Willow Woods: host/hos_main.c oot_warp_out; the
+// (Way 1, willow-woods/src/warp.ts; Willow Woods: host/hos_main.c oot_warp_out; the
 // owner, 2026-11-28: "have it send to the actual dungeon you entered"). Everything after a fight is the boss's own: its
 // scenes, its reward, and where its warp puts Link, in front of the boss's own dungeon. That is not where he came in: he
 // walked through a door (Dungeon entrances: maybe another dungeon's) into a dungeon and into its boss's room (Boss

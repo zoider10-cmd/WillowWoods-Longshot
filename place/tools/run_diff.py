@@ -1,6 +1,6 @@
 """Make seeds' place() dumps with the Python seed maker (export_place.py), each in a private folder under --work, and
 check the TypeScript fill against them (test/place_diff.ts, in Node). The cases are the harness's regression set
-(way2-port-harness/harness/regression.txt; Chests Off makes no place() call), and MORE below: other seed numbers of the
+(harness/regression.txt; Chests Off makes no place() call), and MORE below: other seed numbers of the
 presets, an arrangement after the seed's own (--try), and test pins. The dumps hold the game's ids and item names:
 they are deleted at the end unless --keep.
 

@@ -34,7 +34,7 @@ export function declareDrops(plan: Plan): { pickups: number; files: number; look
     }
     try {
       // (an item(), not an actor(): its row in the pouch's table and its texts. An actor() copy was taken in w2b4,
-      //  its get scene played, and the pouch added nothing: share/research-2026-12-12/way2-pickup-grant.md)
+      //  its get scene played, and the pouch added nothing)
       // (a dungeon item by Longshot's name: the plain item's model and pose, its words naming the dungeon, keys.ts)
       //  (an item the game has no item actor of: its stand-in's pose, the real item's model and words, drops.ts STAND_INS)
       const actor = pickupActor(p.item), stand = standInOf(p.item);

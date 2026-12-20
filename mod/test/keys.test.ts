@@ -39,8 +39,8 @@ export default {
   "nightly 1542: old pickup and loose item names work alongside late names": (_game, assert) => {
     for (const late of [false, true]) {
       const prefix = late ? "Zed" : "Obj";
-      assert.equal(pickupGameName(7, late), prefix + "_M6c0221f4_Pick7");
-      assert.equal(lookGameName(5, late), prefix + "_M6c0221f4_Look5");
+      assert.equal(pickupGameName(7, late), prefix + "_M8065adcf_Pick7");
+      assert.equal(lookGameName(5, late), prefix + "_M8065adcf_Look5");
       assert.equal(pickOf(pickupGameName(7, late)), 7);
     }
   },

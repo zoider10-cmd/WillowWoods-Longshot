@@ -4,8 +4,8 @@
 //   Drop__DropActor stays the plain item (the chests' read-back);
 // - a chest gives one key: a key ring's other keys are granted when the game reports the named key given (items.granted,
 //   not a mod's: the swaps' own grants give the ring's count at once);
-// - TEMPORARY, until Longshot lets an event's gift be a dungeon's item in place of another item (the ask in
-//   share/research-2026-12-12/longshot-ask-dungeon-items-anywhere.md): a gift or a shop shelf holding one gives the
+// - TEMPORARY, until Longshot lets an event's gift be a dungeon's item in place of another item:
+//   a gift or a shop shelf holding one gives the
 //   game's plain item (no dungeon's outside one), and once the Checks page ticks it (or the sale is seen) the named item is
 //   granted here, as Way 1's keys.ts counted it, and a small key the game counted for the dungeon Link is in taken back;
 // - every dungeon's DungeonInfo flags are read now and then and each change logged ("keys: flag ..."), for the game runs.

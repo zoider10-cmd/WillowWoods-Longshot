@@ -1,5 +1,5 @@
 """The Checks page's differential test (plan step 7): the page's list and the seed's small text files of the TypeScript
-port against the frozen Python, seed by seed, with the Way 2 harness (way2-port-harness/harness: dump.py, compare.py).
+port against the frozen Python, seed by seed, with the Way 2 harness (harness: dump.py, compare.py).
 
 For each case (the mod's cut settings on several seed numbers, the owner's settings whole, and cases of the harness's
 regression set):
@@ -14,7 +14,7 @@ regression set):
 
 Everything made is made from the game: it stays under --work (in %TEMP%) and is deleted unless --keep.
 
-  python -I mod/tools/diff_checks.py --harness <way2-port-harness/harness> --hookshot <Hookshot-longshot-mod checkout>
+  python -I mod/tools/diff_checks.py --harness <harness> --hookshot <Way 1 checkout>
       --work <%TEMP% folder> --node <node.exe> [--jobs 4] [--only a,b] [--keep]
 """
 import argparse

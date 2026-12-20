@@ -76,7 +76,7 @@ returns what the steps after place() read (`able`, `joined`, `shelves`, `shelfPr
 
 ## The check
 
-1. `py -I pipeline/tools/run_check.py --rando <frozen tools/rando> --romfs <romfs> --harness <way2-port-harness/harness>
+1. `py -I pipeline/tools/run_check.py --rando <frozen tools/rando> --romfs <romfs> --harness <harness>
    --work <%TEMP% folder> --node <node.exe> [--jobs 4] [--only a,b] [--keep]`: `tools/export_seed.py --world` exports
    the world once (8 s); then for every case of the harness's `regression.txt` and `MORE`, `export_seed.py --seed`
    runs the frozen seed maker whole (a private copy with `PLACEMENT = 64`, a private game folder with that case's

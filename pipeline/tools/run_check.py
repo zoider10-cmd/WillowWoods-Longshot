@@ -1,6 +1,6 @@
 """The whole-seed check: Python's seeds (export_seed.py) against the TypeScript makeSeed (pipeline/test/check.ts), in Node.
 
-The cases are the harness's regression set (way2-port-harness/harness/regression.txt) and MORE below, each an options
+The cases are the harness's regression set (harness/regression.txt) and MORE below, each an options
 file and a seed number. Each case's seed is made by the frozen seed maker as make() makes it: arrangement 0, and on
 SeedRetry the next (--try 1..4, each a run of its own as make()'s goes are). The world (the map files' actors, the
 stones' labels, the flags) is exported once. Everything exported holds the game's ids: it stays in --work (under

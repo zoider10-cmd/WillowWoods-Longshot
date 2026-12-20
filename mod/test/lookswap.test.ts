@@ -80,8 +80,8 @@ export default {
     fake: true, run: async (_game, assert) => {
       const m = made();
       const p = PLACES[0];
-      assert.equal(m.takes.taken("Obj_M6c0221f4_Look4", 4, "HyruleField_Child", near(p)), "owed");
-      assert.deepEqual(m.heals, ["look Obj_M6c0221f4_Look4"]);
+      assert.equal(m.takes.taken("Obj_M8065adcf_Look4", 4, "HyruleField_Child", near(p)), "owed");
+      assert.deepEqual(m.heals, ["look Obj_M8065adcf_Look4"]);
       // (not paid in the take's frames: the pouch's count shows a frame late)
       assert.equal(m.takes.pay(), false);
       settle(m.takes);
@@ -102,10 +102,10 @@ export default {
       assert.equal(m.takes.spawned("actor2", 4, "HyruleField_Child", near(PLACES[1], 0)), false);
       // taken again there: nothing given, no heal guard, and a look held is taken back
       m.setHeld(1);
-      assert.equal(m.takes.taken("Obj_M6c0221f4_Look4", 4, "HyruleField_Child", near(p)), "again");
+      assert.equal(m.takes.taken("Obj_M8065adcf_Look4", 4, "HyruleField_Child", near(p)), "again");
       settle(m.takes);
       assert.equal(m.takes.pay(), p);
-      assert.deepEqual(m.removed, ["Obj_M6c0221f4_Look4"]);
+      assert.deepEqual(m.removed, ["Obj_M8065adcf_Look4"]);
       assert.equal(m.grants.length, 1);
       assert.equal(m.heals.length, 1);
       assert.equal(m.takes.pay(), false);
@@ -116,23 +116,23 @@ export default {
     fake: true, run: async (_game, assert) => {
       const m = made(["6161/88358af5b5300aa9"]);
       const p = PLACES[0];
-      assert.equal(m.takes.taken("Obj_M6c0221f4_Look4", 4, "HyruleField_Child", near(p)), "again");
+      assert.equal(m.takes.taken("Obj_M8065adcf_Look4", 4, "HyruleField_Child", near(p)), "again");
       m.setStore([]);
       m.takes.reload();
-      assert.equal(m.takes.taken("Obj_M6c0221f4_Look4", 4, "HyruleField_Child", near(p)), "owed");
+      assert.equal(m.takes.taken("Obj_M8065adcf_Look4", 4, "HyruleField_Child", near(p)), "owed");
       // (the reload dropped what was owed before it; the new take is paid)
       settle(m.takes);
       assert.equal(m.takes.pay(), p);
       assert.equal(m.grants.length, 1);
       // no place of the plan near Link: the item still given, keyed by the look, nothing kept done
       const n = made();
-      assert.equal(n.takes.taken("Obj_M6c0221f4_Look1", 1, "HyruleField_Child", near(p)), "owed");
+      assert.equal(n.takes.taken("Obj_M8065adcf_Look1", 1, "HyruleField_Child", near(p)), "owed");
       settle(n.takes);
       assert.equal(n.takes.pay(), null);
       assert.deepEqual(n.grants, [["Item_Hookshot", "6161/look1"]]);
       assert.deepEqual(n.kept, []);
       // a look number the plan has no item for: nothing owed
-      assert.equal(n.takes.taken("Obj_M6c0221f4_Look9", 9, "HyruleField_Child", near(p)), "unknown");
+      assert.equal(n.takes.taken("Obj_M8065adcf_Look9", 9, "HyruleField_Child", near(p)), "unknown");
     },
   },
 } satisfies Tests;

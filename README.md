@@ -8,7 +8,7 @@ Willow Woods makes a randomized adventure inside Longshot. Choose a seed number 
 
 - [The mod](mod/README.md) explains how seed generation, item placement and tracking fit together.
 - [The random number generator](rng/random.ts) reproduces Python's draws in TypeScript.
-- The stream fixtures let you check those draws without running Longshot. From the repository root, use Node 22.23.5 or newer.
+- The stream fixtures let you check those draws without running Longshot. From the repository root, use Node.js 22.7 or newer with `--experimental-transform-types`.
 
 ~~~sh
 node --experimental-strip-types streams/test/node.ts
@@ -24,3 +24,7 @@ The Python reference is the original Willow Woods randomizer in Hookshot. Compar
 Preparing the mod also requires the Longshot builder and a local copy of the game. Keep generated files out of source contributions. Use a disposable profile for development and retain its reward journal with its saves.
 
 Willow Woods is an independent community project, unaffiliated with Nintendo or the Longshot team. See the [credits](CREDITS.md) and [license](LICENSE).
+
+## Additional test dependency
+
+The song event test (test_make_song_events.py) requires the Python module rando_seed from the original Hookshot tools. This repository does not include that module.

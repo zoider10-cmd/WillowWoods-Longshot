@@ -1,5 +1,5 @@
 """Stage F's differential test: Dungeon entrances and Boss shuffle made by the mod (src/doors.ts, from makeSeed's
-decisions) against the frozen Python's files, seed by seed, with the Way 2 harness (way2-port-harness/harness: dump.py).
+decisions) against the frozen Python's files, seed by seed, with the Way 2 harness (harness: dump.py).
 
 For each case (the owner's settings whole, and the cut's settings with the doors and bosses on, on several seed numbers):
   1. dump.py runs the frozen seed maker (tools/rando at Hookshot ef7532a2, a private copy under --work with
@@ -16,7 +16,7 @@ For each case (the owner's settings whole, and the cut's settings with the doors
 
 Everything made is made from the game: it stays under --work (in %TEMP%) and is deleted unless --keep.
 
-  python -I mod/tools/diff_doors.py --hookshot <Hookshot-longshot-mod> --work <%TEMP% folder> --node <node.exe> [--jobs 4]
+  python -I mod/tools/diff_doors.py --hookshot <Way 1> --work <%TEMP% folder> --node <node.exe> [--jobs 4]
       [--only a,b] [--keep] [--ts-only]
 """
 import argparse

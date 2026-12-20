@@ -282,7 +282,7 @@ export default {
       await game.frames(1);
       game.enterMap("KokiriForest_Child");
       await game.waitFor(() => game.logs.some(l => l.text.includes("played anyway (trust")), 1800);
-      const lens = shelfGameName("M6c0221f4", "kokiri_2"), token = shelfGameName("M6c0221f4", "kokiri_3");
+      const lens = shelfGameName("M8065adcf", "kokiri_2"), token = shelfGameName("M8065adcf", "kokiri_3");
       game.setActor("existing", { file: lens });
       await game.frames(2);
       assert.equal(gameState().mode, "play");
@@ -298,7 +298,7 @@ export default {
       });
       game.setState({ mode: "movie" });
       game.setActor("token", { file: token });
-      game.setActor("other", { file: shelfGameName("M6c0221f4", "kokiri_0") });
+      game.setActor("other", { file: shelfGameName("M8065adcf", "kokiri_0") });
       game.setActor("foreign", { file: shelfGameName("M12345678", "kokiri_3") });
       game.setActor("ordinary", { file: "Item_GlassTruth" });
       await game.frames(3);
@@ -367,7 +367,7 @@ export default {
       ] } as unknown as Parameters<typeof shelfReport>[0];
       const live: Record<string, number> = { "HavePlayedGetEvent.Pouch_Amiibo": 1, "IsGet.Shop_DekuStick": 0 };
       // (the flag read by its whole name, the "~" head put back; the actor known by the map's Gyaml, Shop_<mod>_<id>)
-      const r = shelfReport(sh, "kokiri", (n) => live[n], [{ file: "Shop_M6c0221f4_ShelfKokiri0" }, { file: "Shop_Board_SoldOut" }, { file: "Npc_Kokiri_001_Shop_Child_ShortStock" }]);
+      const r = shelfReport(sh, "kokiri", (n) => live[n], [{ file: "Shop_M8065adcf_ShelfKokiri0" }, { file: "Shop_Board_SoldOut" }, { file: "Npc_Kokiri_001_Shop_Child_ShortStock" }]);
       assert.deepEqual([r.forSale, r.standing, r.all], [1, 1, 2]);
       assert.ok(r.line.includes("kokiri_0=Item_Boomerang HavePlayedGetEvent.Pouch_Amiibo=1 standing"), r.line);
       assert.ok(r.line.includes("kokiri_2=Obj_Heart_Container IsGet.Shop_DekuStick=0 NOT standing"), r.line);

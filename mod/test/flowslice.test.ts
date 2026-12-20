@@ -94,7 +94,7 @@ export default {
       let longest = 0, frames = 0, last = Date.now();
       const s = slicer({ wait: async () => { longest = Math.max(longest, Date.now() - last); frames++; await game.frames(1); last = Date.now(); } });
       t = Date.now();
-      const r = await gaugeFlowHeld(buf, "local/willow-woods-way2", () => s.step());
+      const r = await gaugeFlowHeld(buf, "wollie/willow-woods", () => s.step());
       longest = Math.max(longest, Date.now() - last);
       assert.ok(!r.ok && r.wrong.includes("GaugeTell is not in the flow"), "read whole: the made-up flow has no gauge events");
       assert.ok(frames > 0, `over frames (${frames} frames, ${Date.now() - t} ms; the read in one go ${oneGo} ms, ${whole.events.length} events)`);

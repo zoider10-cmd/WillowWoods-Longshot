@@ -1,4 +1,4 @@
-// A placement's rule tables written split (src/rulefiles.ts; share/research-2026-12-12/way2-limits-and-pots.md, 3b):
+// A placement's rule tables written split (src/rulefiles.ts):
 // data/rules<p>.json the dungeon table and the overworld's variant names, data/rules<p>/<name>.json each variant. Used by
 // tools/make_local.ts; run alone, it splits the rules made before the split, in place (the same tables, the same
 // data/version.json: a seed made before is still this data's):

@@ -30,7 +30,7 @@ import { ALWAYS_EXP, ALWAYS_FLAG, MASK_EXPS, MASK_TRADE, flagHash, murmur3, star
 import { flagList } from "./byml.ts";
 import { raceFlow, referencePool } from "./main.test.ts";
 
-const MOD = "local/willow-woods-way2";
+const MOD = "wollie/willow-woods";
 const H = (n: number): string => n.toString(16).padStart(16, "0");
 
 // a made-up seed's files, in the shapes makeSeed writes them (no game names but the kinds' words the reader keys on)

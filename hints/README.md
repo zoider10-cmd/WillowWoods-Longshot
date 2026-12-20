@@ -164,7 +164,7 @@ compares the UTF-8 bytes. Result (2026-12-11): **35 of 35 dumps the same, 18 fil
 all** (the 32 seeds plus 704 chests overworld, 705 major and songs off, 706 no logic). A mutation (`f1` as plain
 `toFixed`) is caught at once: `checks.txt` differs on 301, 201 and 101 (a `.x5` position rounded up).
 
-### After the cold check of 9b846e6 (`share/research-2026-12-12/verified-way2-hints.md`)
+### After the cold check of 9b846e6
 
 - **`behind_door` reads main's `waits` late** (logic/src/needs.ts). Python's `behind_door` looks `waits` up when it
   is called, and main rebinds it to `boss_key_story`'s at 14850 (Boss Keys Anywhere with logic), so the Tracker's

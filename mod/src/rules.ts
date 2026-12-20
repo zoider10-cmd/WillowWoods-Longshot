@@ -1,4 +1,4 @@
-// The Tracker's logic, copied whole from the willow-woods mod's src/logic.ts (Hookshot-longshot-mod 07d1baf4), so this mod's
+// The Tracker's logic, copied whole from the willow-woods mod's src/logic.ts (Way 1 07d1baf4), so this mod's
 // Checks page says in or out of logic as that one does. Pure: no Longshot import.
 //
 // The Tracker's logic: whether Link can get a check now with what he carries, as Willow Woods's Tracker tab says it
