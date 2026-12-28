@@ -4,11 +4,16 @@
 // makes the seed, shown after the restart, a chest done by its flag, a gift by its item given near it, the spoiler behind
 // its button; a seed whose page was not kept made again in a worker.
 
+import { MOD_ID } from "../src/fixed.ts";
+import { modWord } from "../src/race.ts";
 import type { FakeGame, Tests } from "longshot/testing";
 import log from "longshot/log";
-import { byArea, chestFlag, giftFor, giftNotice, isGift, itemWords, pageFiles, readChecks, spoilerBlocks, spoilerParts, PAGE_FILES, SPOILER_LINES } from "../src/checks.ts";
-import { inLogic, type Have } from "../src/rules.ts";
-import { areaMarks, bottleBySave, keptFits, mayBeGift, onGranted, remake, remakeCalls, setFiles, logicCount, shown, tokenThresholds, PAGE_KEY } from "../src/checkspage.tsx";
+import { byArea, checkLabel, chestFlag, chestGives, giftFor, giftNotice, isGift, itemWords, listWords, pageFiles, progressiveSeed, progressiveSpoiler, readChecks, spoilerBlocks, spoilerParts, PAGE_FILES, SPOILER_LINES } from "../src/checks.ts";
+import { placeOf } from "../src/goto.ts";
+import { mapPlace } from "../src/trackview.ts";
+import { FAMILIES } from "../src/families.ts";
+import { inLogic, songsOf, type Have } from "../src/rules.ts";
+import { areaMarks, bottleBySave, isDone as checkDone, preparePage, tracked, keptFits, mayBeGift, onGranted, remake, remakeCalls, setFiles, logicCount, shown, tokenThresholds, PAGE_KEY } from "../src/checkspage.tsx";
 import { cutSettings, GIFTS_OUT } from "../src/fixed.ts";
 import { giftsFor } from "../src/gifts.ts";
 import { optionsText, tablesAt, type LocalData } from "../src/pipe.ts";
@@ -22,13 +27,25 @@ import { readTestVariants, rules65 } from "./rules.ts";
 import { NEEDS_3835, readVariantText } from "../src/rulefiles.ts";
 import { errorText } from "../src/maker.ts";
 
+// Bug 903: Kokiri Forest's lines as the seed maker writes them, but for their items. The grotto chest's first place is its
+// hole's and its last its own, with no hole named; every other check's first place is its own.
+const FOREST = { storms: "cda7447b91ab4dba", saria: "07db33e50254c859", skull: "845ba51dc18c855e", plain: "0000000000009031" };
+const FOREST_FILES = { "check_after.txt": "", "check_ways.txt": "", "dungeon_items.txt": "", "shelf_flags.txt": "", "pot_looks.txt": "",
+  "start_items.txt": "", "rando_stamp.txt": "seed 7\n", "spoiler.txt": "seed 7\n", "checks.txt": [
+    `Kokiri Forest|Chest (green rupee)|KokiriForest|CA|-49.5 103.6 -59.5|-|${FOREST.storms}|TBox_Rupee_Red|-69.5 103.6 -63.1`,
+    `Kokiri Forest|Saria's gift, on the bridge|KokiriForest|C|-115.0 114.5 -38.2|-|${FOREST.saria}|TBox_Rupee_Red`,
+    `Zora's Fountain|Gold Skulltula, night #2|ZoraFountain|A|80.0 133.4 12.9|-|${FOREST.skull}|Item_Bottle|82.7 126.5 9.5`,
+    `Kokiri Forest|Chest (red rupee)|KokiriForest|CA|10.0 100.0 20.0|-|${FOREST.plain}|Item_Bottle|30.0 100.0 20.0`, ""].join("\n") };
+
 /** Current rule tables with the variants loaded by readTestVariants. */
 export const tablesOf = (placement: number): never =>
   tablesAt({ world, tables, placement: 65, rules: rules65 } as unknown as LocalData, placement) as never;
 import { limits } from "longshot/worker";
 import { ALWAYS_EXP, ALWAYS_FLAG, MASK_EXPS, MASK_TRADE, flagHash, murmur3, startBools, startInts } from "../src/flags.ts";
 import { flagList } from "./byml.ts";
-import { raceFlow, referencePool } from "./main.test.ts";
+import { addLessonFlows, raceFlow, referencePool } from "./main.test.ts";
+import type { ShopPlan } from "../src/shops.ts";
+import { shopsInForce, soldHooks, watchShelves, type ShelfCheck } from "../src/shopsales.ts";
 
 const MOD = "wollie/willow-woods";
 const H = (n: number): string => n.toString(16).padStart(16, "0");
@@ -74,7 +91,7 @@ function madeFlags(): Uint8Array {
 /** The real maker's seed made in the fake game (start 1): the page's files as kept with the profile. */
 export async function madeSeed(game: FakeGame, seed: number): Promise<{ seed: number; files: Record<string, string | null> }> {
   game.romfs.add("GameData/GameDataList.Product.110.byml.zs", madeFlags());
-  game.romfs.add("Event/EventFlow/MiniGame_DampeRace.bfevfl.zs", raceFlow());   // (Dampe's race reads its flow, race.ts)
+  game.romfs.add("Event/EventFlow/MiniGame_DampeRace.bfevfl.zs", raceFlow()); addLessonFlows(game);   // (Dampe's race reads its flow, race.ts)
   addRefGame(game);   // (the real maker's world: read by the entry from the game's files, here the reference world's)
   game.setSetting("seed", seed);
   referencePool(game);
@@ -148,9 +165,53 @@ function routeTests(free: boolean): Tests {
 }
 
 export default {
+  "Horseback archery labels explain the round without changing either song lookup": (_game, assert) => {
+    for (const [points, prize] of [[1000, 1], [1500, 2]]) {
+      const c = { folder: "GerudoFortress", name: `Horseback archery: ${points} points` };
+      assert.equal(checkLabel(c), `Horseback archery — finish a round (prize ${prize})`);
+      assert.deepEqual(songsOf(c.folder, c.name), ["EP"]);
+      assert.equal(checkLabel({ ...c, folder: "Market" }), c.name);
+    }
+  },
+  "Bug 723 horseback archery: with Easier archery off no round pays by itself, so its two checks keep the points in their names": (_game, assert) => {
+    const row = (points: number, id: string): string => `Gerudo's Fortress|Horseback archery: ${points} points|GerudoFortress|A|1 2 3|-|${id}|Item_Bottle`;
+    const page = (stamp: string | null) => readChecks({ ...FILES, "checks.txt": [row(1000, "00000000000000e1"), row(1500, "00000000000000e2")].join("\n"), "rando_stamp.txt": stamp });
+    const rounds = ["Horseback archery \u2014 finish a round (prize 1)", "Horseback archery \u2014 finish a round (prize 2)"];
+    assert.deepEqual(page("placement 82 seed 7 chests 3\nfixes 142 archery won fast push\n").map(checkLabel), rounds, "on");
+    const off = page("placement 82 seed 7 chests 3\nfixes 142 fast push\n");
+    assert.deepEqual(off.map(checkLabel), ["Horseback archery: 1000 points", "Horseback archery: 1500 points"], "off");
+    for (const c of off) assert.deepEqual(songsOf(c.folder, c.name), ["EP"]);
+    for (const c of off) assert.equal(placeOf(c)?.name, c.name, "Go there names it so too");
+    assert.deepEqual(page(null).map(checkLabel), rounds, "a page without a stamp: as before");
+  },
   "Bug 309 gift notices do not assume a chest bundle count": (_game, assert) => {
-    assert.equal(itemWords("TBox_DekuNutBundle"), "Deku Nuts (5)", "chest label");
+    assert.equal(itemWords("TBox_DekuNutBundle"), "Deku Nuts (3)", "chest label");
     assert.equal(giftNotice("TBox_DekuNutBundle", 0, 99), "Got: Deku Nuts", "gift label");
+  },
+  "Bugs 1079 and 1082: a bundle's words say what the game gives, and a Piece of Heart has one name": (_game, assert) => {
+    // (the numbers are the game's own table's: mod/tools/check_bundles.py holds every one of ours to it)
+    const bundles = [["TBox_ArrowBundle_Small", "Arrows (3)"], ["TBox_ArrowBundle_Medium", "Arrows (5)"], ["TBox_ArrowBundle_Large", "Arrows (10)"],
+      ["TBox_DekuNutBundle", "Deku Nuts (3)"], ["Item_BombchuBundle_Small", "Bombchus (5)"], ["Item_BombchuBundle_Large", "Bombchus (20)"]] as const;
+    for (const [item, words] of bundles) {
+      assert.equal(itemWords(item), words, item);
+      for (const progressive of [false, true]) assert.equal(listWords(item, progressive), words, item + ", in a list");
+    }
+    assert.equal(giftNotice("TBox_ArrowBundle_Large", 0, 99), "Got: Arrows (10)");
+    assert.equal(itemWords("Obj_Heart_Piece"), "Piece of Heart");
+    assert.equal(giftNotice("Obj_Heart_Piece", 0, 99), "Got: Piece of Heart");
+    assert.equal(itemWords("Obj_Heart_Container"), "Heart Container");
+  },
+  "Gerudo Valley message chest explains the adult visit before the child pickup": {
+    fake: true, run: async (_game, assert) => {
+      const id = "292e3ed6acacbe44";
+      const row = "Hyrule Field|Chest (Piece of Heart)|HyruleField|C|1 2 3|BB|" + id + "|Item_ZeldaLetter";
+      for (const ways of ["", id + "|Open the chest as a child."]) {
+        const [chest] = readChecks({ ...FILES, "checks.txt": row, "check_ways.txt": ways });
+        assert.equal(chest.ages, "C");
+        assert.equal(chest.rule, "BB");
+        assert.equal(chest.way, "Near Gerudo Valley, read the wall message beside the chest as an adult. Return as a child to open it.");
+      }
+    },
   },
   "pure: the check list read as seed_to_mod.py reads it, the logic's marks, a gift's tick, the spoiler's blocks": {
     fake: true, run: async (_game, assert) => {
@@ -223,7 +284,7 @@ export default {
       const logic = new Map(area.checks.map((c) => [c.id, inLogic(c.rule, c.after, have, new Set(["ForestTemple"]))] as const));
       const m = areaMarks(area, (id) => id === H(0xa2), (id) => logic.get(id));
       assert.equal(m.marks, "A100");
-      assert.deepEqual(m.words.split("|"), ["In logic after the Water Temple", "", "Still asked for: Hookshot, the Deku Tree's small keys (0 of 1)",
+      assert.deepEqual(m.words.split("|"), ["In logic after the Water Temple", "", "Still asked for: Hookshot, the Deku Tree's small key (0 of 1)",
         "Still asked for: 20 Gold Skulltula tokens"]);
       assert.deepEqual([shown("1", 1), shown("L", 2), shown("A", 2), shown("0", 0)], [false, true, false, true]);
       assert.deepEqual(tokenThresholds(["T20", "KS/T10,HS", "T200x", undefined]), [20, 10]);
@@ -254,7 +315,8 @@ export default {
         log.info(`[measure] seed ${seed}: ${cs.length} checks in ${byArea(cs).length} areas, ${giftItems.length} gifts; ${chests.length} chest gives, ` +
           `${missing.length} not on the page; spoiler ${spoilerBlocks(files["spoiler.txt"]).length} blocks; page files ` +
           `${Object.values(files).reduce((n, t) => n + (t?.length ?? 0), 0)} bytes (a worker message: ${limits.messageBytes} bytes at most)`);
-        assert.deepEqual(missing, []);
+        // (one chest alone is on no page: Kokiri Forest's by the Hyrule Field exit is scenery, nobody can reach it (bug 829))
+        assert.deepEqual(missing, ["3c5bb811b4cf54dd"]);
         assert.ok(giftItems.length >= 25, `${giftItems.length} gifts`);
         assert.ok(Object.values(files).reduce((n, t) => n + (t?.length ?? 0), 0) < limits.messageBytes / 2);
         assert.ok(cs.every((c) => c.rule && c.rule !== "?"), "every check has a rule");
@@ -265,6 +327,79 @@ export default {
   "the large Bombchu bundle names the 20 received at the Skulltula House": {
     fake: true, run: async (_game, assert) => {
       assert.equal(itemWords("Item_BombchuBundle_Large"), "Bombchus (20)");
+    },
+  },
+
+  // (the first is the game's own name since 12-23: it is no ammunition, it summons a Business Scrub. scrubseed.test.ts)
+  "the four Skulltula fillers the owner named (12-20) read the same in the tracker and the \"Got:\" notice as on the pick-up": {
+    fake: true, run: async (_game, assert) => {
+      for (const [actor, name] of [["Item_ScrubBusinessSeed", "Business Scrub Seed"], ["Tbox_MagicJar_Large", "Large Magic Jar"],
+        ["Obj_Armor_Goron", "Goron Tunic"], ["Obj_Armor_Zora", "Zora Tunic"]]) {
+        assert.equal(itemWords(actor), name, actor);
+        assert.equal(giftNotice(actor, null, null), `Got: ${name}`, actor);
+      }
+    },
+  },
+
+  "lists name a progressive item \"Progressive <Item>\" (owner 12-20): every tier and spelling of every family; the tier given keeps its own name": {
+    fake: true, run: async (_game, assert) => {
+      const want = ["Progressive Bomb Bag", "Progressive Bow", "Progressive Slingshot", "Progressive Hookshot",
+        "Progressive Strength Upgrade", "Progressive Scale", "Progressive Wallet", "Progressive Deku Stick Capacity",
+        "Progressive Deku Nut Capacity"];
+      assert.equal(FAMILIES.length, want.length, "a name for every family");
+      FAMILIES.forEach((f, i) => {
+        for (const tier of f) for (const actor of tier) {
+          assert.equal(listWords(actor, true), want[i], actor);
+          assert.equal(listWords(actor, false), itemWords(actor), `${actor}, Progressive items off: the item itself`);
+        }
+      });
+      // (magic: every find of the doubled magic gives the next of the meter, meter.ts, whatever the setting)
+      for (const on of [true, false]) {
+        assert.equal(listWords("Item_FairyBless_MPDouble", on), "Progressive Magic");
+        assert.equal(listWords("Item_MagicMeter", on), "Progressive Magic");
+      }
+      assert.equal(listWords("Item_Boomerang", true), "Boomerang", "not a family: its own name");
+      assert.equal(listWords("Item_Sword_Master", true), "Master Sword", "swords are not progressive");
+      // the tier actually given: its own name, with its size
+      assert.equal(giftNotice("Item_BombBag_Small", null, null), "Got: Bomb Bag (20)");
+      assert.equal(giftNotice("Item_BombBag_Medium", null, null), "Got: Big Bomb Bag (30)");
+      assert.equal(giftNotice("Item_BombBag_Large", null, null), "Got: Biggest Bomb Bag (40)");
+      assert.equal(progressiveSeed(FILES), true);
+      assert.equal(progressiveSeed({ ...FILES, "rando_stamp.txt": "seed 7, chests 3\n" }), false);
+    },
+  },
+
+  "the spoiler names a progressive item \"Progressive <Item>\" where it is found, never in the vanilla item's column": {
+    fake: true, run: async (_game, assert) => {
+      const text = [
+        "seed 7",
+        "  1. Item_BombBag_Large (GerudoValley), Item_Hammer (KokiriForest), Item_Dungeon_SmallKey@ForestTemple#1 (its own chest)",
+        "  2. Weapon_Range_Hookshot (BottomOfTheWell), Item_FairyBless_MPDouble (FireTemple)",
+        "",
+        "GoronCity",
+        "  gift                   the rolling Goron          Item_BombBag_Medium        -> Obj_Heart_Piece",
+        "  gift                   Darunia's gift             Item_Gauntlet_Goron        -> (the same)",
+        "  shop                   the Goron shop: shelf 1, 140 rupees TBox_Rupee_Red             -> Item_Scale_Silver",
+        "  Obj_TBox_A_02          (39.0, 115.7, -23.0)       TBox_Rupee_Red             -> Item_Wallet_Large   [event: Get_X]",
+        "Gold Skulltulas (area, position -> what it drops)",
+        "  GoronCity              (1.0, 2.0, 3.0)            -> Item_NutBag_Medium",
+      ].join("\n");
+      const out = progressiveSpoiler(text, true)!.split("\n");
+      assert.equal(out[1], "  1. Progressive Bomb Bag (GerudoValley), Item_Hammer (KokiriForest), Item_Dungeon_SmallKey@ForestTemple#1 (its own chest)");
+      assert.equal(out[2], "  2. Progressive Hookshot (BottomOfTheWell), Progressive Magic (FireTemple)");
+      assert.equal(out[5], "  gift                   the rolling Goron          Item_BombBag_Medium        -> Obj_Heart_Piece", "the vanilla column kept");
+      assert.equal(out[6], "  gift                   Darunia's gift             Item_Gauntlet_Goron        -> Progressive Strength Upgrade");
+      assert.equal(out[7], "  shop                   the Goron shop: shelf 1, 140 rupees TBox_Rupee_Red             -> Progressive Scale");
+      assert.equal(out[8], "  Obj_TBox_A_02          (39.0, 115.7, -23.0)       TBox_Rupee_Red             -> Progressive Wallet   [event: Get_X]");
+      assert.equal(out[9], "Gold Skulltulas (area, position -> what it drops)");
+      assert.equal(out[10], "  GoronCity              (1.0, 2.0, 3.0)            -> Progressive Deku Nut Capacity");
+      // Progressive items off: the tiers as placed; magic still the next of the meter
+      const off = progressiveSpoiler(text, false)!.split("\n");
+      assert.equal(off[1], text.split("\n")[1]);
+      assert.equal(off[2], "  2. Weapon_Range_Hookshot (BottomOfTheWell), Progressive Magic (FireTemple)");
+      assert.equal(off[6], text.split("\n")[6]);
+      assert.equal(progressiveSpoiler(null, true), null);
+      assert.equal(progressiveSpoiler("a\r\nb -> Item_BombBag_Small\r\n", true), "a\r\nb -> Progressive Bomb Bag\r\n", "line ends kept");
     },
   },
 
@@ -288,11 +423,232 @@ export default {
       log.info(`[measure] map ${game.state().map}, Link at ${JSON.stringify(game.player()?.position)}, rupees ${game.player()?.rupees} of ${game.player()?.maxRupees}`);
       // a mod's grant: no tick, no notice
       assert.equal(onGranted({ item: "TBox_Rupee_Red", count: 1, mod: "local/other", reason: "given" }), null);
+      // another save's (one being loaded or left): no tick, no notice
+      assert.equal(onGranted({ item: "TBox_Rupee_Red", count: 1, mod: null, reason: "given", currentSave: false }), null);
       // the game's own grant (as items.granted tells it; the fake game makes none of the game's): ticked, named
       assert.equal(onGranted({ item: "TBox_Rupee_Red", count: 1, mod: null, reason: "given" }), "Got: Red Rupee (wallet full)");
       await game.frames(2);
       // ticked once: a second red rupee there is no gift (and no notice)
       assert.equal(onGranted({ item: "TBox_Rupee_Red", count: 1, mod: null, reason: "given" }), null);
+    },
+  },
+
+  "a gift given as our own copy of an item ticks its check: a held ocarina, a Triforce Piece (bug 599)": {
+    fake: true, run: async (game, assert) => {
+      const ids = [H(0x0d01), H(0x0d02), H(0x0d03)];
+      setFiles({ ...FILES, "checks.txt": [
+        `Lost Woods|The first gift|LostWood|C|50.0 0.0 50.0|-|${ids[0]}|Item_HeldOcarina_Time`,
+        `Lost Woods|The second gift|LostWood|C|500.0 0.0 500.0|-|${ids[1]}|Item_HeldOcarina_Fairy`,
+        `Lost Woods|The third gift|LostWood|C|1000.0 0.0 1000.0|-|${ids[2]}|Item_TriforcePiece`, ""].join("\n"),
+        "check_after.txt": "", "check_ways.txt": "", "dungeon_items.txt": "", "shelf_flags.txt": "", "pot_looks.txt": "" });
+      game.enterMap("LostWood_Child");
+      const give = async (x: number, item: string): Promise<string | null> => {
+        game.setPlayer({ position: { x: x + 1, y: 0, z: x }, rupees: 0, maxRupees: 99 });
+        await game.frames(2);
+        return onGranted({ item, count: 1, mod: null, reason: "event" });
+      };
+      const word = modWord(MOD_ID);
+      assert.equal(await give(50, `Item_${word}_HeldOcarinaTime`), "Got: Ocarina of Time");
+      assert.equal(await give(500, `Item_${word}_HeldOcarinaFairy`), "Got: Fairy Ocarina");
+      // (bug 612: a scene can't hand over the piece, an item of ours the pouch holds none of: no grant came for it in
+      //  the game. The gift's scene gives one green rupee in its place, songs.ts, and that grant ticks the gift)
+      assert.equal(await give(50, "TBox_Rupee_Green"), null, "a green rupee far from the piece's gift is no gift");
+      assert.equal(await give(1000, "TBox_Rupee_Green"), "Got: Triforce Piece");
+      assert.equal(await give(1000, "TBox_Rupee_Green"), null, "once");
+      assert.equal(await give(50, `Item_${word}_HeldOcarinaTime`), null, "once");
+    },
+  },
+
+  "a Triforce Piece's green rupee ticks the piece's gift near Link, not the seed's only green rupee at a gift far away": {
+    fake: true, run: async (game, assert) => {
+      // (the seed's one green rupee sits at a gift far away: one of a kind, so "the only one left anywhere" took the
+      //  piece's rupee for it and the piece was never counted)
+      const ids = [H(0x0e01), H(0x0e02)];
+      setFiles({ ...FILES, "checks.txt": [
+        `Lost Woods|The far gift|LostWood|C|500.0 0.0 500.0|-|${ids[0]}|TBox_Rupee_Green`,
+        `Lost Woods|The piece's gift|LostWood|C|50.0 0.0 50.0|-|${ids[1]}|Item_TriforcePiece`, ""].join("\n"),
+        "check_after.txt": "", "check_ways.txt": "", "dungeon_items.txt": "", "shelf_flags.txt": "", "pot_looks.txt": "" });
+      game.enterMap("LostWood_Child");
+      const give = async (x: number): Promise<string | null> => {
+        game.setPlayer({ position: { x: x + 1, y: 0, z: x }, rupees: 0, maxRupees: 200 });
+        await game.frames(2);
+        return onGranted({ item: "TBox_Rupee_Green", count: 1, mod: null, reason: "event" });
+      };
+      const isDone = (id: string): boolean => checkDone(tracked.all().find((c) => c.id === id)!);
+      assert.equal(await give(50), "Got: Triforce Piece", "the piece's gift, beside Link");
+      log.info(`[measure] far gift done ${isDone(ids[0])}, piece's gift done ${isDone(ids[1])}`);
+      assert.equal(isDone(ids[1]), true, "the piece's gift is ticked");
+      assert.equal(isDone(ids[0]), false, "the far green rupee's gift stays open");
+      assert.equal(await give(500), "Got: Green Rupee", "the far gift's own rupee ticks it");
+    },
+  },
+
+  // (bug 1153: the places as the game's map and tables.json have them: the first three losing chests hold a green rupee, the
+  //  next two a blue one, the last a Piece of Heart and then a red rupee; Bowling's prizes are booked at its counter)
+  ...Object.fromEntries(([["a green rupee", "TBox_Rupee_Green", "Green Rupee"], ["a Triforce Piece", "Item_TriforcePiece", "Triforce Piece"]] as const).map(([what, holds, words]) => [
+    `Bug 1153 the Treasure Chest game's chests tick no gift, Bowling's or a far one, and Bowling's own prizes still do: ${what}`,
+    { fake: true, run: async (game, assert) => {
+      const ids = [H(0x1531), H(0x1532), H(0x1533), H(0x1534), H(0x1535)];
+      setFiles({ ...FILES, "checks.txt": [
+        `Market|Bombchu Bowling: the bag|Market|C|-25.1 100.0 9.5|-|${ids[0]}|${holds}`,
+        `Market|Bombchu Bowling: the Piece of Heart|Market|C|-25.1 100.0 9.5|-|${ids[1]}|${holds}`,
+        `Lost Woods|The seed's only blue rupee|LostWood|C|50.0 98.0 50.0|-|${ids[2]}|TBox_Rupee_Blue`,
+        `Lost Woods|The seed's only Piece of Heart|LostWood|C|50.0 98.0 50.0|-|${ids[3]}|Obj_Heart_Piece`,
+        `Lost Woods|The seed's only red rupee|LostWood|C|50.0 98.0 50.0|-|${ids[4]}|TBox_Rupee_Red`, ""].join("\n"),
+        "check_after.txt": "", "check_ways.txt": "", "dungeon_items.txt": "", "shelf_flags.txt": "", "pot_looks.txt": "" });
+      game.enterMap("Market_Child", { age: "child" });
+      const give = async (x: number, z: number, item: string): Promise<string | null> => {
+        game.setPlayer({ position: { x, y: 98, z }, rupees: 0, maxRupees: 99 });
+        await game.frames(2);
+        return onGranted({ item, count: 1, mod: null, reason: "event" });
+      };
+      const done = (): boolean[] => ids.map((id) => checkDone(tracked.all().find((c) => c.id === id)!));
+      const said: (string | null)[] = [];
+      for (const [x, item] of [[-73.9, "TBox_Rupee_Green"], [-84.9, "TBox_Rupee_Green"], [-95.9, "TBox_Rupee_Green"], [-106.9, "TBox_Rupee_Blue"],
+        [-117.9, "TBox_Rupee_Blue"], [-130.6, "Obj_Heart_Piece"], [-130.6, "TBox_Rupee_Red"]] as const) said.push(await give(x, 15.7, item));
+      assert.deepEqual([said, done()], [Array(7).fill(null), Array(5).fill(false)], `no notice and no tick at the chests: ${JSON.stringify([said, done()])}`);
+      assert.equal(await give(-25.1, 8.5, "TBox_Rupee_Green"), `Got: ${words}`, "Bowling's first prize");
+      assert.deepEqual(done(), [true, false, false, false, false]);
+      assert.equal(await give(-25.1, 8.5, "TBox_Rupee_Green"), `Got: ${words}`, "Bowling's second prize");
+      assert.deepEqual(done(), [true, true, false, false, false]);
+      game.enterMap("LostWood_Child", { age: "child" });
+      for (const item of ["TBox_Rupee_Blue", "Obj_Heart_Piece", "TBox_Rupee_Red"]) assert.ok(await give(50, 50, item), item);
+      assert.deepEqual(done(), Array(5).fill(true), "the others where they are paid");
+    } } satisfies Tests[string],
+  ])),
+
+  "what a chest gives, for telling its grant from a gift's: its item, its family with Progressive items, a bomb chest's neutral drop, a dungeon's item by Longshot's name": (_game, assert) => {
+    assert.equal(chestGives("TBox_Rupee_Blue", "TBox_Rupee_Blue", false), true);
+    assert.equal(chestGives("TBox_Rupee_Blue", "TBox_Rupee_Red", true), false);
+    assert.equal(chestGives(undefined, "TBox_Rupee_Blue", true), false, "a chest the page does not know holds nothing");
+    assert.equal(chestGives("Item_Longshot", "Item_Hookshot", true), true, "the family's next is given");
+    assert.equal(chestGives("Item_Longshot", "Item_Hookshot", false), false);
+    assert.equal(chestGives("Item_BombBundle_Small", "TBox_Rupee_Blue", false), true);
+    for (const held of ["TBox_ArrowBundle_Small", "TBox_ArrowBundle_Medium", "TBox_ArrowBundle_Large", "Item_DekuSeed"]) {
+      assert.equal(chestGives(held, "TBox_Rupee_Blue", false), true, `${held} with no bag for it: a blue rupee, no gift's (bug 1259)`);
+      assert.equal(chestGives(held, "TBox_Rupee_Red", false), false);
+    }
+    for (const held of ["Item_BombchuBundle_Small", "TBox_DekuNutBundle", "Item_ScrubBusinessSeed", "Item_Quiver_Small"]) assert.equal(chestGives(held, "TBox_Rupee_Blue", true), false, held);
+    assert.equal(chestGives("Item_Dungeon_SmallKey", "Item_Dungeon_SmallKey_ForestTemple", false), true);
+    assert.equal(chestGives("Item_Dungeon_SmallKey", "Item_Dungeon_BossKey_ForestTemple", false), false);
+  },
+
+  "a chest's item is no gift: a chest opened beside a gift that holds the same item ticks nothing, and the gift's own grant then ticks it": {
+    fake: true, run: async (game, assert) => {
+      // (a chest's item is a game grant with the reason "event", as a scene's hand-over is: Longshot's
+      //  docs/dev/reference/items.md, "granted 1 x Item_Dungeon_SmallKey (event)" from a Kokiri chest. The Ice Cavern's
+      //  chest starts Sheik's lesson a few metres from it)
+      const [chest, lesson, greens, piece, opened, red] = [1, 2, 3, 4, 5, 6].map((n) => H(0x0f00 + n));
+      setFiles({ ...FILES, "checks.txt": [
+        `Ice Cavern|Chest|IceCavern|A|50.0 0.0 50.0|-|${chest}|TBox_Rupee_Blue`,
+        `Ice Cavern|The lesson|IceCavern|A|53.0 0.0 50.0|-|${lesson}|TBox_Rupee_Blue`,
+        `Ice Cavern|Chest|IceCavern|A|300.0 0.0 300.0|-|${greens}|TBox_Rupee_Green`,
+        `Ice Cavern|The piece's gift|IceCavern|A|310.0 0.0 300.0|-|${piece}|Item_TriforcePiece`,
+        `Ice Cavern|Chest|IceCavern|A|600.0 0.0 600.0|-|${opened}|TBox_Rupee_Red`,
+        `Ice Cavern|The red gift|IceCavern|A|602.0 0.0 600.0|-|${red}|TBox_Rupee_Red`, ""].join("\n"),
+        "check_after.txt": "", "check_ways.txt": "", "dungeon_items.txt": "", "shelf_flags.txt": "", "pot_looks.txt": "" });
+      game.enterMap("IceCavern_Adult");
+      const give = async (x: number, item: string): Promise<string | null> => {
+        game.setPlayer({ position: { x: x + 1, y: 0, z: x }, rupees: 0, maxRupees: 200 });
+        await game.frames(2);
+        return onGranted({ item, count: 1, mod: null, reason: "event" });
+      };
+      const isDone = (id: string): boolean => checkDone(tracked.all().find((c) => c.id === id)!);
+      // Link opens the chest, the lesson's place three metres away: the chest's rupee
+      const first = await give(50, "TBox_Rupee_Blue");
+      log.info(`[measure] the chest's blue rupee: notice ${JSON.stringify(first)}, the lesson done ${isDone(lesson)}`);
+      assert.equal(first, null, "the chest's own rupee is no gift");
+      assert.equal(isDone(lesson), false, "the lesson stays open");
+      // then the lesson gives its own: one chest explains one grant
+      assert.equal(await give(50, "TBox_Rupee_Blue"), "Got: Blue Rupee", "the lesson's own rupee ticks it");
+      // a chest of a green rupee beside a piece's gift: no piece counted for the chest
+      assert.equal(await give(300, "TBox_Rupee_Green"), null, "the chest's green rupee counts no piece");
+      assert.equal(isDone(piece), false, "the piece's gift stays open");
+      assert.equal(await give(300, "TBox_Rupee_Green"), "Got: Triforce Piece");
+      // a chest opened long ago (its flag set, no opening told now) explains nothing: the gift beside it is ticked
+      game.setFlag(chestFlag({ name: "Chest", id: opened })!, 1);
+      assert.equal(await give(600, "TBox_Rupee_Red"), "Got: Red Rupee", "a chest opened before takes no gift's grant");
+    },
+  },
+
+  "Bug 903: the Song of Storms grotto's chest in Kokiri Forest is drawn at its hole; every other check's places keep their meaning": {
+    run: (_game, assert) => {
+      const { storms, skull, plain } = FOREST;
+      const read = readChecks(FOREST_FILES), of = (id: string) => read.find((c) => c.id === id)!;
+      const own = [-69.5, 103.6, -63.1];
+      assert.deepEqual(mapPlace(of(storms)), [-49.5, 103.6, -59.5], "drawn at the hole");
+      assert.deepEqual(of(storms).face, own, "its own place is the chest's, underground");
+      assert.deepEqual(placeOf(of(storms))!.at, own, "Go there: beside the chest, as before");
+      // (a Skulltula's real line, its places 8 m apart, and a made-up chest's 20 m apart)
+      assert.deepEqual([of(skull).at, of(skull).face, of(skull).hole], [[82.7, 126.5, 9.5], [80, 133.4, 12.9], undefined]);
+      assert.deepEqual([of(plain).at, of(plain).face, of(plain).hole], [[30, 100, 20], [10, 100, 20], undefined]);
+    },
+  },
+
+  "Bug 903: the Song of Storms grotto's chest opened, 53 m from Saria's bridge, does not tick her gift of the same item": {
+    fake: true, run: async (game, assert) => {
+      const { saria } = FOREST;
+      setFiles(FOREST_FILES);
+      game.enterMap("KokiriForest_Child", { age: "child" });
+      const give = async (x: number, y: number, z: number): Promise<string | null> => {
+        game.setPlayer({ position: { x, y, z }, rupees: 0, maxRupees: 200 });
+        await game.frames(2);
+        return onGranted({ item: "TBox_Rupee_Red", count: 1, mod: null, reason: "event" });
+      };
+      const done = (): boolean => checkDone(tracked.all().find((c) => c.id === saria)!);
+      assert.equal(await give(-68.5, 103.6, -63.1), null, "the chest's own rupee is no gift");
+      assert.equal(done(), false, "Saria's gift stays open");
+      assert.equal(await give(-114, 114.5, -38.2), "Got: Red Rupee", "her own ticks it");
+      assert.equal(done(), true);
+    },
+  },
+
+  "a progressive gift's \"Got:\" names the tier given: the first magic the Magic Meter, the second Double Magic; bomb bags by the bag given": {
+    fake: true, run: async (game, assert) => {
+      // two fairies' gifts of the doubled magic and two bomb bags (Progressive items on), Link beside each in turn
+      const [m1, m2, b1, b2] = [H(0x0c01), H(0x0c02), H(0x0c03), H(0x0c04)];
+      setFiles({ ...FILES, "checks.txt": [
+        `Lost Woods|The first fairy's gift|LostWood|C|50.0 0.0 50.0|-|${m1}|Item_FairyBless_MPDouble`,
+        `Lost Woods|The second fairy's gift|LostWood|C|500.0 0.0 500.0|-|${m2}|Item_FairyBless_MPDouble`,
+        `Lost Woods|The first frog's gift|LostWood|C|1000.0 0.0 1000.0|-|${b1}|Item_BombBag_Large`,
+        `Lost Woods|The second frog's gift|LostWood|C|1500.0 0.0 1500.0|-|${b2}|Item_BombBag_Small`, ""].join("\n"),
+        "check_after.txt": "", "check_ways.txt": "", "dungeon_items.txt": "", "shelf_flags.txt": "", "pot_looks.txt": "",
+        "start_items.txt": "" });
+      game.enterMap("LostWood_Child");
+      const at = async (x: number) => { game.setPlayer({ position: { x: x + 1, y: 0, z: x }, rupees: 0, maxRupees: 99 }); await game.frames(2); };
+      // the meter's first step: no meter yet, so the Magic Meter (not "Double Magic", the seed's item)
+      await at(50);
+      assert.equal(onGranted({ item: "Item_FairyBless_MPDouble", count: 1, mod: null, reason: "given" }), "Got: Magic Meter");
+      // the meter held: the second step is Double Magic
+      await at(500);
+      assert.equal(onGranted({ item: "Item_FairyBless_MPDouble", count: 1, mod: null, reason: "given" }), "Got: Double Magic");
+      // a bag: the game's grant is the tier the rule gave (the family's next), named with its size
+      await at(1000);
+      assert.equal(onGranted({ item: "Item_BombBag_Small", count: 1, mod: null, reason: "given" }), "Got: Bomb Bag (20)");
+      await at(1500);
+      assert.equal(onGranted({ item: "Item_BombBag_Medium", count: 1, mod: null, reason: "given" }), "Got: Big Bomb Bag (30)");
+      // the meter's notice names the step from the starting items too (meter.ts counts a starting doubled magic)
+      assert.equal(giftNotice("Item_FairyBless_MPDouble", null, null, 1), "Got: Magic Meter");
+      assert.equal(giftNotice("Item_FairyBless_MPDouble", null, null, 2), "Got: Double Magic");
+      assert.equal(giftNotice("Item_FairyBless_MPDouble", null, null, 3), "Got: Double Magic");
+    },
+  },
+
+  "Nocturne rewards count at the end of the scene, apart from the windmill": {
+    fake: true, run: async (_game, assert) => {
+      const rows = readChecks({ ...FILES, "checks.txt": [
+        "Kakariko Village|Sheik, Kakariko: the Nocturne of Shadow|KakarikoVillage|A|-119.8 96.6 58.7|-|" + H(1) + "|TBox_Rupee_Blue",
+        "Kakariko Village|The windmill man: the Song of Storms|KakarikoVillage|A|1.2 105.1 49.5|-|" + H(2) + "|TBox_Rupee_Blue",
+      ].join("\n"), "dungeon_items.txt": "", "shelf_flags.txt": "" });
+      const end = { x: -51.1, y: 96.6, z: 44.29 };
+      const mill = { x: 1.2, y: 105.1, z: 49.5 };
+      const pick = (at: typeof end, done: string[] = []) => giftFor(rows, new Set(done),
+        "TBox_Rupee_Blue", "KakarikoVillage_Adult_Alternative", at, 60, "adult")?.id;
+      assert.equal(pick(end), H(1));
+      assert.equal(pick(mill), H(2));
+      assert.equal(pick(mill, [H(1)]), H(2));
+      assert.equal(pick(end, [H(2)]), H(1));
+      assert.equal(rows[0].face[0], -119.8);
     },
   },
 
@@ -318,6 +674,67 @@ export default {
     },
   },
 
+  "a staged page cannot replace the next seed's page": {
+    fake: true, run: async (game, assert) => {
+      await game.start();
+      const large = { ...FILES, "checks.txt": FILES["checks.txt"].replaceAll("Test Forest", "Old Forest") + "\n#" + "x".repeat(60000) };
+      // Control the scheduler directly. The test module's timers do not run on game.frames().
+      const queue: (() => void)[] = [];
+      const defer = (step: () => void) => { queue.push(step); };
+      const drain = () => { while (queue.length) queue.shift()!(); };
+      preparePage(large, undefined, defer);
+      drain();
+      assert.equal(tracked.all()[0]?.area, "Old Forest");
+      preparePage(large, undefined, defer);
+      assert.equal(queue.length, 1);
+      queue.shift()!();
+      assert.equal(queue.length, 1);
+      setFiles(FILES);
+      assert.equal(tracked.all()[0]?.area, "Test Forest");
+      drain();
+      assert.equal(tracked.all()[0]?.area, "Test Forest");
+    },
+  },
+
+  "test pins on shelves: the check list has what is sold there and at what price, so the sale is seen": {
+    fake: true, timeout: 90000, run: async (game, assert) => {
+      if (!world) { log.info("[skip] no local data on this PC (tools/make_local.ts)"); return; }
+      // (seen in the game, runs EBow682 and CPa1 of 12-24: pinned to 10 rupees, bought, and the sale was looked for at the
+      //  seed's own prices: another shelf's in the one, none in the other, no check ticked)
+      const PINS: Record<number, [string, number]> = { 0: ["TBox_DekuNutBundle", 10], 1: ["Item_BombBundle_Small", 10], 2: ["Item_Range_Bow", 10] };
+      game.setSetting("shopPrices", 0); game.setSetting("everyShelf", true);
+      game.setSetting("pins", Object.entries(PINS).map(([k, [item, price]]) => `kokiri_${k}=${item}@${price}`).join(";"));
+      const checks = readChecks((await madeSeed(game, 610001)).files);
+      const shop = checks.filter((c): c is ShelfCheck => !!c.shelf && c.name.startsWith("The Kokiri shop"));
+      const order = [0, 1, 3, 5, 2, 4, 7, 6];   // (the list's order of the shop's places, streams/shops.ts)
+      assert.equal(shop.length, order.length);
+      game.enterMap("KokiriForest_Child");
+      for (const s of shop) game.setFlag(s.shelf.flag, 1, { kind: "bool" });
+      const at = { x: shop[0].at[0], y: shop[0].at[1], z: shop[0].at[2] };
+      game.setPlayer({ rupees: 200, maxRupees: 500, position: at });
+      shopsInForce({ S: shop.map((s, k) => ({ id: `kokiri_${order[k]}`, flag: s.shelf.flag })) } as unknown as ShopPlan);
+      const said: string[] = [], sold: string[] = [];
+      soldHooks.push((id) => sold.push(id));
+      watchShelves(checks, { info: (t) => said.push(String(t)), warn: (t) => said.push(String(t)) });
+      await game.frames(5);
+      let rupees = 200;
+      const want: string[] = [];
+      for (const [place, told] of [[2, "Weapon_Range_Bow"], [1, "Item_BombBundle_Small"], [0, "TBox_DekuNutBundle"]] as const) {
+        const s = shop[order.indexOf(place)];
+        game.setFlag("Shop_SelectItemIndex", place, { kind: "int" }); game.setFlag("Shop_SelectItemPrice", 10, { kind: "int" });
+        game.setPlayer({ rupees: rupees -= 10, position: at });
+        await game.frames(2);
+        game.takeItem(told, 1, "bought");   // (as the game names it at the counter: a pack by its own name, run CPa1)
+        await game.frames(5);
+        want.push(s.id);
+        assert.deepEqual(sold, want, `kokiri_${place}: ` + said.join(" / "));
+        assert.deepEqual([s.shelf.item, s.shelf.price], PINS[place]);
+        assert.ok(s.name.endsWith(", 10 rupees"), s.name);
+      }
+      assert.ok(shop.filter((s) => s.shelf.price !== 10).length >= 4, "the others keep the seed's prices");
+    },
+  },
+
   "the page in the game: kept with the seed, shown after the restart, a chest ticked, a mod's grant not taken for a gift, the spoiler behind its button": {
     fake: true, timeout: 60000, run: async (game, assert) => {
       if (!world) { log.info("[skip] no local data on this PC (tools/make_local.ts)"); return; }
@@ -337,8 +754,8 @@ export default {
       assert.match(game.ui.text(), /No seed is in force yet/);
       game.fresh();
       game.enterMap("KokiriForest_Child");
-      await game.waitFor(() => texts(game, "checks: ").some((t) => / checks in /.test(t)), 600);
-      log.info(`[measure] ${texts(game, "checks: ").filter((t) => / checks in /.test(t))[0]}`);
+      await game.waitFor(() => texts(game, "checks: ").some((t) => /^checks: \d+ checks in /.test(t)), 600);
+      log.info(`[measure] ${texts(game, "checks: ").filter((t) => /^checks: \d+ checks in /.test(t))[0]}`);
       const areas = new Set(rows.map(r => r.split("|")[0])).size;
       assert.equal(texts(game, `checks: ${rows.length} checks in ${areas} areas `).length, 1);
       game.ui.host(MOD, "settings"); game.gfx.setRenderer({ menuOpen: true });

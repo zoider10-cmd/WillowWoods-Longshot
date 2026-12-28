@@ -1,3 +1,4 @@
+// @way2-check suite=library needs=none why="the check of one seed, shared by place_diff.ts and place.test.ts"
 // The check of one seed, shared by place_diff.ts (Node) and place.test.ts (Longshot's QuickJS): no Node imports.
 // d: one dump of place/tools/export_place.py (its `points` may be left out but for points.keys). consts: decoded.
 // For each seed, two checks:

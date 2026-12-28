@@ -1,8 +1,9 @@
 import { FOUNTAINS, ASKED, LESSON_NAMES, LESSONS, SHARED_GIFTS } from "./lessonEvents.ts";
 import { GIFT_BY_KEY, SCRUBS, giftHash } from "./gifts.ts";
 import type { Copy } from "./plan.ts";
-import { MOD_ID } from "./fixed.ts";
+import { FROG_KEYS, MOD_ID, REWARD_KEYS } from "./fixed.ts";
 import { modWord, type RacePlan } from "./race.ts";
+import { PIECE_GIFT, PIECE_ID, TRIFORCE_ITEM } from "./triforce.ts";
 import type { Flow } from "./evflread.ts";
 
 // Store the prizes, not the expanded patches. Always start from the original event
@@ -12,14 +13,23 @@ export const lessonAt = new Map(LESSONS.map(l => [giftHash(l.key), l.key] as con
 export const melodies = new Set<string>(LESSONS.filter(l => l.key.startsWith("song_")).map(l => l.item));
 export const songModel = (item: string): string => melodies.has(item) ? "Item_Harp_Sheik" : item;
 
+/** Gifts whose Piece of Heart has a neighbour's of the same map (GIFTS_OUT until placement 80), with one handover each. */
+const LONE_HEARTS = ["roof_man", "dog_lady", "lab_dive", "skull_kid_game"];
+
 const fountainKeys = new Set<string>(FOUNTAINS.map(f => f.key));
 export const lessonId = (key: string): string => fountainKeys.has(key)
   ? "Fairy" + key[6].toUpperCase() + key.slice(7) : "Lesson" + key.slice(5);
+/** The marked lessons whose own flow sets a saved flag past the hand-over (checks.ts GIVEN), so that a flag the save has
+ *  says the item came: the Ice Cavern's (SageOfWater Event284 and 285) and the Prelude (Dm_MelodyGet_Shine Event46). Of
+ *  Saria's song, the Minuet, the Bolero, the Requiem and the Nocturne only the played scene's flag tells, which the game's
+ *  program sets, and whether before or after the hand-over is not known (the Nocturne's flow sets another past it, but
+ *  that one is not saved); the windmill man, the Sun's stones and the Great Fairies ask our mark, and give again (bug 950). */
+export const lessonTold = (key: string): boolean => key === "song_serenade" || key === "song_prelude";
 const lessonFlag = (key: string): string => modWord(MOD_ID) + "." + lessonId(key);
-type LessonPlan = { songs?: SongPlan; lessonMarks?: LessonMarks; nl?: boolean };
+type LessonPlan = { songs?: SongPlan; lessonMarks?: LessonMarks };
 
 export function needsLessonChecks(plan: LessonPlan): boolean {
-  return plan.nl === true && Object.keys(plan.songs ?? {}).some(k => k.startsWith("mark_"));
+  return Object.keys(plan.songs ?? {}).some(k => k.startsWith("mark_"));
 }
 
 export function songFlows(plan: LessonPlan): Set<string> {
@@ -75,14 +85,34 @@ export async function lessonRoutes(plan: SongPlan, giftIds: readonly (readonly [
 
 // null means the seed has no shuffled lessons. The minigames still use event patches.
 export function songPlan(gives: ReadonlyMap<string, string>, safe: readonly string[] | null = [], noLogic = false, cheapScrubs = false,
-  fountainSafe: readonly string[] | null = null, instruments = safe !== null): SongPlan {
+  fountainSafe: readonly string[] | null = null, instruments = safe !== null,
+  fairyPrices: ReadonlyMap<string, number> | null = null): SongPlan {
   const plan: SongPlan = {};
+  // Great Fairy prices (stage D): a fountain whose price is not the game's asks and takes the seed's (songPatches)
+  for (const [flow, price] of fairyPrices ?? []) {
+    const row = FOUNTAINS.find(f => f.targets.some(([file]) => file === flow));
+    if (!row) throw new Error("No Great Fairy's fountain in " + flow);
+    if (!pricesOf(row)) throw new Error("Missing fairy price events for " + row.key + ". Regenerate the local event data.");
+    if (!Number.isInteger(price) || price <= 0) throw new Error(`Invalid Great Fairy price ${price} for ${row.key}`);
+    plan[PRICE + row.key] = String(price);
+  }
   for (const sale of SCRUBS) {
     if (!gives.has(giftHash(sale.key))) continue;
     if (!SHARED_GIFTS.some(g => g.key === sale.key && g.targets.length)) {
       throw new Error("Missing sale events for " + sale.key + ". Regenerate the local event data.");
     }
     if (cheapScrubs) plan.cheapScrubs = "1";
+  }
+  // The frogs' prizes (rando_frog_checks) share one flow and one item: only their own handovers can give them, and
+  // prepared data made before them has no rows.
+  for (const key of FROG_KEYS) {
+    if (gives.has(giftHash(key)) && !SHARED_GIFTS.some(g => g.key === key && g.targets.length))
+      throw new Error("Missing frog events for " + key + ". Regenerate the local event data.");
+  }
+  // Four more hearts that each share their map with another heart's gift: the same, their own handovers or none.
+  for (const key of LONE_HEARTS) {
+    if (gives.has(giftHash(key)) && !SHARED_GIFTS.some(g => g.key === key && g.targets.length))
+      throw new Error("Missing gift events for " + key + ". Regenerate the local event data.");
   }
   // Magic and Songs are independent. A No Logic prize can repeat, so its
   // own item flag cannot stand in for the fountain's completion.
@@ -91,6 +121,16 @@ export function songPlan(gives: ReadonlyMap<string, string>, safe: readonly stri
     if (!item || (!noLogic && !fountainSafe.includes(item))) throw new Error("Invalid fountain reward for " + key);
     if (noLogic) plan["mark_" + key] = lessonFlag(key);
     plan[key] = item;
+  }
+  // Dungeon rewards shuffled (rando_dungeon_rewards): each ending's own handover renamed (its file and the versioned twin
+  // the game's table may pick). Only when the item moved: an ending keeping its own is left as the game has it. Prepared
+  // data made before this has no rows.
+  for (const key of REWARD_KEYS) {
+    const item = gives.get(giftHash(key));
+    if (!item) continue;
+    const row = SHARED_GIFTS.find(g => g.key === key);
+    if (!row?.targets.length) throw new Error("Missing reward events for " + key + ". Regenerate the local event data.");
+    if (item !== row.item) plan[key] = item;
   }
   for (const [hash, key] of lessonAt) {
     if (key.startsWith("song_") ? safe === null : !instruments) continue;
@@ -108,37 +148,34 @@ export function songPlan(gives: ReadonlyMap<string, string>, safe: readonly stri
   return addPrizeEvents(plan, gives);
 }
 
+/** A gift keeping the game's own item (each item its scene names is its seed's): nothing to rename. */
+const keepsOwn = (key: string, prize: string): boolean => !key.startsWith("scrub_") && !!GIFT_BY_KEY.get(key)?.olds.every(o => o === prize);
+
+/** The shuffled gifts (in `gives`) whose seed item differs from the game's and that the prepared events have no handover
+ *  for: prepared data made before every gift was handed over by its own scene (owner 2026-12-20). The fountains have
+ *  rows of their own. */
+export function giftEventsMissing(gives: ReadonlyMap<string, string>, rows: readonly { key: string; targets: readonly unknown[] }[] = SHARED_GIFTS): string[] {
+  const have = new Set(rows.filter(r => r.targets.length).map(r => r.key));
+  return [...GIFT_BY_KEY.keys()].filter(key => {
+    const prize = gives.get(giftHash(key));
+    return prize !== undefined && !fountainKeys.has(key) && !keepsOwn(key, prize) && !have.has(key);
+  });
+}
+
 function addPrizeEvents(plan: SongPlan, gives: ReadonlyMap<string, string>): SongPlan {
-  // A rule keyed by map and original prize also matches a lesson giving
-  // that prize. Patch just those gifts directly, following chains until
-  // no directly awarded item can trigger another replacement.
-  const direct = new Set([...LESSONS, ...FOUNTAINS].filter(l => plan[l.key]).map(l => l.area + "/" + plan[l.key]));
-  // CheckHeart reads the handover's actor before the reward rule can correct
-  // the piece count (#302, #311). Forest Stage shares both bag tiers with the
-  // scrubs, so a map-wide rule would replace their sale too (#310).
+  // Every shuffled gift is handed over by its own scene: its flow's handover call is renamed to the seed's item
+  // (Longshot 4.2's flow op params, songPatches), so Link holds up the seed's item and the "You got" window names it
+  // (owner 2026-12-20, in place of 12-11's "the scene shows the old item"). No map-wide reward rule is left, so none
+  // can catch a lesson's, a scrub's or another gift's prize (#302, #310, #311, #328, #571). The giver's own prop and
+  // spoken lines stay the game's. A gift keeping the game's own item is left as it is.
+  const missing = giftEventsMissing(gives);
+  if (missing.length) throw new Error("Missing gift events for " + missing.join(", ") + ". Regenerate the local event data.");
   for (const g of SHARED_GIFTS) {
     const prize = gives.get(giftHash(g.key));
-    if (!prize) continue;
-    const heart = "Obj_Heart_Piece";
-    const changeHeart = g.item === heart ? prize !== heart
-      : (g.key === "rolling_goron" || g.key === "bowling_bag" || g.key === "archery_quiver") && prize === heart;
-    // Bug 571: the fishing prize shares the Gold Scale with scripted pickups
-    // across Hyrule Field. Change only the fishing handover and its model.
-    if (!g.key.startsWith("scrub_") && !changeHeart && g.key !== "forest_stage_skull" && g.key !== "forest_stage_truth" && g.key !== "fishing_adult") continue;
+    // The dungeon rewards' rows are renamed above, only when the ending's item moved (they are not GIFTS, so keepsOwn
+    // cannot tell an ending keeping its own). The frogs' rows are GIFTS: a frog drawing a Piece of Heart keeps its own.
+    if (!prize || (REWARD_KEYS as readonly string[]).includes(g.key) || keepsOwn(g.key, prize)) continue;
     plan[g.key] = prize;
-    direct.add(g.area + "/" + prize);
-  }
-  let changed = true;
-  while (changed) {
-    changed = false;
-    for (const g of SHARED_GIFTS) {
-      if (plan[g.key] || !GIFT_BY_KEY.get(g.key)?.olds.some(o => direct.has(g.area + "/" + o))) continue;
-      const item = gives.get(giftHash(g.key));
-      if (!item) continue;
-      plan[g.key] = item;
-      direct.add(g.area + "/" + item);
-      changed = true;
-    }
   }
   return plan;
 }
@@ -149,6 +186,20 @@ export function heldOcarina(key: string, item: string): boolean {
 
 export type SongOp = { op: "params"; event: string; set: Record<string, string | number> };
 
+/** A fountain's price in a song plan: "price_<gift key>" (stage D, Great Fairy prices), the price as digits. */
+export const PRICE = "price_";
+type PriceEvent = readonly [flow: string, event: string, param: string, game: number, role: string];
+/** A fountain row's price events (tools/make_song_events.py: the rupee question, "ask", and the Pay call, "pay"), or
+ *  undefined in prepared data made before them. */
+export const pricesOf = (row: unknown): readonly PriceEvent[] | undefined =>
+  (row as { prices?: readonly PriceEvent[] }).prices;
+/** The seed's Great Fairy prices by the fountains' gift keys, from a song plan: only those it changes (fairyprices.ts). */
+export function planPrices(plan?: SongPlan): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const [key, value] of Object.entries(plan ?? {})) if (key.startsWith(PRICE)) out.set(key.slice(PRICE.length), Number(value));
+  return out;
+}
+
 /** Expected changes for restart verification, with the saved item copies. */
 export function songChecks(plan: SongPlan, copies: readonly Pick<Copy, "item" | "id" | "from">[]) {
   const matches = (value: string | number, got: unknown): boolean => got === value;
@@ -156,6 +207,8 @@ export function songChecks(plan: SongPlan, copies: readonly Pick<Copy, "item" | 
   // songPatches knows which rewards (and which params) use a held copy.
   const shown = new Map<string, string>();
   for (const [key, item] of Object.entries(plan)) {
+    // (Triforce Hunt's piece: the item of ours the content module declares with the hunt)
+    if (item === TRIFORCE_ITEM) shown.set(item, `Item_${modWord(MOD_ID)}_${PIECE_ID}`);
     if (!heldOcarina(key, item)) continue;
     const copy = copies.find(c => c.item === item);
     if (!copy) return { error: `${key}: missing held copy of ${item}`, patches: [], matches };
@@ -171,7 +224,9 @@ export function songPatches(plan?: SongPlan, shown: ReadonlyMap<string, string> 
   if (!plan) return [];
   const flows = new Map<string, SongOp[]>(), patches: SongPatch[] = [];
   for (const { key, item, targets } of [...LESSONS, ...FOUNTAINS, ...SHARED_GIFTS]) {
-    const prize = plan[key];
+    // (bug 612: no scene hands over our piece, so a piece's scene is a green rupee's in every part, what it asks too;
+    //  checkspage.tsx ticks the piece's gift by that rupee)
+    const prize = plan[key] === TRIFORCE_ITEM ? PIECE_GIFT : plan[key];
     const marker = plan["mark_" + key];
     if (!prize || (prize === item && !marker && !GIFT_BY_KEY.has(key))) continue;
     const name = LESSON_NAMES[prize] ?? prize;
@@ -197,6 +252,20 @@ export function songPatches(plan?: SongPlan, shown: ReadonlyMap<string, string> 
       target: `Component/AIScheduleParam/Obj_Graveyard_Tombstone_A_0${i}.game__component__AIScheduleParam.bgyml`,
       ops: [{ op: "set", path: "ConditionalSchedule/0/ConditionFlag", value: marker ?? "IsGet." + name }],
     });
+  }
+  // Great Fairy prices (stage D): the question asks the seed's price and the Pay call passes minus it, in the same flow
+  // patch as a Magic fountain's own changes (other events)
+  for (const row of FOUNTAINS) {
+    const price = Number(plan[PRICE + row.key]);
+    if (!price) continue;
+    const events = pricesOf(row);
+    if (!events) throw new Error("Missing fairy price events for " + row.key + ". Regenerate the local event data.");
+    for (const [flow, event, param, , role] of events) {
+      const target = `Event/EventFlow/${flow}.bfevfl.zs`;
+      const ops = flows.get(target) ?? [];
+      ops.push({ op: "params", event, set: { [param]: role === "pay" ? -price : price } });
+      flows.set(target, ops);
+    }
   }
   for (const [target, flow] of flows) patches.push({ target, flow });
   return patches;

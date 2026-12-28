@@ -16,7 +16,8 @@ import type { Worker } from "longshot/worker";
 import KEYS from "../data/worldkeys.json" with { type: "json" };
 import { fnv1a } from "./fixed.ts";
 import { ask } from "./seedjobs.ts";
-import { readWorld, type WorldIo, type WorldKeys, type WorldStats } from "./worldread.ts";
+import log from "longshot/log";
+import { WorldUnread, readWorld, type WorldIo, type WorldKeys, type WorldStats } from "./worldread.ts";
 import { WorldCutter, isHead, type WorldHead } from "./worldparts.ts";
 import type { WorldFile } from "./port/pipeline/src/front.ts";
 
@@ -53,7 +54,8 @@ export function forgetWorld(): void {
 
 /**
  * Reads the world from the game and keeps it: the parts as they fill, the head last (a read that stops half way leaves
- * no head). `frame`: the next frame; `now`: a clock in ms; `told`: files read, of how many.
+ * no head). `frame`: the next frame; `now`: a clock in ms; `told`: files read, of how many. A read that gives up
+ * (WorldUnread: a file did not load) keeps nothing, names the files in the log, and throws its error.
  */
 export async function readAndKeep(frame: () => Promise<unknown>, now: () => number, told?: (done: number, all: number) => void,
   io: Partial<WorldIo> = {}): Promise<{ head: KeptHead; stats: WorldStats }> {
@@ -67,7 +69,11 @@ export async function readAndKeep(frame: () => Promise<unknown>, now: () => numb
     wait: frame, now, ...io,
   };
   // (each file cut as it is read, so the whole world is never held here: a part is kept and let go)
-  const { world, stats } = await readWorld(all, K, told, (f: WorldFile) => { cutter.add(f); });
+  const { world, stats } = await readWorld(all, K, told, (f: WorldFile) => { cutter.add(f); }).catch((e) => {
+    forgetWorld();
+    if (e instanceof WorldUnread) for (const f of e.files) log.error(`world: NOT READ, nothing kept: ${f.rel} did not load: ${f.why}`);
+    throw e;
+  });
   const head: KeptHead = { ...cutter.end(world.stoneLabels, world.lessonFlagged), ...worldFrom() };
   await frame();
   profile.set(WORLD_KEY, head as never);

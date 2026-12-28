@@ -19,3 +19,5 @@ extracted-assets/
 data/fixes.json
 data/fixes_typed.json
 data/worldkeys.json
+# The strict patches' ledgers (tools/strict_wire.py): a few of the game's bytes each, never committed.
+ledgers/

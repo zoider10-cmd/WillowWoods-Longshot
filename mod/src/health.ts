@@ -127,6 +127,8 @@ export function startHealth(): void {
   removed.on((e: { key: string }) => drop(e.key));
   update.on(step);
   log.info(`health bars: ${on() ? "on" : "off"} (the mod's setting)`);
+  // @driver-begin health-log
   // (tests only: the real-game test (test/health.test.ts) reads its setting here, the entry's, as a test's own reads none)
   try { if (get("healthDrive") === true) log.info("health drive: on (tests)"); } catch { /* (no such setting) */ }
+  // @driver-end health-log
 }

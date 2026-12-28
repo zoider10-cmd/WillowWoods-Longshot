@@ -1,4 +1,5 @@
-// The check in Node 22.6+ (type stripping): node --experimental-strip-types streams/test/node.ts [more fixture.json...]
+// @way2-check suite=rules needs=none seconds=1 why="the streams (shops, entrances, stamps) give Python's own outputs for every fixture case"
+// The check in Node.js 22.7 or newer: node --experimental-transform-types streams/test/node.ts [more fixture.json...]
 
 import { readFileSync } from "node:fs";
 import { checkAll } from "./check.ts";

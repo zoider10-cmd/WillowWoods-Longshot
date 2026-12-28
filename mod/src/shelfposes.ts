@@ -6,14 +6,14 @@ import { state, update } from "longshot/game";
 import log from "longshot/log";
 import { MOD_ID } from "./fixed.ts";
 import { modWord } from "./race.ts";
-import { shelfDisplay, shelfGameName, type ShelfPlan } from "./shops.ts";
+import { displayOf, shelfGameName, type ShelfPlan } from "./shops.ts";
 
 export function startShelfPoses(shelves: readonly ShelfPlan[], apply = poseBone): void {
   const word = modWord(MOD_ID);
   const pending = new Map<string, { actor: Actor; y: number; roll: number; tries: number }>();
   let watching = false;
   for (const s of shelves) {
-    const display = shelfDisplay(s.item);
+    const display = displayOf(s);
     if (!display) continue;
     watching = true;
     const file = shelfGameName(word, s.id);

@@ -5,6 +5,7 @@ import { giftHash } from "../src/gifts.ts";
 import { ASKED, LESSONS } from "../src/lessonEvents.ts";
 import { raceOps, racePrize } from "../src/race.ts";
 import { songPatches, songPlan } from "../src/songs.ts";
+import { bombChestRewards, chestDrop } from "../src/bombchest.ts";
 
 export default {
   "No Logic: a completed lesson can end the conversation immediately": (_game, assert) => {
@@ -65,6 +66,17 @@ export default {
         assert.equal(pouch.PouchActor, actorPath(pickupGameName(k)));
         assert.equal(pouch.SpecialDeal, SPECIAL_DEAL_NONE);
       }
+    },
+  },
+
+  "No Logic chest bombs use a neutral drop and one bundle reward per location": {
+    fake: true, run: async (_game, assert) => {
+      const bundle = "Item_BombBundle_Small", bag = "Item_BombBag_Small";
+      assert.equal(chestDrop(false, bundle), bundle);
+      assert.equal(chestDrop(true, bundle), "TBox_Rupee_Blue");
+      assert.equal(chestDrop(true, bag), bag);
+      const chest = { id: "a", item: bundle };
+      assert.deepEqual([...bombChestRewards([chest, chest, { id: "b", item: bag }])], [["a", bundle]]);
     },
   },
 } satisfies Tests;

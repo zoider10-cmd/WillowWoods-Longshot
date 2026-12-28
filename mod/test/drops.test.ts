@@ -32,10 +32,15 @@ import tables from "../data/tables.json" with { type: "json" };
 import { readTestVariants, rules65 } from "./rules.ts";
 import { setFrameWait } from "../src/seedjobs.ts";
 import { DRIVE_WAIT, dropsDriveSeen, isDropsDriveLine } from "./drivewait.ts";
+import { countedAsDeclared } from "./served.ts";
 
 /** A seed whose Master Sword the real maker puts on a Gold Skulltula (the cut's settings, placement 65, this PC's
- *  local data): w2rel1's, refused in the game. */
-const SWORD_SEED = 4242;
+ *  local data). w2rel1's, refused in the game, was 4242; placements 80 and 81 moved that seed's sword. */
+// because: the door-Hookshot fix (2026-12-23): the Water Temple's own checks ask for the Hookshot now (the lake gate),
+// which moved seed 4247's sword off its Gold Skulltula (before: 4247); 4251 has it there before the fix and after.
+// because: the Spirit Temple's hand chests ask the temple's small keys (2026-12-23), which moves nearly every seed's
+// placement: 4251 lost it, 4261 has it.
+const SWORD_SEED = 4261;
 const H = (n: number): string => n.toString(16).padStart(16, "0");
 const C = {
   POT_AS: { m: [["Weapon_Sword_Master", "Item_Sword_Master"]] }, DUNGEON_ITEMS: ["Item_Dungeon_SmallKey"],
@@ -119,7 +124,6 @@ export default {
     assert.equal(drops.dropDeclarations(plan, [item], []), 2);
     assert.ok(loose.skullSceneDrop(item, [["ForestTemple", 5]])?.getMessage.en.includes("small key"));
     assert.ok(loose.skullSceneDrop(item, [["GerudoTrainingGround", 1]])?.getMessage.en.includes("small key"));
-    assert.equal(loose.skullSceneDrop("Item_Token_Gold", rings), undefined);
   },
   "Bug 318: Skulltula rewards use their own text and plain pickup effects (307, 313)": (_game, assert) => {
     const bag = "Item_BombBag_Medium";
@@ -148,7 +152,7 @@ export default {
     assert.equal(pickup!.from, drops.LOOK_FROM);
     assert.equal(Reflect.get(pickup!.components.PouchContent, "SpecialDeal"), SPECIAL_DEAL_NONE);
     assert.equal(pickup!.components.PouchContent.DefaultAutoGet, true);
-    assert.deepEqual(pickup!.add, ["LiftableRef", "PhysicsRef", "BlackboardRef"].map(ref => ({ ref, from: drops.PICKUP_BASE })));
+    assert.deepEqual(pickup!.add.slice(0, 3), ["LiftableRef", "PhysicsRef", "BlackboardRef"].map(ref => ({ ref, from: drops.PICKUP_BASE })));
     const tree = loose.skullDeathTree();
     assert.equal(tree.from, "AI/Obj_Heart_Piece.root.ainb");
     assert.equal(tree.add[0].class, "OneShotGoldTokenDeadAfter");
@@ -159,7 +163,14 @@ export default {
     assert.equal(pickup!.rows.GameActorInfo.MainRigidBodyLayer, "SmallObject");
     assert.equal(loose.skullSceneDrop("Item_Dungeon_BossKey"), undefined);
     assert.equal(loose.skullSceneDrop("Item_Dungeon_SmallKey"), undefined);
-    assert.equal(loose.skullSceneDrop("Item_Token_Gold"), undefined);
+  },
+  "Bug 602: a token's and a heart's pick-up count nothing by themselves (the game saves at the take, before the mod's grant)": (_game, assert) => {
+    for (const item of ["Item_Token_Gold", "Obj_Heart_Piece", "Obj_Heart_Container"]) {
+      const pickup = loose.skullSceneDrop(item);
+      assert.equal(pickup?.from, drops.LOOK_FROM, item);
+      assert.equal(Reflect.get(pickup!.components.PouchContent, "SpecialDeal"), SPECIAL_DEAL_NONE, item);
+      assert.match(pickup!.getMessage.en, /^You got a (Gold Skulltula token|Piece of Heart|Heart Container)!$/);
+    }
   },
   "Skulltula scales wallets and strength use the progressive pickup scene": (_game, assert) => {
     const items = ["Item_Scale_Gold", "Item_Scale_Silver", "Item_Wallet_Medium", "Item_Wallet_Large",
@@ -184,6 +195,63 @@ export default {
       assert.equal(scene!.components.PouchContent.DefaultAutoGet, true);
     }
     assert.equal(drops.dropDeclarations(plan, items), 4);
+  },
+  "Bug 1277: a Gold Skulltula's prize is taken by touch, as its token is: on vines the button's prompt is never shown": (_game, assert) => {
+    // (which way a pick-up is taken is its AttentionSender's: the piece's, PickUpItem, waits for the button; the token's,
+    //  AutoPickUpItemLockOn_Token_Gold, takes it at a touch, and asks for IsEnableAttention, which is in its Blackboard)
+    for (const item of ["Item_Hookshot", "Item_Dungeon_BossKey_FireTemple", "Item_Dungeon_SmallKey_FireTemple", "Item_BombBag_Medium", "Item_Token_Gold",
+      "Obj_Heart_Piece", "Item_Sword_Master", "Item_Bottle", "Item_Melody_ZeldaLullaby"]) {
+      const scene = loose.skullSceneDrop(item)!;
+      assert.equal(scene.from, drops.LOOK_FROM, item);
+      const sender = scene.add.filter(a => a.ref === "AttentionSenderRef");
+      assert.deepEqual(sender, [{ ref: "AttentionSenderRef", from: drops.PICKUP_BASE }], item + ": the piece's sender waits for a button");
+      assert.ok(scene.add.some(a => a.ref === "BlackboardRef" && a.from === drops.PICKUP_BASE), item);
+      assert.equal(new Set(scene.add.map(a => a.ref)).size, scene.add.length, item + ": no reference added twice");
+    }
+    // (the caller says how it is taken; the words it is given do not)
+    for (const detail of [undefined, loose.POT_DETAIL]) for (const taken of ["touch", "button"] as const) {
+      const drop = loose.skullSceneDrop("Item_Hookshot", undefined, undefined, undefined, detail, taken)!;
+      assert.equal(drop.add.some(a => a.ref === "AttentionSenderRef"), taken === "touch", `${taken}, ${detail ?? "a Skulltula's words"}`);
+    }
+  },
+  "Bug 307: every other Skulltula prize shows its own words in the piece's scene, not the token's": (_game, assert) => {
+    // (each kind a Gold Skulltula dropped in 200 seeds of the release line's menus, beside the upgrade families and the
+    //  named dungeon items above: skull-words-out/skullitems.log)
+    const items = ["Item_Boomerang", "Item_HeavyBoot", "Item_HoverBoot", "Item_GlassTruth", "Item_Hammer", "Item_AgonyStone",
+      "Item_FairyBless_MP", "Item_FairyBless_MPDouble", "Item_FairyBless_DefenseDouble", "Item_DinFire", "Item_FaroreWind",
+      "Item_NayruLove", "Item_Arrow_Fire", "Item_Arrow_Ice", "Item_Arrow_Light", "Item_BombchuBundle_Small",
+      "Item_BombchuBundle_Large", "Item_BombBundle_Small", "Item_DekuStickBundle_Small", "TBox_DekuNutBundle",
+      "TBox_ArrowBundle_Medium", "TBox_ArrowBundle_Large", "Item_ScrubBusinessSeed", "Tbox_MagicJar_Large", "Item_Bottle",
+      "Item_Bottle_Milk", "Item_Bottle_Letter", "Item_ZeldaLetter", "Item_Melody_ZeldaLullaby", "Item_Melody_LightPrelude",
+      "Item_Ocarina_Fairy", "Item_Ocarina_Time", "Item_Sword_Kokiri", "Item_Sword_Master", "Item_Shield_Mirror",
+      "TBox_Shield_Deku", "TBox_Shield_Hylian", "Obj_Armor_Goron", "Obj_Armor_Zora", "TBox_Rupee_Green", "TBox_Rupee_Blue",
+      "TBox_Rupee_Red", "TBox_Rupee_Purple"];
+    const plan = { k: [[0, {}, []]], s: [], c: [], l: [], w: [] } as const;
+    const left: string[] = [];
+    for (const item of items) {
+      const scene = loose.skullSceneDrop(item);
+      if (!scene) { left.push(item); continue; }
+      assert.equal(scene.from, drops.LOOK_FROM, item);
+      assert.deepEqual(scene.getMessage, loose.looseWords(item).getMessage, item + ": a lying piece's words for it");
+      assert.doesNotMatch(scene.getMessage.en + scene.name.en, /token|Tbox|Armor |Scrub Business/i, item);
+      // (its second page: never a lying piece's "where you usually find Pieces of Heart" over a Skulltula)
+      assert.doesNotMatch(scene.description.en, /Pieces? of Heart/, item);
+      assert.equal(scene.components.PouchContent.DefaultAutoGet, true, item);
+      assert.equal(drops.dropDeclarations(plan, [item]), 2, item + ": its pick-up and the shared death tree");
+    }
+    assert.deepEqual(left, [], `these still say "You got a Gold Skulltula token!": ${left.join(" ")}`);
+    // the model it shows: the item's, a song's the harp, the Master Sword's the sword (not its stand-in's), a bottle's
+    // the bottle (not the piece its pouch is copied from)
+    const shown = Reflect.get(loose, "skullModel") as ((item: string) => string) | undefined;
+    assert.ok(shown, "loosewords.ts names the model a Skulltula's prize shows");
+    assert.equal(shown!("Item_Melody_ZeldaLullaby"), "Item_Harp_Sheik");
+    assert.equal(shown!("Item_Sword_Master"), "Weapon_Sword_Master");
+    assert.equal(shown!("Item_Bottle_Milk"), "Item_Bottle_Milk");
+    assert.equal(shown!("Item_Dungeon_BossKey_FireTemple"), "Item_Dungeon_BossKey");
+    assert.equal(shown!("Item_Boomerang"), "Item_Boomerang");
+    // (a dungeon item naming no dungeon keeps the token's scene; the token and the hearts do not: bug 602's test)
+    for (const item of ["Item_Dungeon_SmallKey", "Item_Dungeon_Map"])
+      assert.equal(loose.skullSceneDrop(item), undefined, item);
   },
   "Lake 315: replace the bottle before the pouch receives it, except when the seed left the letter there": (_game, assert) => {
     const id = "069478be843d2c62", file = "Banc/HyruleField/HyruleField_Child_Static.bcett.byml.zs";
@@ -245,7 +313,7 @@ export default {
       assert.deepEqual(pouchSets(bare, token, true), []);
       assert.equal(actorPath("Item_Boomerang"), "Work/Actor/Item_Boomerang.engine__actor__ActorParam.gyml");
       // the pick-up's texts, and its number back from its game name (the swap, pickswap.ts)
-      assert.equal(pickupLabel("Item_BombBag_Small"), "Bomb Bag");
+      assert.equal(pickupLabel("Item_BombBag_Small"), "Bomb Bag (20)");
       assert.equal(pickupLabel("Item_Wallet_Medium"), "Adult's Wallet");
       assert.equal(pickOf("Obj_M8065adcf_Pick15"), 15);
       assert.equal(pickOf("Obj_M8065adcf_Look3"), null);
@@ -260,7 +328,7 @@ export default {
       // the looks' placements left out of swaps.ts's list (else granted again at WAIT_MAX); the others kept
       assert.deepEqual(piecesSwapped([{ id: "a" }, { id: "b" }, { id: "c" }], [{ id: "b" }]).map((w) => w.id), ["a", "c"]);
       // a map file's placements by hash, in its Actors' order (the served file, read with fixcheck.ts' reader)
-      const idx = actorIndex(new Byml(mapFile([["Obj_A", 5n], ["Enemy_Skulltula_Gold", 0xfedcba9876543210n], ["Obj_B", 7n]])) as never);
+      const idx = await actorIndex(new Byml(mapFile([["Obj_A", 5n], ["Enemy_Skulltula_Gold", 0xfedcba9876543210n], ["Obj_B", 7n]])) as never, async () => {});
       assert.deepEqual([...idx], [[H(5), 0], ["fedcba9876543210", 1], [H(7), 2]]);
       // the swaps' undo, as the willow-woods mod's (its own tests there): a piece taken back, a heart owed
       assert.deepEqual(undoOf("piece", { pieces: 1, maxLife: 12, fire: 0, letter: 0 }, { pieces: 2, maxLife: 12, fire: 0, letter: 0 }), { remove: "Obj_Heart_Piece" });
@@ -275,7 +343,7 @@ export default {
       const P = (pieces: number, maxLife: number) => ({ pieces, maxLife, fire: 0, letter: 0 });
       // the cut's gifts whose game prize is a piece (each runs CheckHeart: tools/check_gift_hearts.py): all on the list
       const cut = giftsFor(cutSettings()).filter((g) => g.olds.includes("Obj_Heart_Piece")).map((g) => g.key).sort();
-      assert.deepEqual(cut, ["archery_heart", "bowling_heart", "fishing_child", "skull_kid_song", "skulltula_house_50"]);
+      assert.deepEqual(cut, ["archery_heart", "bowling_heart", "dog_lady", "fishing_child", "lab_dive", "roof_man", "skull_kid_game", "skull_kid_song", "skulltula_house_50"]);
       for (const k of cut) assert.ok(PIECE_BACK_GIFTS.includes(k), k);
       assert.equal(giftSwapOf("bowling_heart", GIFT_BY_KEY.get("bowling_heart")!.olds, "TBox_ArrowBundle_Medium"), "giftPiece");
       assert.equal(giftSwapOf("bowling_heart", GIFT_BY_KEY.get("bowling_heart")!.olds, "Obj_Heart_Piece"), null);
@@ -470,6 +538,9 @@ export default {
         requests.push(item + ":" + options.key);
         return new Promise(() => {});
       });
+      // (the first bag stays on its way in Longshot: the save's own list asks Longshot itself for a gift nothing waits for
+      //  (leftgifts.ts), and with room the bag came so before the save, and the second pick-up rightly had no more to wait for)
+      game.setNoRoom(small);
       game.saveGame(0);
       game.saveGame(1);
       game.takeItem(pickupGameName(0), 1, "pickedUp");
@@ -482,6 +553,8 @@ export default {
       assert.deepEqual(requests, [small + ":skull:77:one"], "other slot must not pay the second pickup");
       game.loadSlot(1);
       await game.frames(120);
+      assert.deepEqual([held(small) ?? 0, game.grants.filter((g) => g.key === "skull:77:one").map((g) => `${g.state} in ${g.slot}`)],
+        [0, ["queued in 1"]], "the first is asked for and has not come");
       assert.equal(requests.length, 1, "wait for replay of the first grant");
       game.setHeld(small, 1);
       await game.frames(120);
@@ -490,6 +563,52 @@ export default {
       game.loadSlot(1);
       await game.frames(120);
       assert.equal(requests.length, 2, "a handed-off pickup belongs to the host journal now");
+    },
+  },
+  // (the same with room for it: the first bag comes before the save, by the save's own list asking Longshot itself (leftgifts.ts))
+  "Held pickup survives its own save with room for it: the first bag came before the save and comes no second time after the loads, and the second is asked for as the next": {
+    fake: true, run: async (game, assert) => {
+      setUp(game, 5);
+      await game.start();
+      game.enterMap(MAP_A);
+      await game.waitFor(() => game.logs.some(l => /^(new seed:|no seed:)/.test(l.text)), 3000);
+      game.fresh();
+      await game.frames(1);
+      game.enterMap(MAP_B);
+      await game.waitFor(() => game.logs.some(l => l.text.includes("played anyway (trust")), 1800);
+      const small = "Item_NutBag_Small", medium = "Item_NutBag_Medium";
+      const requests: string[] = [];
+      startProgressive("77", true, []);
+      startPickSwaps(["Item_NutBag_Large", medium], [], [], "77", undefined, () => {}, undefined, ["one", "two"], (item, options) => {
+        requests.push(item + ":" + options.key);
+        return new Promise(() => {});
+      });
+      // (how often it came: a row of Longshot's list is "given", and "saved" by the save after; a load may ask it again)
+      let came = 0, last = "";
+      const frames = async (n: number): Promise<void> => {
+        for (let i = 0; i < n; i++) {
+          await game.frames(1);
+          const state = game.grants.find((g) => g.key === "skull:77:one")?.state ?? "";
+          if (state === "given" && last !== "given") came++;
+          last = state;
+        }
+      };
+      game.saveGame(0);
+      game.saveGame(1);
+      game.takeItem(pickupGameName(0), 1, "pickedUp");
+      await frames(120);
+      game.takeItem(pickupGameName(1), 1, "pickedUp");
+      await frames(120);
+      assert.deepEqual([came, held(small)], [1, 1], "it came before the save");
+      game.saveGame(1);
+      game.loadSlot(0);
+      await frames(120);
+      assert.deepEqual(requests, [small + ":skull:77:one"], "other slot must not pay the second pickup");
+      game.loadSlot(1);
+      await frames(600);
+      assert.deepEqual([came, game.grants.filter((g) => g.key === "skull:77:one").length, held(small)], [1, 1, 1], `the first came once in all: ${JSON.stringify(game.grants)}`);
+      assert.deepEqual(requests, [small + ":skull:77:one", medium + ":skull:77:two"], "each asked for once, the second as the next tier");
+      assert.deepEqual(game.faults, []);
     },
   },
   "Slot follow: two rapid Nut Bag pickups resolve after the preceding delivery": {
@@ -747,8 +866,9 @@ export default {
       for (const l of lines) log.info(`[measure] ${l}`);
       const said = lines.find((l) => l.startsWith("content: drops "));
       if (!said) { log.info(`[gap] this fake game did not run the content module again: ${lines.join("; ")}`); return; }
-      assert.deepEqual(JSON.parse(said.slice("content: drops ".length)), { pickups: 3, files: 2, looks: 2, named: 3 });
+      assert.deepEqual(JSON.parse(said.slice("content: drops ".length)), { pickups: 3, files: 2, looks: 2, named: 3, pots: 0 });   // (pots: Pot shuffle's pick-ups, none here)
       assert.equal(game.content?.error ?? null, null);
+      countedAsDeclared(game, assert);
       // (each look an item(), its rows the pouch's among them: an actor() copy was not taken in w2b6b)
       const lookKinds = (game.content?.results ?? []).filter((x) => /^Look\d+$/.test(x.id)).map((x) => x.kind);
       log.info(`[measure] looks declared as: ${lookKinds.join(", ")}`);

@@ -6,9 +6,9 @@ says where each goes in make_fixes' list (after which of its fixes: Python's ord
 
 - malon_egg (every seed, 15468): Malon's schedule with the egg talk's condition last (malon_egg_schedule); a loose file.
 - epona_song (rando_epona_song 1, 15366): Epona's Song's flow sends an adult with no horse, where he may ride, to an
-  event of ours that gives him Epona (epona_song_flows). Three parts: the song's flow, an asset patch; the event's own
-  flow, WillowEponaOwn, a file the game does not have (an asset patch needs the game's file): served whole from the
-  mod's romfs, made here; its rows in the two event tables (epona_event_rows), typed rows patches (`add` from Pierre's
+  event of ours that gives him Epona (epona_song_flows), but not on Ingo's paid ride or in his race (epona_song, bug 798). Three
+  parts: the song's flow, an asset patch; the event's own flow, WillowEponaOwn, a file the game does not have (an asset
+  patch needs the game's file): served whole from the mod's romfs, made here; its rows in the two event tables (epona_event_rows), typed rows patches (`add` from Pierre's
   row, `set` of the ocarina event's child events): the tables' BYML is written anew, so an asset patch would be most of
   the table.
   Needs `--whole-files` (a file made from the game's own flow: for this PC's tests only, never shippable; shipping it
@@ -42,6 +42,53 @@ TYPED_TABLES = set()   # (entries() fills it: both event tables)
 LIKE = {}
 
 
+# Bug 798. Sung in the paddock during Ingo's paid ride, the song gave Epona and ended the quest Get_Epona. The ranch's
+# logic takes the race's group (Ingo on his horse, the goal) away once that quest is done, so the race he then offers
+# began without him and never ended, saving and leaving shut off. The game's own flow asks for the ride by this formula:
+# the step of the quest MiniGame_GambleRace is HorseRidingPlaying. Ingo's payment sets it; his "enough", the evening at
+# the ranch and the race's end set it back. While it is set his talk offers the way out, so it can't stay for good.
+# In the race itself that step is another one: there the race's own flag is asked, the one the ranch's logic makes Ingo's
+# horse by. It is set before the race and put out at its end, won or lost, and no save keeps it. (Whether Link can play
+# the ocarina in the race stands in no file.)
+PAID_RIDE, RACE = "LonLonRanch_PlayingHorseRiding", "LonLonRanch_PlayingGambleRace"
+
+
+def epona_song(R, raw):
+    """(Epona's Song's flow, the new event's): epona_song_flows', and two questions before our steps for an adult without
+    a horse: on Ingo's paid ride and in his race the song goes the game's own way, else ours as before. `raw`: the game's
+    flow of the song. ValueError: not the flow known"""
+    import io
+    song, own = R.epona_song_flows(raw)
+    evfl = R.evfl_module()
+    flow = evfl.EventFlow()
+    flow.read(song)
+    events = {e.name: e for e in flow.flowchart.events}
+    asks = [e for e in events.values() if isinstance(e.data, evfl.SwitchEvent) and e.data.params
+            and e.data.params.data.get("GameDataName") == PAID_RIDE]
+    ours = events["WillowEpona0"]
+    horse = [e for e in events.values() if isinstance(e.data, evfl.SwitchEvent) and any(c.v is ours for c in e.data.cases.values())]
+    flags = [e for e in events.values() if isinstance(e.data, evfl.SwitchEvent) and e.data.actor_query.v.v == "EventQueryIsGameDataBool"]
+    if len(asks) != 1 or not flags or len(horse) != 1 or horse[0].data.cases[1].v is not ours or {"WillowEpona3", "WillowEpona4"} & set(events):
+        raise ValueError("the song's questions of Ingo's paid ride and of a flag, or our own first step, are not the one known")
+
+    def ask(name, like, about, no):
+        e = evfl.Event()
+        e.name, e.data = name, evfl.SwitchEvent()
+        e.data.actor.v, e.data.actor_query.v = like.actor.v, like.actor_query.v
+        e.data.params = evfl.Container()
+        e.data.params.data.update(like.params.data, GameDataName=about)
+        for value, to in ((0, ours.data.cases[1].v), (1, no)):   # (0: yes, the game's own way, where ours leads who can't ride)
+            e.data.cases[value] = evfl.util.RequiredIndex()
+            e.data.cases[value].v = to
+        flow.flowchart.events.append(e)
+        return e
+
+    horse[0].data.cases[1].v = ask("WillowEpona3", asks[0].data, PAID_RIDE, ask("WillowEpona4", flags[0].data, RACE, ours))
+    out = io.BytesIO()
+    flow.write(out)
+    return out.getvalue(), own
+
+
 def short_talk(R, data):
     """Retain choices, subflows and both ends of the live practice patches."""
     steps, starts, _ = R.scene_steps(data)
@@ -58,6 +105,74 @@ def short_talk(R, data):
               and not step["choices"] and step.get("as") not in R.SCENE_MOVES):
             passed.add(i)
     return R.lead_past(data, steps, starts, passed - anchors, {})
+
+
+# Bugs 1233 and 1186. The step that puts Link in his place for a scene is kept, its cameras are passed over: the picture
+# stayed on whatever was looked at before (the Ice Cavern's chest, the light over the medallion's floor) while the gift was
+# told. So a scene keeps its one camera step on Link right before the words, {flow: {step: {value: (the game's, ours)}}}, as
+# a still picture that nothing waits for:
+# - Sheik's Serenade: the game's own cut to Link's face (MoveTime 0), as it is;
+# - the Shadow Medallion: a film of 578 frames, waited for, that starts in the empty light and stands still on Link from frame 300
+#   to its end. One of those frames, looped and NOT waited for (waited for, a loop would hold the scene for good): the way
+#   the game itself holds a film still beside a talk, as in Dm_HrlField_0010's step 16.
+HELD = {"OverwriteStartFrame": (-1.0, 500.0), "OverwriteEndFrame": (-1.0, 501.0), "IsLoop": (False, True), "IsWaitEnd": (True, False)}
+# - Darunia's Spiritual Stone (bug 1243): a film of 826 frames, waited for, whose first frame has young Link whole in the middle.
+#   That frame held, in the same way (its last ones aim where a movement we pass over would put him).
+HELD_FIRST = {**HELD, "OverwriteStartFrame": (-1.0, 0.0), "OverwriteEndFrame": (-1.0, 1.0)}
+GIFT_VIEWS = {
+    "Dm_MelodyGet_Water": {122: {}},
+    "Dm_Awake_Shadow_Get": {4: HELD},
+    # (the same step in the same place, found in the files: the other four medallions' film, the Nocturne's own cut, and the
+    #  Sun's Song's slow move onto Link, a child's and an adult's, which is a cut here)
+    "Dm_Awake_Fire_Get": {5: HELD},
+    "Dm_Awake_Forest_Get": {3: HELD},
+    "Dm_Awake_Spirit_Get": {4: HELD},
+    "Dm_Awake_Water_Get": {3: HELD},
+    "Dm_MelodyGet_Shadow": {223: {}},
+    "Dm_MelodyGet_Sun_03": {25: {"MoveTime": (150, 0)}, 24: {"MoveTime": (120, 0)}},
+    "Dm_DeathMtTrail_0025": {120: HELD_FIRST},
+    # (bug 1279, the Kokiri Emerald: only sky was left. Its last film, of the same 826 frames' length, begins with Link in the
+    #  middle, low, the stone's place above him)
+    "Dm_Kokiri_0130": {81: HELD_FIRST},
+}
+CUT_TOLD = "EventNorifyCutChangeForGraphics"   # (the game's own spelling)
+VIEW_STEPS = ("EventMoveToTargetPosCamera", "EventMoveCameraAnimationInstructionsForFlowchart")
+
+
+def with_view(R, data, short, step, values):
+    """`short` (the scene `data` shortened) with the camera step `step` back in its own fork, first, and `values` written
+    over its own. In the game's scene its branch may tell the graphics of the cut first (CUT_TOLD): passed over, as every such
+    step of a shortened scene. ValueError: not a camera step that ends its branch of one fork, or not the values known"""
+    u16, u64 = (lambda at: struct.unpack_from("<H", data, at)[0]), (lambda at: struct.unpack_from("<Q", data, at)[0])
+    steps, _, _ = R.scene_steps(data)
+    led = [i for i, s in enumerate(steps) if "next" in s and u16(s["next"]) == step]
+    head = led[0] if len(led) == 1 and steps[led[0]]["what"] == CUT_TOLD else step
+    forks = [s for s in steps if head in [u16(p) for p in s.get("forks", [])]]
+    if steps[step]["what"] not in VIEW_STEPS or u16(steps[step]["next"]) != 0xFFFF or len(forks) != 1:
+        raise ValueError("step %d is not a camera step that ends its branch of one fork" % step)
+    fork, out = forks[0], bytearray(short)
+    count = struct.unpack_from("<H", short, fork["at"] + 0x0a)[0]
+    left = [struct.unpack_from("<H", short, p)[0] for p in fork["forks"][:count]]
+    if step in left or head in left or count >= len(fork["forks"]):
+        raise ValueError("step %d's fork has no place for it" % step)
+    for place, to in zip(fork["forks"], [step, *left]):
+        struct.pack_into("<H", out, place, to)
+    struct.pack_into("<H", out, fork["at"] + 0x0a, count + 1)
+    text = lambda at: bytes(data[at + 2:at + 2 + u16(at)]).decode("utf-8")
+    params = u64(steps[step]["at"] + 0x10)
+    keys, names = u64(params + 8), u16(params + 2)
+    if any(i != step and s["kind"] in (0, 1) and u64(s["at"] + 0x10) == params for i, s in enumerate(steps)):
+        raise ValueError("step %d shares its values with another" % step)
+    items = {text(u64(keys + 16 * (k + 1) + 16)): u64(params + 0x10 + 8 * k) for k in range(names)}
+    for name, (old, new) in values.items():   # (the kinds of a value: 2 a whole number, 3 true or false, 4 a float)
+        kind, form = {int: (2, "<i"), bool: (3, "<I"), float: (4, "<f")}[type(new)]
+        if kind == 3:
+            old, new = (0x80000001 if v else 0 for v in (old, new))
+        at = items.get(name)
+        if at is None or data[at] != kind or u16(at + 2) != 1 or struct.unpack_from(form, data, at + 0x10)[0] != old:
+            raise ValueError("step %d's %s is not the one known" % (step, name))
+        struct.pack_into(form, out, at + 0x10, new)
+    return bytes(out)
 
 
 def quiet_scenes(R):
@@ -110,6 +225,8 @@ def quiet_scenes(R):
                 after, _ = R.quiet_scene(data, silent=name in R.SCENE_SILENT)
             if after is None:
                 raise ValueError(f"{name}: expected presentation steps")
+            for step, values in GIFT_VIEWS.get(name, {}).items():
+                after = with_view(R, data, after, step, values)
             changed[path] = after
         return changed
 
@@ -121,10 +238,13 @@ def entries(R, cut, maps=(), whole=False):
     world's map files (test/local/world.json, this PC's reference world), where the night-only Gold Skulltulas are looked for; `whole`: files the game
     lacks made too (epona_song's flow)"""
     global NEW_FILES, TYPED_TABLES
+    import bridge_view
     import door_story
-    out = [("zora_heal", door_story.entry(R))]
+    import quest_steps
+    out = [("zora_heal", door_story.entry(R)), ("zora_heal", quest_steps.entry(R))]
     if cut.get("rando_skip_cutscenes"):
         out.append(("door_story", quiet_scenes(R)))
+        out.append(("door_story", bridge_view.entry(R)))
     TYPED_TABLES = {plain(t) for t in R.EVENT_TABLES}
     LIKE[R.BOWLING_OUT_EVENT] = R.BOWLING_WIN_EVENT   # (bowling_out_rows: the out row given the winner's lists)
     if cut.get("rando_epona_song") and whole:
@@ -132,7 +252,7 @@ def entries(R, cut, maps=(), whole=False):
         LIKE[R.EPONA_OWN] = R.EPONA_TEMPLATE
 
         def epona(fs):   # (15366: the song's flow and the new event's, then each table's row)
-            song, own = R.epona_song_flows(fs[R.EPONA_SONG_FLOW])
+            song, own = epona_song(R, fs[R.EPONA_SONG_FLOW])
             got = {R.EPONA_SONG_FLOW: song, R.EPONA_OWN_FLOW: own}
             for rel, analyzed in zip(R.EVENT_TABLES, (False, True)):
                 got[rel] = R.epona_event_rows(fs[rel], analyzed)

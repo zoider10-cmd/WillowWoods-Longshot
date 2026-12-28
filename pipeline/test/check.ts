@@ -1,3 +1,4 @@
+// @way2-check suite=library needs=none why="the whole-seed check node.ts and seed.test.ts share"
 import { NEW_PLACEMENT } from "../../mod/src/placement.ts";
 // The whole-seed check, shared by node.ts (Node) and seed.test.ts (Longshot's QuickJS): no Node imports. One record of
 // pipeline/tools/export_seed.py (Python's seed: each arrangement tried, the last one's decisions and text files) against

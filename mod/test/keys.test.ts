@@ -5,7 +5,7 @@ import { held } from "longshot/items";
 // #3862), a lying piece's swap, a look and a Gold Skulltula's pick-up by the mod's grant, a key ring's keys at once (a
 // chest's after the game's one), a gift's and a shelf's by a fix-up once ticked (TEMPORARY until Longshot's gift by name).
 
-import type { Tests } from "longshot/testing";
+import type { FakeGame, Tests } from "longshot/testing";
 import log from "longshot/log";
 import { CUT_OFF, OWNER, cutSettings, settingsStamp } from "../src/fixed.ts";
 import { FP } from "../src/fp.ts";
@@ -18,9 +18,10 @@ import { giftNotice, itemWords } from "../src/checks.ts";
 import { keysOf, optionsText, pipelineSeed, type LocalData } from "../src/pipe.ts";
 import { LOOK_FROM, SPECIAL_DEAL_NONE, actorPath, dropsByName, dropsOf, pickupGameName, planDrops, type WorldLike } from "../src/drops.ts";
 import { pickOf } from "../src/pickswap.ts";
-import { MAP_A, MAP_B, setUp } from "./main.test.ts";
-import { giftsFor } from "../src/gifts.ts";
-import { readChecks } from "../src/checks.ts";
+import { MAP_A, MAP_B, madeFlags, setUp } from "./main.test.ts";
+import { findFlags, murmur3, startBools } from "../src/flags.ts";
+import { SCRUBS, giftsFor } from "../src/gifts.ts";
+import { isGift, readChecks } from "../src/checks.ts";
 import { refWorld as world } from "./worldref.ts";
 import tables from "../data/tables.json" with { type: "json" };
 import { readTestVariants, rules65 } from "./rules.ts";
@@ -34,8 +35,54 @@ import { pictureSource } from "../src/mapload.ts";
 import type { FieldMap } from "../src/mappic.ts";
 
 import { lookGameName } from "../src/drops.ts";
+import { countedAsDeclared } from "./served.ts";
+
+/** The game started again with a stored seed 5 whose dungeon items are a real seed's kind: the plan's (KeysPlan). */
+export async function keyedSeed(game: FakeGame): Promise<void> {
+  setUp(game, 5);
+  await game.start();
+  game.enterMap(MAP_A);
+  await game.waitFor(() => game.logs.some((l) => /^(new seed:|no seed:)/.test(l.text)), 3000);
+  // (the stand-in's plan, with the dungeon items of a real seed's kind put in: a chest's, a gift's)
+  const parts0: string[] = [];
+  for (let k = 0; k < PARTS; k++) parts0.push(String(game.setting(`plan${k}`) ?? ""));
+  const made = fromParts(parts0);
+  if (!made) throw new Error("no stand-in's plan");
+  const dk: KeysPlan = { n: [["00000000000000b1", FT_KEY, "c"], ["00000000000000b2", FI_BOSS, "c"],
+    ["f1f70000aaaaaaaa", "Item_Dungeon_SmallKey_FireTemple", "g", "1111222233334444"]], r: [["ForestTemple", 5], ["FireTemple", 8]] };
+  const parts = toParts({ ...made, dk });
+  game.fresh();
+  // (as a Longshot without static meshes: with them a ring's and a Boss Key's chest is modelsplay.test.ts's)
+  try { game.removeFeature("content.prop" as never); } catch { /* (this builder knows none) */ }
+  for (let k = 0; k < PARTS; k++) game.setSetting(`plan${k}`, parts[k]);
+}
+const dungeonFlags = (game: FakeGame, d: string): void => {
+  game.setFlag(`DungeonInfo.${d}.SmallKeyNum`, 0, { kind: "int" });
+  for (const b of ["IsGetBossKey", "IsGetMap", "IsGetCompass"]) game.setFlag(`DungeonInfo.${d}.${b}`, 0, { kind: "bool" });
+};
 
 export default {
+  "Bug 698: keys in their original chests: a new game starts with the two doors unlocked that can take a key too early, and no other": (_game, assert) => {
+    // (the game's list has one saved switch a chain lock, named by the door's own number in the map files: read there
+    //  2026-12-24, with the switch's hash)
+    const FIRE = "IsChainLockDoorOpen.4189300454150217955";    // Fire Temple, the first room's side door, at (6, 100, 4)
+    const WATER = "IsChainLockDoorOpen.8936252369722474095";   // Water Temple, the north door of the ground floor, at (-4.5, 100, -54)
+    assert.deepEqual([murmur3(FIRE), murmur3(WATER)], [749909151, 1880282700], "the game's own names");
+    const base = cutSettings(), home = { ...base, rando_keys: 0, rando_keyrings: 0 };
+    const on = startBools(home), off = startBools(base);
+    assert.deepEqual([on[FIRE], on[WATER]], [true, true]);
+    const { [FIRE]: _fire, [WATER]: _water, ...rest } = on;
+    assert.deepEqual(rest, off, "nothing else of a new game changes");
+    const locks = (s: Readonly<Record<string, number | string>>): string[] => Object.keys(startBools(s)).filter((n) => n.startsWith("IsChainLock"));
+    assert.equal(base.rando_keys, 2);
+    for (const rando_keyrings of [0, 1]) for (const rando_boss_keys of [0, 1])
+      assert.deepEqual(locks({ ...base, rando_keyrings, rando_boss_keys }), [], "keys Anywhere: every door as the game has it");
+    assert.deepEqual(locks({}), [], "a seed with no word of its keys");
+    // (that the game's own list has both, off, is asked of that list: tools/gate_check.mjs. A made-up one has whatever name
+    //  startBools gives it; here only that one without them is refused, and one with them is not)
+    assert.throws(() => findFlags(madeFlags(base).buffer as ArrayBuffer, "Bool", [FIRE, WATER]), /has no flag/);
+    assert.deepEqual(findFlags(madeFlags(home).buffer as ArrayBuffer, "Bool", [FIRE, WATER]).map((f) => f.name), [FIRE, WATER]);
+  },
   "nightly 1542: old pickup and loose item names work alongside late names": (_game, assert) => {
     for (const late of [false, true]) {
       const prefix = late ? "Zed" : "Obj";
@@ -61,12 +108,22 @@ export default {
       await game.start();
       game.enterMap(MAP_A);
       await game.waitFor(() => game.logs.some(l => /^(new seed:|no seed:)/.test(l.text)), 3000);
+      // (as without static meshes: with them a Boss Key's own item says its dungeon in the get scene)
+      try { game.removeFeature("content.prop" as never); } catch { /* (this builder knows none) */ }
       const names = [FI_BOSS, FT_KEY, "Item_Dungeon_Map_FireTemple", "Item_Dungeon_Compass_FireTemple"];
       const notices: string[] = [];
       startKeys("9", { n: names.map((n, i) => [H(i + 1), n, "c"]), r: [] }, text => notices.push(text));
-      for (const name of names) game.takeItem(name, 1, "pickedUp");
-      await game.frames(10);
-      assert.deepEqual(notices, names.map(n => keyWords(n, 1)));
+      // Stock 4.2 emits a named event followed by its plain counterpart for the same chest.
+      for (const reason of ["pickedUp", "event"] as const) {
+        notices.length = 0;
+        for (const name of names) {
+          game.takeItem(name, 1, reason);
+          game.takeItem(name.slice(0, name.lastIndexOf("_")), 1, reason);
+        }
+        game.takeItem("Item_Dungeon_Map_WaterTemple", 1, reason);
+        await game.frames(10);
+        assert.deepEqual(notices, names.map(n => keyWords(n, 1)));
+      }
     },
   },
   "overnight quick: rings scale up only the owning dungeon's small key": (_game, assert) => {
@@ -235,6 +292,7 @@ export default {
       const said = game.logs.map((l) => l.text).find((l) => l.startsWith("content: drops "));
       assert.ok(said, "the content module must declare the drops after restart");
       assert.equal(game.content?.error ?? null, null);
+      countedAsDeclared(game, assert);
       const outs = Object.entries(game.content?.outputs ?? {});
       const text = (v: unknown): string => (typeof v === "string" ? v : JSON.stringify(v));
       const of = (id: string): string => outs.filter(([path]) => path.includes(`_${id}`)).map(([path, v]) => `${path}: ${text(v)}`).join("\n");
@@ -261,28 +319,60 @@ export default {
     },
   },
 
+  "keys: a chest's reward refused at the start (the game has no flags of its dungeon yet) is there once the seed is in force": {
+    fake: true, run: async (game, assert) => {
+      await keyedSeed(game);
+      game.setSetting("makeFault", "slow chests");
+      dungeonFlags(game, "ForestTemple");
+      await game.frames(1);
+      assert.equal(game.rewards["00000000000000b1"], FT_KEY);
+      assert.notEqual(game.rewards["00000000000000b2"], FI_BOSS, "refused: no flags of the Fire Temple");
+      game.enterMap(MAP_B);
+      dungeonFlags(game, "FireTemple");
+      // (asked for all along, not only at the check's end: a map loaded meanwhile has it)
+      await game.frames(35);
+      assert.ok(!game.logs.some((l) => l.text.includes("played anyway (trust")), "the start's check still runs");
+      assert.equal(game.rewards["00000000000000b2"], FI_BOSS, "taken while the check runs");
+      await game.waitFor(() => game.logs.some((l) => l.text.includes("played anyway (trust")), 1800);
+      await game.frames(1);
+      assert.equal(game.rewards["00000000000000b2"], FI_BOSS, "asked for again");
+      assert.equal(game.logs.filter((l) => l.text === "keys: 1 of 1 chests' rewards refused at the start are there now").length, 1);
+    },
+  },
+
+  "keys: a chest another mod holds the reward of is not asked for again and again: once more when the seed is in force": {
+    fake: true, run: async (game, assert) => {
+      // (the chest with the key alone: the stand-in's other one holds an upgrade as well, whose own rule is asked for again too)
+      await keyedSeed(game);
+      game.setSetting("makeFault", "slow chests");
+      for (const d of ["ForestTemple", "FireTemple"]) dungeonFlags(game, d);
+      game.claimHeldBy("items.rewards", "other/mod");
+      await game.frames(65);
+      assert.equal(game.rewards["00000000000000b1"], undefined, "the other mod's");
+      // (the place free again: whoever still asks for it every half second would have it now)
+      game.claimHeldBy("items.rewards", null);
+      await game.frames(65);
+      assert.ok(!game.logs.some((l) => l.text.includes("played anyway (trust")), "the start's check still runs");
+      assert.notEqual(game.rewards["00000000000000b1"], FT_KEY, "asked for on and on: a warning of Longshot's each time");
+      await game.waitFor(() => game.logs.some((l) => l.text.includes("played anyway (trust")), 1800);
+      await game.frames(1);
+      assert.equal(game.rewards["00000000000000b1"], FT_KEY, "asked for once more");
+    },
+  },
+
   "keys: with the seed in force: each chest's reward names its dungeon, a chest's key ring gets its other keys, a gift's key counted after its tick": {
     fake: true, run: async (game, assert) => {
-      setUp(game, 5);
-      await game.start();
-      game.enterMap(MAP_A);
-      await game.waitFor(() => game.logs.some((l) => /^(new seed:|no seed:)/.test(l.text)), 3000);
-      // (the stand-in's plan, with the dungeon items of a real seed's kind put in: a chest's, a gift's)
-      const parts0: string[] = [];
-      for (let k = 0; k < PARTS; k++) parts0.push(String(game.setting(`plan${k}`) ?? ""));
-      const made = fromParts(parts0);
-      assert.ok(made, "the stand-in's plan");
-      const dk: KeysPlan = { n: [["00000000000000b1", FT_KEY, "c"], ["00000000000000b2", FI_BOSS, "c"],
-        ["f1f70000aaaaaaaa", "Item_Dungeon_SmallKey_FireTemple", "g", "1111222233334444"]], r: [["ForestTemple", 5], ["FireTemple", 8]] };
-      const parts = toParts({ ...made!, dk });
-      game.fresh();
-      for (let k = 0; k < PARTS; k++) game.setSetting(`plan${k}`, parts[k]);
+      await keyedSeed(game);
       // (the game's DungeonInfo flags: Longshot refuses a dungeon's name it has no flags of, #3862)
       for (const d of ["ForestTemple", "FireTemple"]) {
         game.setFlag(`DungeonInfo.${d}.SmallKeyNum`, 0, { kind: "int" });
         for (const b of ["IsGetBossKey", "IsGetMap", "IsGetCompass"]) game.setFlag(`DungeonInfo.${d}.${b}`, 0, { kind: "bool" });
       }
       await game.frames(1);
+      // (a chest's reward applies as its map loads: there before the save's first map is, long before the start's check
+      //  has ended, else the chests of the map the save was made in give the game's plain key)
+      assert.ok(!game.logs.some((l) => l.text.includes("played anyway (trust")), "the start's check still runs");
+      assert.equal(game.rewards["00000000000000b1"], FT_KEY, "the chest's reward is there before a map is loaded");
       game.enterMap(MAP_B);
       await game.waitFor(() => game.logs.some((l) => l.text.includes("played anyway (trust")), 1800);
       const keys = game.logs.map((l) => l.text).filter((t) => t.startsWith("keys: "));
@@ -329,6 +419,29 @@ export default {
     },
   },
 
+  // (bug 912; the other askers of a gift, and how Longshot ties one to its slot: waitingtakes.test.ts "left gift")
+  "keys: a gift's key ring still on its way when the save slot changes after a load: all its keys come in the slot played on, once": {
+    fake: true, run: async (game, assert) => {
+      await keyedSeed(game);   // (a seed in force, so that the mod holds no play; the gift is this test's own copy's)
+      game.enterMap(MAP_B);
+      await game.waitFor(() => game.logs.some((l) => l.text.includes("played anyway (trust")), 1800);
+      const KEY = "Item_Dungeon_SmallKey_FireTemple", id = "1111222233334444";
+      dungeonFlags(game, "FireTemple");
+      startKeys("9", { n: [["f1f70000aaaaaaaa", KEY, "g", id]], r: [["FireTemple", 8]] });
+      game.saveGame(1); await game.frames(5);
+      const rows = (): string[] => game.grants.filter((g) => g.key === `keys:9:${id}`).map((g) => `${g.count} ${g.state} in ${g.slot}`).sort();
+      game.setState({ mode: "movie" });   // (the gift's talk: Longshot gives in play alone)
+      keyCheckDone(id); await game.frames(30);
+      game.saveGame(1); await game.frames(5);
+      game.loadSlot(1); game.setState({ mode: "movie" }); await game.frames(120);
+      assert.deepEqual(rows(), ["8 queued in 1"]);
+      game.saveGame(2); await game.frames(5);
+      game.setState({ mode: "play" }); await game.frames(400);
+      assert.equal(held(KEY), 8, rows().join(", "));
+      game.saveGame(3); await game.frames(200);
+      assert.equal(held(KEY), 8, rows().join(", "));
+    },
+  },
   "keys: the notices name the dungeon's item: \"Got: Fire Temple key ring (8 keys)\", never \"Dungeon SmallKey\"": (_game, assert) => {
     setRings([["FireTemple", 8]]);
     assert.equal(keyNotice("Item_Dungeon_SmallKey_FireTemple"), "Got: Fire Temple key ring (8 keys)");
@@ -431,6 +544,28 @@ export default {
         for (const [h, , kind, id] of k.n) if (kind === "g") assert.ok(id && page.has(id), `gift ${h}: its check ${id} on the page`);
       }
       log.info(`[measure] keys over seeds 11, 31: ${JSON.stringify(kinds)}`);
+    },
+  },
+  // (bug 961: keyplay.ts asks for the game's plain key back once, at the tick, in the scene, where Longshot takes nothing. That
+  //  leaves a key too many only in a dungeon with small keys of its own: no gift, Business Scrub or shelf stands in one. The
+  //  medallions' scenes do, and trade places with the stones alone, so none of them holds a key)
+  "keys: no gift, Business Scrub or shelf that can hold a dungeon item stands in a dungeon with small keys of its own (961)": {
+    fake: true, run: async (game, assert) => {
+      assert.deepEqual(SCRUBS.map((g) => g.area), ["DeathMountainCrater", "HyruleField", "LostWood", "LostWood"]);
+      if (!world) { log.info("[skip] no reference world on this PC (tools/make_local.ts <world.json>)"); return; }
+      setFrameWait(() => game.frames(1));
+      await readTestVariants();
+      const s = { ...cutSettings(), rando_scrubs: 1, rando_quests: 1, rando_magic: 1, rando_letter: 1, rando_light_arrows: 1 };
+      const r = pipelineSeed({ seed: 11, settings: s, placement: NEW_PLACEMENT, chests: [], gifts: giftsFor(s).map((g) => ({ key: g.key, item: g.item })) },
+        { world, tables, placement: 65, rules: rules65 } as unknown as LocalData);
+      assert.ok(!("slow" in r), "made");
+      const res = r as Exclude<typeof r, { slow: unknown }>;
+      const keyed = new Set(res.keys!.r.map(([d]) => d));
+      assert.ok(["ForestTemple", "InsideGanonCastle", "BottomOfTheWell"].every((d) => keyed.has(d)), [...keyed].join(", "));
+      const spots = readChecks(res.page as never).filter((c) => c.shelf || isGift(c));
+      log.info(`[measure] ${spots.length} gifts and shelves; dungeons with keys: ${[...keyed].join(", ")}`);
+      assert.ok(spots.some((c) => c.shelf) && spots.length > 40, `${spots.length}`);
+      assert.deepEqual(spots.filter((c) => keyed.has(c.folder)).map((c) => `${c.folder}: ${c.name}`), []);
     },
   },
 } satisfies Tests;

@@ -16,7 +16,8 @@ ORDER = {
     EXIT: {("Goto_HyruleCastle", "Step01"): "Step01", ("AllSage", "Step01_00"): "Step01_00",
            ("SageOfForest", "Complete"): None, ("SageOfWater", "Complete"): None,
            ("SageOfSpirit", "Complete"): None, ("Get_StoneOfForest", "Complete"): None},
-    "Goto_HyruleCastle": {(DOOR, "Step01"): "Ready"},
+    # (the Market's first scene: a child who woke Talon first comes to it late, bug 996)
+    "Goto_HyruleCastle": {("Goto_HyruleCastle", "Step02_01"): "Step02_01", (DOOR, "Step01"): "Ready"},
     DOOR: {(DOOR, "Step02"): "Step01", (FIRE, "KakarikoVillageNpc"): "KakarikoVillageNpc",
            (DOOR, "Step2_1"): "Step2_1", (DOOR, "Step2_2"): "Step2_2", (DOOR, "Step03"): "Step03"},
 }
@@ -172,7 +173,10 @@ def patch(ev, name, raw):
                      advance("Goto_HyruleCastle", "Step02", recover))
         forest = ask("Get_StoneOfForest_IsCompleted_Exp", castle, recover)
         owl = ask("HavePlayedEvent.Dm_HrlField_0010", forest, recover)
-        before_owl = ask("Goto_HyruleCastle_IsAfter_Step01_Exp", recover, owl)
+        # The Market's first scene could put the quest back after Talon had left (bug 996).
+        fallen = ask("Goto_HyruleCastle_IsAfter_Step03_02_Exp", recover,
+                     ask("HavePlayedEvent.Dm_HrlCastle_0020", advance("Goto_HyruleCastle", "Step04", recover), recover))
+        before_owl = ask("Goto_HyruleCastle_IsAfter_Step01_Exp", fallen, owl)
         start.v = ask("Goto_HyruleCastle_IsAfter_Ready_Exp", before_owl, recover)
 
     result = io.BytesIO()

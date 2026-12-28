@@ -1,13 +1,20 @@
 // A tiny big-endian BYML writer for the tests: a made-up flag list (Data.Bool and Data.Int, each a list of
 // {DefaultValue, Hash}) in the layout the game's GameDataList has, so findFlags reads it. No game data.
 
-export interface MadeFlag { readonly hash: number; readonly value: number }
+/** `reset`: when the game sets it back (ResetTypeValue), where the test tells it. */
+export interface MadeFlag { readonly hash: number; readonly value: number; readonly reset?: number }
 
 export interface MadeExp { readonly hash: number; readonly steps: readonly (readonly number[])[] }
 export interface MadeEnum { readonly hash: number; readonly value: number; readonly values: readonly number[] }
 
-export function flagList(bools: readonly MadeFlag[], ints: readonly MadeFlag[], exps: readonly MadeExp[] = [], enums: readonly MadeEnum[] = []): Uint8Array {
-  const keys = ["Bool", "BoolExp", "Data", "DefaultValue", "Enum", "Hash", "Int", "Values"];
+/** A placement's saved mark (Data.Bool64bitKey): its id (16 hex digits), when it is wiped, its area's group (0: none). */
+export interface MadeMark { readonly id: string; readonly reset: number; readonly group: number }
+
+/** `marks`: left out, the list has no Data.Bool64bitKey (and is byte for byte as it was before there were any here). */
+export function flagList(bools: readonly MadeFlag[], ints: readonly MadeFlag[], exps: readonly MadeExp[] = [], enums: readonly MadeEnum[] = [],
+    marks?: readonly MadeMark[]): Uint8Array {
+  const keys = marks ? ["Bool", "Bool64bitKey", "BoolExp", "Data", "DefaultValue", "Enum", "ExtraByte", "Hash", "Int", "ResetTypeValue", "SaveFileIndex", "Values"]
+    : ["Bool", "BoolExp", "Data", "DefaultValue", "Enum", "Hash", "Int", ...(ints.some((f) => f.reset !== undefined) ? ["ResetTypeValue"] : []), "Values"];
   const K = (k: string): number => keys.indexOf(k);
   const out: number[] = [];
   const u32 = (at: number, v: number): void => { out[at] = (v >>> 24) & 255; out[at + 1] = (v >>> 16) & 255; out[at + 2] = (v >>> 8) & 255; out[at + 3] = v & 255; };
@@ -45,10 +52,16 @@ export function flagList(bools: readonly MadeFlag[], ints: readonly MadeFlag[], 
   const u64s = (ns: readonly number[]): number[] => ns.map((n) => { pad(); const at = out.length; push32(0); push32(n); return at; });
   const nums = (ns: readonly number[]): number => { const offs = u64s(ns); pad(); return array(offs, 0xd5); };
   const b = array(bools.map((f) => dict([["DefaultValue", 0xd0, f.value], ["Hash", 0xd3, f.hash]])));
-  const n = array(ints.map((f) => dict([["DefaultValue", 0xd1, f.value], ["Hash", 0xd3, f.hash]])));
+  const n = array(ints.map((f) => dict([["DefaultValue", 0xd1, f.value], ["Hash", 0xd3, f.hash], ...(f.reset === undefined ? [] : [["ResetTypeValue", 0xd1, f.reset] as [string, number, number]])])));
   const x = array(exps.map((e) => { const steps = e.steps.map(nums); pad(); const v = array(steps, 0xc0); pad(); return dict([["Hash", 0xd3, e.hash], ["Values", 0xc0, v]]); }));
   const en = array(enums.map((e) => { const v = nums(e.values); pad(); return dict([["DefaultValue", 0xd3, e.value], ["Hash", 0xd3, e.hash], ["Values", 0xc0, v]]); }));
-  const data = dict([["Bool", 0xc0, b], ["BoolExp", 0xc0, x], ["Enum", 0xc0, en], ["Int", 0xc0, n]]);
+  const m = marks ? array([...marks].sort((p, q) => (p.id < q.id ? -1 : 1)).map((k) => {
+    pad();
+    const id = out.length;
+    push32(parseInt(k.id.slice(0, 8), 16)); push32(parseInt(k.id.slice(8), 16));
+    return dict([["Hash", 0xd5, id], ["ResetTypeValue", 0xd1, k.reset], ["SaveFileIndex", 0xd1, 0], ...(k.group ? [["ExtraByte", 0xd1, k.group] as [string, number, number]] : [])]);
+  })) : 0;
+  const data = dict([["Bool", 0xc0, b], ["BoolExp", 0xc0, x], ["Enum", 0xc0, en], ["Int", 0xc0, n], ...(marks ? [["Bool64bitKey", 0xc0, m] as [string, number, number]] : [])]);
   const root = dict([["Data", 0xc1, data]]);
   u32(12, root);
   return Uint8Array.from(out);

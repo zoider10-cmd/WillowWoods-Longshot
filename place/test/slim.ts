@@ -1,9 +1,10 @@
+// @way2-check suite=manual needs=dumps why="makes the fixture place.test.ts reads; history: the port's proof against the frozen Python seed maker, which stopped being the reference at placement 65"
 // Make a QuickJS fixture of one seed (place/test/run_quickjs.py): a mod's heap is 64 MB, so the fixture keeps only what
 // checkSeed reads: the dump without its rule points (but for points.keys' holds and lesson_only), the holds as digests
 // (so QuickJS checks `whole` only; Node's run here checks `alone` too), and of the overworld table the one variant this
 // seed's settings read (found by running makeNeeds once here, in Node).
 //
-//   node place/test/slim.ts <consts.json> <frozen tools/rando> <dump.json> <out.json>
+//   node --experimental-transform-types place/test/slim.ts <consts.json> <frozen tools/rando> <dump.json> <out.json>
 //
 // The fixture holds the game's ids (the dump's): it stays under %TEMP% and is deleted after the run.
 

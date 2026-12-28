@@ -27,6 +27,10 @@ export interface RacePlan {
   readonly q: readonly (readonly [string, string | null, string | null])[];
 }
 
+/** The race's flow when the seed writes checks into it: the flow is a prepared file too (tools/quest_steps.py), and the
+ *  seed's own events make it another length and hash; raceFlowHeld reads those back. */
+export const raceFlows = (plan: { rc?: RacePlan }): Set<string> => new Set(plan.rc?.q.length ? [plan.rc.flow] : []);
+
 export const RACE_WON = "RaceWon";
 export const RACE_ON = "RaceOn";
 /** the flag the tomb's logic read before the mod's patch: the Hookshot's (RaceWon follows it with no seed in force) */
@@ -129,11 +133,12 @@ export function raceOps(rc: RacePlan, raceOn: string): unknown[] {
   return ops;
 }
 
-/** The served flow read back, each question's checks whole: its `Q` check asks for the prize's flag, set going to the
+/** The served flow read back over frames (`step()` after every few events, as evflread.ts readFlowSliced: a big flow's
+ *  names, and its events once a question, are 8 ms of a frame on a fast PC), each question's checks whole: its `Q` check asks for the prize's flag, set going to the
  *  question's yes and not set to its `N` check; `N` asks for RaceOn, set going to its no (or its `D` action, which ends
  *  there), not set to the question itself; any link to a question of the plan goes to that question's `Q` check.
  *  Returns the questions held so, and what is not, said. */
-export function raceFlowHeld(buf: ArrayBuffer, rc: RacePlan, modId: string): { held: number; wrong: string[] } {
+export async function raceFlowHeld(buf: ArrayBuffer, rc: RacePlan, modId: string, step: () => Promise<void>): Promise<{ held: number; wrong: string[] }> {
   const v = new DataView(buf), b = new Uint8Array(buf);
   const text = (p: number): string => {
     if (p <= 0 || p + 2 > b.length) return "";
@@ -146,7 +151,7 @@ export function raceFlowHeld(buf: ArrayBuffer, rc: RacePlan, modId: string): { h
   const nevents = u16(v, chart + 0x16), events = u64(v, chart + 0x30);
   const own = ownEvent(modId, "[QND]");
   const names: string[] = [];
-  for (let i = 0; i < nevents; i++) names.push(text(u64(v, events + es * i)));
+  for (let i = 0; i < nevents; i++) { names.push(text(u64(v, events + es * i))); if (i % 32 === 31) await step(); }
   // an event's short name: this mod's own as "Q<ev>", "N<ev>", "D<ev>"; the game's as it is
   const short = (n: string): string => { const m = /^(?:.*)\.([QND])(.+)$/.exec(n); return m && own.test(n) ? m[1] + m[2] : n; };
   const byName = new Map<string, number>();
@@ -188,6 +193,7 @@ export function raceFlowHeld(buf: ArrayBuffer, rc: RacePlan, modId: string): { h
     }
     // every link to the question goes through its Q check
     for (let i = 0; i < nevents; i++) {
+      if (i % 64 === 63) await step();
       if (i === ni) continue;
       for (const [, t] of cases(i)) if (t === ev) bad.push(`${short(names[i])} links to the bare ${ev}`);
       const e = events + es * i;

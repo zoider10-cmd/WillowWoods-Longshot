@@ -14,8 +14,8 @@ import { asciiOf, escapeText, fromAscii, openingTags } from "./texts.ts";
 export const TALON_TEXT = "EventFlowMsg/Npc_Hylia_Talon_Child.msbt";
 /** TALON_LINES: label -> his words where he hands over another item (English; no game text: the words are ours). */
 export const TALON_LINES: readonly (readonly [string, string])[] = [
-  ["Talk_09_2", "Here's a little somethin' for ya! Cheers!"],
-  ["Talk_28", "Bring me an empty bottle anytime,\nand I'll fill it with milk for just 30 rupees."],
+  ["Talk_09_2", "This one's on the house, kid. Enjoy!"],
+  ["Talk_28", "Got a spare bottle? Bring it by,\nand 30 rupees buys you a fill of milk."],
 ];
 /** SCRUB_LANGS: the archives Python writes his words into. */
 export const TALON_LANGS = ["USen", "EUen"] as const;
@@ -35,10 +35,10 @@ export const talonLine = (tagged: string, words: string): string => openingTags(
 export type TalonPlan = readonly (readonly [string, string, string])[];
 export interface WithTalon { readonly tl?: TalonPlan }
 
-/** The archive of each English language: `Mals/<language>.Product.<n>.sarc.zs`, found by its size (`size`: romfs.size). */
-export function talonArchives(size: (path: string) => number | null): Map<string, string> {
+/** The archive of each language (the English ones): `Mals/<language>.Product.<n>.sarc.zs`, found by its size (`size`: romfs.size). */
+export function talonArchives(size: (path: string) => number | null, languages: readonly string[] = TALON_LANGS): Map<string, string> {
   const out = new Map<string, string>();
-  for (const language of TALON_LANGS) {
+  for (const language of languages) {
     for (let n = 100; n < 200; n++) {
       const path = `Mals/${language}.Product.${n}.sarc.zs`;
       if (size(path) !== null) { out.set(language, path); break; }

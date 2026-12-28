@@ -12,9 +12,10 @@
 
 import { FS, PyMap, cmpStr, type Rec } from "../../logic/src/py.ts";
 import { pyInt, pyStrip } from "./pytext.ts";
+import { slimmer } from "./slimmer.ts";
 import { requirePlacement, PLACEMENT, type Consts, type Spot } from "../../logic/src/needs.ts";
 
-export { PLACEMENT };
+export { PLACEMENT, slimmer };
 
 // ---- the settings ----
 
@@ -41,6 +42,13 @@ const fileLines = (text: string): string[] => {
   if (out[out.length - 1] === "") out.pop();
   return out;
 };
+
+/** Whether the game's save keeps a pot (its id is in the game's saved flag list). Longshot gives a reward by place, and
+ *  tells the place checked, only then; any other pot would lose its item (bug 588). Not kept: the "_Respawn" pots (back
+ *  at every map load), Ganon's Castle's "_Dream" pots and those of the falling castle (31 of 520 in the game's maps). */
+export function potSaved(gyaml: string, folder: string): boolean {
+  return !gyaml.endsWith("_Respawn") && !gyaml.endsWith("_Dream") && folder !== "GanonCastle";
+}
 
 /** settings(game) (9534): the randomizer's lines of the options file's text, 0 where it does not say. Python's int()
  *  of any size: rando_seed past 2^53 a bigint, the others a number (no other is read past a comparison) */
@@ -233,6 +241,10 @@ export function settingsOf(C: Consts, optionsText: string, over: FrontOverrides 
     a.gerudo_card = false;
   }
   a.dampe_hookshot = true;
+  // (Ganon's bridge, a row of the mod's own, mod/src/fixed.ts bridgeMode and medallionsNeeded: it moves no item, the
+  //  stamp does not say it. 0 the game's own, 1 open, 2 after bridge_medallions medallions, 0 unless 2)
+  a.ganon_bridge = ini.rando_ganon_bridge === 1 || ini.rando_ganon_bridge === 2 ? ini.rando_ganon_bridge : 0;
+  a.bridge_medallions = a.ganon_bridge === 2 ? 6 - Math.min(5, Math.max(0, ini.rando_bridge_medallions || 0)) : 0;
   const nothing = !on || which === 0
     ? `nothing to shuffle: ${!on ? "Randomizer is Off" : "Chests is Off"}, so no item is shuffled and the other shuffles (Gold ` +
       "Skulltulas, Shops, Songs...) are not made either. Set Chests to Overworld, Dungeons or All in the launcher's Randomizer " +
@@ -358,6 +370,8 @@ export interface WorldInputs {
   pieces: PyMap<[string, number[]]>;
   bosses: PyMap<string>;
   bossSeen: PyMap<[string, number[]]>;
+  /** With Dungeon rewards shuffled: a boss's dungeon -> where his Heart Container stands, and the map files that have it */
+  bossPlaces: Map<string, { pos: number[]; maps: Set<string> }>;
   suns: FS;
   rutos: FS;
   pots: PyMap<[string, number[], string]>;
@@ -389,6 +403,7 @@ export function worldOf(C: Consts, a: Record<string, any>, placement: number, wo
   const skulls = new PyMap<[string, number[], boolean, boolean, boolean]>();
   const pieces = new PyMap<[string, number[]]>();
   const bosses = new PyMap<string>(), bossSeen = new PyMap<[string, number[]]>();
+  const bossPlaces = new Map<string, { pos: number[]; maps: Set<string> }>();
   const suns: string[] = [], rutos: string[] = [];
   const pots = new PyMap<[string, number[], string]>();
   const placed = new PyMap<Array<[string, number[], unknown]>>();
@@ -409,7 +424,8 @@ export function worldOf(C: Consts, a: Record<string, any>, placement: number, wo
       const leads = words.get("Location");
       if (MARKS.includes(gyaml)) {
         if (typeof leads === "string" && leads && leads !== folder && pos.length === 3) {
-          if (gyaml === "LocationArea") addSet(subAreas, subSeen, folder, [pos, scale.length === 3 ? Math.max(scale[0], scale[2], 60.0) : 60.0, leads] as Part);
+          // (the ranch's box is its tower alone, and its walls say the rest: hints/src/ranch.ts)
+          if (gyaml === "LocationArea") addSet(subAreas, subSeen, folder, [pos, (scale.length === 3 ? Math.max(scale[0], scale[2], leads === "LonLonRanch" ? 0 : 60.0) : 60.0), leads] as Part);
           else addSet(exits, exitsSeen, folder, [pos, leads] as [number[], string]);
         }
       } else if (h !== null) {
@@ -434,6 +450,11 @@ export function worldOf(C: Consts, a: Record<string, any>, placement: number, wo
         setdefault(a.heart_pieces ? pieces : bossSeen, h, [folder, pos]);
         bosses.set(h, folder);
         addMap(h, base);
+      }
+    }
+    if (a.dungeon_rewards && BOSS_HEARTS.has(folder)) {
+      for (const [h, gyaml, pos] of marks) {
+        if (gyaml === C.CONTAINER && h !== null) setdefault(bossPlaces, folder, { pos: pos as number[], maps: new Set<string>() }).maps.add(base);
       }
     }
     if (folder === C.SUN_FOLDER) {
@@ -471,7 +492,7 @@ export function worldOf(C: Consts, a: Record<string, any>, placement: number, wo
     if (a.pots) {
       for (const [h, gyaml, pos, , words] of marks) {
         if (h !== null && pos.length === 3) setdefault(placed, rel, []).push([h, pos, words.has("DefaultDungeonRoomIndex") ? words.get("DefaultDungeonRoomIndex") : null]);
-        if (gyaml.startsWith("Obj_Pot") && h !== null && pos.length === 3 && !POTS_LEFT_OUT.has(parts[1]) && !AGE_NEVER.has(h)) {
+        if (gyaml.startsWith("Obj_Pot") && h !== null && pos.length === 3 && !POTS_LEFT_OUT.has(parts[1]) && !AGE_NEVER.has(h) && potSaved(gyaml, parts[1])) {
           addMap(h, base);
           setdefault(pots, h, [folder, pos, rel]);
           potted = true;
@@ -505,7 +526,7 @@ export function worldOf(C: Consts, a: Record<string, any>, placement: number, wo
   const tbox: string[] = [];
   for (const [, found] of files) for (const c of found) if (c.hash !== null && c.gyaml.startsWith("Obj_TBox_")) tbox.push(c.hash);
   const soil = new FS([...about].filter(([, x]) => x.soil).map(([h]) => h));
-  return { files, spots, maps, about, exits, subAreas, skulls, pieces, bosses, bossSeen, suns: new FS(suns), rutos: new FS(rutos), pots,
+  return { files, spots, maps, about, exits, subAreas, skulls, pieces, bosses, bossSeen, bossPlaces, suns: new FS(suns), rutos: new FS(rutos), pots,
     placed, everySkull, soil, tbox };
 }
 
@@ -530,33 +551,4 @@ export function slimWorld(C: Consts, world: World): World {
     stoneLabels: world.stoneLabels, lessonFlagged: world.lessonFlagged,
     files: world.files.map((f) => ({ ...f, actors: f.actors.filter(wanted).map(slim) })),
   };
-}
-
-/** slimWorld's two steps for one actor, for a reader that keeps only what the seed maker reads as it goes (the mod's
- *  run-time world, mod/src/mapfile.ts): `wanted` says whether the actor is kept, `slim` gives it with only the Dynamic
- *  entries, the Name and the turn and scale that are read. C: the constants by name (MARKS, HEART_ACTORS, KEEP_IF,
- *  SKULLTULA, CONTAINER, SUN_ACTOR, RUTO_ACTOR, HINT_STONE_ACTOR, HOLE_ANCHOR) */
-export function slimmer(C: Consts): { wanted: (x: WorldActor) => boolean; slim: (x: WorldActor) => WorldActor } {
-  const MARKS = C.MARKS as string[], HEART_ACTORS = C.HEART_ACTORS as string[];
-  const words = new Set([...(C.KEEP_IF as string[]), "Drop__DropActor", "GetEventName", "DefaultDungeonRoomIndex", "Location",
-    "Enemy_Skulltula_Gold_Nocturnal", "Enemy_Skulltula_Gold_IsMagicBeanSoil"]);
-  const stone = C.HINT_STONE_ACTOR as string, anchor = C.HOLE_ANCHOR as string;
-  const wanted = (x: WorldActor): boolean => {
-    const g = x.g ?? "";
-    return MARKS.includes(g) || g === C.SKULLTULA || g.startsWith("Obj_TBox") || HEART_ACTORS.includes(g) || g === C.CONTAINER ||
-      g === C.SUN_ACTOR || g === C.RUTO_ACTOR || g.startsWith("Obj_Pot") || g.startsWith(stone) || g === anchor ||
-      !!x.d?.some(([k, t]) => k === "Drop__DropActor" && t === 0xa0);
-  };
-  const slim = (x: WorldActor): WorldActor => {
-    const y: WorldActor & { n?: string } = { ...x };
-    if (x.d) y.d = x.d.filter(([k]) => words.has(k));
-    if (!(x.g ?? "").startsWith(stone) && x.g !== anchor) delete y.n;
-    if (!(x.g ?? "").startsWith("Obj_TBox") && !MARKS.includes(x.g ?? "") && x.g !== C.SKULLTULA && !HEART_ACTORS.includes(x.g ?? "") &&
-      x.g !== C.CONTAINER && x.g !== C.SUN_ACTOR && x.g !== C.RUTO_ACTOR && !(x.g ?? "").startsWith("Obj_Pot")) {
-      delete y.r;
-      delete y.s;
-    }
-    return y;
-  };
-  return { wanted, slim };
 }

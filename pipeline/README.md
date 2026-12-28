@@ -4,7 +4,7 @@ Part of the Way 2 port (the seed maker inside Longshot). It joins the ported pie
 `place/`, `hints/`) into one function, `makeSeed(options, world, tables)`, that makes a **new** seed as
 `tools/rando/rando_seed.py` **frozen at Hookshot ef7532a2** makes it with `PLACEMENT = 64` (written into a private
 copy; nothing in a Hookshot checkout was edited). Plain TypeScript, no Node or Longshot imports in `src/`: it runs in
-Node 22 (`--experimental-transform-types`) and in Longshot's QuickJS.
+Node.js 22.7 or newer (`--experimental-transform-types`) and in Longshot's QuickJS.
 
 ## In plain words
 

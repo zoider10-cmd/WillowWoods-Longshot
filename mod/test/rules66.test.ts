@@ -8,7 +8,7 @@ import { hintItem, hintText } from "../src/port/hints/src/hints.ts";
 export default {
   "Standalone guards: bug 305": async (_game, assert) => {
     // Placement 66 (bug 305): the Master Sword's pedestal with the Door of Time opened by the Song of Time asks for the song
-    // (a child reaches the pedestal only through that door). `node logic/test/pedestal66.ts`. Made-up words, no game data.
+    // (a child reaches the pedestal only through that door). `node --experimental-transform-types logic/test/pedestal66.ts`. Made-up words, no game data.
 
 
     const CHILD = new FS(["Child"]);
@@ -32,7 +32,7 @@ export default {
     assert.equal(flowerEntries(own, "Bomb", "Bracelet", false), null);
   },
   "Standalone guards: bug 292 and 294": async (_game, assert) => {
-    // Placement 65's two waits on made-up words (no game data, no seed maker): `node logic/test/waits65.ts`. Each case
+    // Placement 65's two waits on made-up words (no game data, no seed maker): `node --experimental-transform-types logic/test/waits65.ts`. Each case
     // states what rando_seed.py's own door_waits and song_waits_out (Hookshot songs-off-loop 4ded3132) gave for the same
     // input, with fit_rule as Python's for words the Tracker has no letters for (each way kept, fewest words first).
 

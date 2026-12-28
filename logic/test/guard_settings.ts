@@ -1,3 +1,4 @@
+// @way2-check suite=library needs=none why="guardSettings, the settings tracker_parity.ts replays"
 import { readFileSync } from "node:fs";
 import { cutSettings } from "../../mod/src/fixed.ts";
 

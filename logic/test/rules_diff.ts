@@ -1,6 +1,7 @@
+// @way2-check suite=manual needs=dumps why="history: the port's proof against the frozen Python seed maker, which stopped being the reference at placement 65 (dumps: logic/tools/export_rules.py)"
 // Check the rule making (src/needs.ts) against Python's: every check's rule at each hook and at place().
 //
-//   node test/rules_diff.ts <consts.json> <frozen tools/rando> <dump.json>...
+//   node --experimental-transform-types logic/test/rules_diff.ts <consts.json> <frozen tools/rando> <dump.json>...
 //
 // The dumps are logic/tools/export_rules.py's. Rules compare as sets of ways; a difference is shown at the first hook
 // where it appears. Exits 1 on any difference.

@@ -1,3 +1,4 @@
+# @way2-check suite=manual needs=args why="every gift whose flow counts a Piece of Heart is on PIECE_BACK_GIFTS; takes --hookshot, --node and --work, not the scene checks' two folders: run it when a gift joins the shuffle"
 """Stage B's gift hearts: every gift of the shuffle whose game prize is a Piece of Heart and whose give runs the flow's
 own heart step (Dm_SY_Get::CheckHeart) must be on src/swaps.ts PIECE_BACK_GIFTS. The reward rule renames only the
 add; CheckHeart reads the flow's own item name, so with another seed item there it counts a piece as well (Bombchu

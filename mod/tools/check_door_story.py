@@ -1,3 +1,4 @@
+# @way2-check suite=rules needs=scene seconds=? why="the staged Door of Time edits against the game's flows"
 """Verify the staged Door edits against local flows, without launching the game.
 python -I -B mod/tools/check_door_story.py RANDO ROMFS
 """
@@ -18,6 +19,7 @@ ds = R.dictionaries(str(root), zs)
 ev = R.evfl_module()
 door, fire = "DoorOfTime", "Get_StoneOfFire"
 steps = "NotReady Ready Step01 Step02 Step2_1 Step2_2 Step03 Step04 Step05 Step06 Complete".split()
+castle_steps = "NotReady Ready Step01 Step02 Step02_01 Step03 Step03_01 Step03_02 Step04 Complete".split()
 lesson = "HavePlayedEvent.Dm_MelodyGet_Zelda"
 files = ["Goto_HyruleCastle", door, "DefaultBootEvent", "Dm_SY_BancChangeArrive"]
 exit_name = "Dm_SY_BancChange_EscapeDungeon"
@@ -119,7 +121,8 @@ for name, path in paths.items():
             if not isinstance(d, ev.ActionEvent) or d.actor_action.v.v != "EventExecuteProgressChallengeStep":
                 continue
             q, step = (d.params.data[k] for k in ("ChallengeName", "StepName"))
-            if (q, step) not in [(door, s) for s in ("Step01","Step02","Step03","Step2_1","Step2_2")] + [(fire,"KakarikoVillageNpc")]:
+            if (q, step) not in [(door, s) for s in ("Step01","Step02","Step03","Step2_1","Step2_2")] + [
+                    (fire,"KakarikoVillageNpc"), ("Goto_HyruleCastle","Step02_01")]:
                 continue
             guards = [g for g in fc.events if g.name.startswith("WWDoor") and 1 in g.data.cases and g.data.cases[1].v is event]
             assert len(guards) == 1, (name, step, "expected one order guard")
@@ -163,6 +166,15 @@ for name, path in paths.items():
                         assert (dest is event) == (steps.index(at) <= steps.index(step) and not held), (step, at, played)
             if step == "Step02":
                 assert walk(gate, {"DoorOfTime_IsAfter_Step01_Exp", "Get_StoneOfFire_IsAfter_KakarikoVillageNpc_Exp"})[1] is None
+            if step == "Step02_01":
+                # The first walk into the Market may come late (a child who woke Talon first, bug 996): it brings the quest
+                # up to this step and never back. What follows the request comes either way.
+                market, = [p.main_event.v for p in fc.entry_points if p.name == "Goto_HyruleCastle_EntryMarket"]
+                for at in castle_steps:
+                    past = {f"{q}_IsAfter_{s}_Exp" for s in castle_steps[:castle_steps.index(at)]}
+                    dest = walk(market, past)[1]
+                    late = castle_steps.index(at) > castle_steps.index(step)
+                    assert dest is (d.nxt.v if late else event), ("Market's first scene", at, dest and dest.name)
         continue
     if name not in files[2:4]:
         continue
@@ -189,7 +201,19 @@ for name, path in paths.items():
     assert walk(start, {owl, forest, stuck, talon})[0] == [("Goto_HyruleCastle", "Step04")], "Talon already awake"
     for missing in (owl, forest, stuck):
         assert not walk(start, {owl, forest, stuck, talon} - {missing})[0]
-    assert not walk(start, {owl, forest, stuck, talon, past_owl})[0]
+    past_cucco = "Goto_HyruleCastle_IsAfter_Step03_02_Exp"
+    assert not walk(start, {owl, forest, stuck, talon, past_owl, past_cucco})[0]
+    # A save the Market's first scene put back after Talon left (bug 996) gets Step04 again, whatever else it has seen;
+    # with Talon still there, or from Step04 on, the castle quest is left alone.
+    for at in castle_steps[castle_steps.index("Step02"):]:
+        past = {f"Goto_HyruleCastle_IsAfter_{s}_Exp" for s in castle_steps[:castle_steps.index(at)]}
+        for seen in (set(), {owl}, {forest}, {owl, forest}):
+            for gone in (False, True):
+                got, resume = walk(start, past | seen | ({talon} if gone else set()))
+                fallen = gone and castle_steps.index(at) < castle_steps.index("Step04")
+                want = [("Goto_HyruleCastle", "Step04")] if fallen else []
+                assert got == want, (name, "Talon gone" if gone else "Talon there", at, seen, got, want)
+                assert resume.name.startswith("WillowZoraHeal")
     for at in steps:
         past = {f"DoorOfTime_IsAfter_{s}_Exp" for s in steps[:steps.index(at)]}
         for flags, want in [(set(), None), (stones, None if at in ("NotReady", "Ready", "Step01") else "Step03"),
@@ -205,7 +229,7 @@ for name, path in paths.items():
         assert walk(start, {ruby, *stones})[0] == []
         assert walk(start, {ruby, lesson, *stones})[0] == [(door, "Step03")]
 assert exit_guards == 17
-assert checks == 6
+assert checks == 7
 print("PASS order guards and both repair entries")
 
 # Check new-save defaults on the same local inputs. Keep the flag list in memory.

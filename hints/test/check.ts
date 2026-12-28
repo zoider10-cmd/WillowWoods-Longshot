@@ -1,3 +1,4 @@
+// @way2-check suite=library needs=none why="the check hints.test.ts and hints/tools/run_diff.py share"
 // The differential check: one dump of tools/export_hints.py (the Python seed maker's own values, made at run time under
 // %TEMP%) against the TypeScript port. Every step is run from Python's place() output and compared with what Python
 // made: the after-place step, the hints' list of checks, the hints chosen (by their words, label by label), the

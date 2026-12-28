@@ -1,3 +1,4 @@
+// @way2-check suite=manual needs=dumps why="makes the fixture seed.test.ts reads; history: the port's proof against the frozen Python seed maker, which stopped being the reference at placement 65"
 import { NEW_PLACEMENT } from "../../mod/src/placement.ts";
 // Make a QuickJS fixture of one seed (pipeline/test/run_quickjs.py): a mod's heap is 64 MB, so the fixture keeps the
 // world's actors the seed maker reads (slimWorld), of the overworld table the variants this seed's settings read, of

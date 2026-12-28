@@ -110,7 +110,7 @@ function three(b: Le, v: number): number[] | null {
   return [b.d.getFloat32(v + 8, true), b.d.getFloat32(v + 12, true), b.d.getFloat32(v + 16, true)];
 }
 
-/** What a reader keeps of the actors it reads (front.ts slimmer): left out, every actor whole. */
+/** What a reader keeps of the actors it reads (slimmer.ts): left out, every actor whole. */
 export interface Keep { wanted(x: WorldActor): boolean; slim(x: WorldActor): WorldActor }
 
 /** The names read of an actor: the Gossip Stones' and the grottos' anchors' (export_seed.py: the others' are dropped). */
@@ -189,7 +189,7 @@ export function* readMapFile(rel: string, bytes: ArrayBuffer | Uint8Array, names
             }
             a.d = dyn;
           }
-          if (keep && !keep.wanted(a)) continue;   // (wanted by its Gyaml and its Dynamic alone: front.ts slimmer)
+          if (keep && !keep.wanted(a)) continue;   // (wanted by its Gyaml and its Dynamic alone: slimmer.ts)
           if (nV >= 0 && ((a.g ?? "").startsWith(names.stone) || a.g === names.anchor)) a.n = nV < nStr ? b.str(nV) : "";
           if (tV >= 0) { const x = three(b, tV); if (x !== null) a.t = x; }
           if (rV >= 0) { const x = three(b, rV); if (x !== null) a.r = x; }

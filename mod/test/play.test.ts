@@ -88,7 +88,8 @@ export default {
       const said = (s: string): void => log.info(`[play] ${s}`);
       // the starting items (the plan's si): held by now
       for (const [name] of plan.si ?? []) {
-        await game.waitFor(() => has(name) > 0, 600).catch(() => null);
+        // (Longshot may hold a grant ten seconds while a save is under way: seedplay.ts)
+        await game.waitFor(() => has(name) > 0, 1200).catch(() => null);
         said(`starting item ${name}: held ${has(name)}`);
         if (has(name) <= 0) misses.push(`starting item ${name} not held`);
       }

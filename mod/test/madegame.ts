@@ -15,7 +15,15 @@ export const TEXT_ARCHIVE = "Mals/EUde.Product.110.sarc.zs";
 export const FLAG_FILE = "GameData/GameDataList.Product.110.byml.zs";
 
 /** More to put in a map file than its world's actors: dictionaries elsewhere in its tree (a stone the walk finds). */
-export interface MapExtra { more?: Node[] }
+export interface MapExtra { more?: Node[]; /** so many placements more, after the world's own */ crowd?: number }
+
+/** `n` placements that nothing names, with as many entries as one of the game's: written once and named `n` times, so that
+ *  a file as crowded as Hyrule Field's, or several times that, is small in the tests' heap and as long to read. */
+export function crowdOf(n: number): Node[] {
+  const one: Node = { shared: dict({ Dynamic: dict({}), Gyaml: str("Obj_TestCrowd"), Hash: u64("00000000c0000000"), Name: str("Obj_TestCrowd_0"),
+    Rotate: vec3([0, 0, 0]), SRTHash: u32v(1), Scale: vec3([1, 1, 1]), Translate: vec3([0, 0, 0]) }) };
+  return new Array<Node>(n).fill(one);
+}
 
 /** A map file's bytes from its world form (what readMapFile gives back of it). */
 export function mapBytes(f: WorldFile, K: WorldKeys, extra: MapExtra = {}): Uint8Array {
@@ -36,7 +44,7 @@ export function mapBytes(f: WorldFile, K: WorldKeys, extra: MapExtra = {}): Uint
   const walked = parts.length === 3 && parts[2].endsWith(".bcett.byml.zs");
   if (walked && !extra.more && f.stones && JSON.stringify(f.stones) !== JSON.stringify(fromActors))
     throw new Error(`${f.rel}: its stones are not its actors' stones (a test gives the others as extra.more)`);
-  const root: Record<string, Node> = { Actors: arr(...actors) };
+  const root: Record<string, Node> = { Actors: arr(...actors, ...crowdOf(extra.crowd ?? 0)) };
   if (extra.more) root.More = arr(...extra.more);
   if (f.parses === false) root.Odd = { t: 0xa1, v: 0 };
   return leByml(dict(root), f.dropKey ? ["Drop__DropActor"] : []);

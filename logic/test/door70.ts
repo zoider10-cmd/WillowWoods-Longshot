@@ -1,3 +1,4 @@
+// @way2-check suite=rules needs=data seconds=2 why="the Door of Time and Master Sword settings: codes, routes, and the unrestricted draw unchanged"
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { beforeKeys, observe69 } from "./observe69.ts";
@@ -45,11 +46,20 @@ for (const free of [false,true]) for (const door of [0,1,2]) for (const sword of
 assert.equal(signatures.size,12);
 
 // No Logic can be unbeatable. F6 should still describe the actual Door,
-// and the unrestricted draw must stay byte-for-byte identical.
+// and the unrestricted draw must stay byte-for-byte identical. (Placement 80's four more gifts moved it; with those four
+// out of the shuffle the draw is still the older 5ebea14c...)
 const freeClosed = observe69(4710000, savedSettings(71,true,"7000001010001"));
 assert.equal(freeClosed.sweep, null);
+// because: Kokiri Forest's chest that is scenery holds junk in No Logic too (bug 829, 2026-12-24): its large magic jar traded
+// places with the red rupee of f1f70000b85ebf7b, and nothing else moved (before: 8ddea583461872f8...)
+// because: Kakariko's windmill chest of the village's earlier map holds junk (2026-12-23, logic/src/twomaps.ts): its quiver
+// traded places with a red rupee, and nothing else moved (before: 4117b3e378b81f1e...)
+// because: the owner's two rules of 2026-12-23 for No Logic: the junk-only chests hold junk (here the valley chest's token and
+// the red rupee of f1f7000005ac0d87 traded places) and no chest holds bombs (four are blue rupees); nothing else moved
+// (before: 757b89564106c750...)
+// because: e75d959 (2026-12-21): placement 80's four more gifts moved the draw (before: 5ebea14c827c1d31...)
 assert.equal(createHash("sha256").update(JSON.stringify(freeClosed.out.decisions.gives)).digest("hex"),
-  "5ebea14c827c1d31d2f4b0cea2e89021c547ace8812fb190e9e40efb25c291ff");
+  "55ea47cc5e7bc59d1c4b75979ca09971af863071610420c4512f8f835ef3a897");
 for (const rules of [freeClosed.made.needs, freeClosed.tr.tneeds]) {
   for (const d of freeClosed.raw.STONE_DUNGEONS as string[]) {
     const boss = [...freeClosed.w.bosses].find(([,name]) => name === d)![0];

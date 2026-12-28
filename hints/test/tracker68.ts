@@ -1,3 +1,4 @@
+// @way2-check suite=rules needs=none seconds=1 why="the Tracker's rule lines for keys, tokens and long routes"
 // node --experimental-transform-types hints/test/tracker68.ts
 import { strict as assert } from "node:assert";
 import { test } from "node:test";

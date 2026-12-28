@@ -128,8 +128,9 @@ def _across(ops, result, ix):
     """The added bytes are stored end to end: two stored stretches side by side may make, across the copy between
     them, 16 bytes that are in the original. Each such join is moved: the copy's first byte is stored at the end of
     the stretch before it (a window starting in that stretch was already found to be nowhere in the original, so the
-    stretch stays clean), until no window of the stored bytes is in the original."""
-    ops = list(ops)
+    stretch stays clean), until no window of the stored bytes is in the original. Where no such step helps, the copy is
+    made whole again and parted by a byte or a few stored from within it (`_parted`)."""
+    ops, whole = list(ops), list(ops)
     for _ in range(64 * len(ops) + 64):
         added = _added(ops, result)
         ends, x = [], 0
@@ -152,9 +153,25 @@ def _across(ops, result, ix):
             return ops
         add, copy, frm = ops[bad]
         if copy <= 1:
-            raise ValueError("a join of stored bytes could not be moved off the original's bytes")
+            ops[bad:bad + 1] = whole[bad:bad + 1] = _parted(ops, whole[bad], bad, result, ix)
+            continue
         ops[bad] = (add + 1, copy - 1, frm + 1)
     raise ValueError("the joins of stored bytes did not settle")
+
+
+def _parted(ops, op, k, result, ix):
+    """the op `op` (as it was before its copy was shortened), the k-th of `ops`, as two: its copy parted by 1 to 4 bytes
+    stored from within it, which no window over the stretches beside them has in common with the original"""
+    add, copy, frm = op
+    added = _added([*ops[:k], op, *ops[k + 1:]], result)
+    b = sum(o[0] for o in ops[:k]) + add
+    start = sum(o[0] + o[1] for o in ops[:k]) + add
+    for n in range(1, 5):
+        for at in range(1, copy - n):
+            near = added[max(0, b - BLOCK + 1):b] + result[start + at:start + at + n] + added[b:b + BLOCK - 1]
+            if not any(ix.has(near[i:i + BLOCK]) for i in range(len(near) - BLOCK + 1)):
+                return [(add, at, frm), (n, copy - at - n, frm + at + n)]
+    raise ValueError("a join of stored bytes could not be moved off the original's bytes")
 
 
 def make(original, result, level=19):

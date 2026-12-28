@@ -31,9 +31,11 @@ ROWS_PYTHON_ALONE = {"WillowGerudoCard"}
 # files Python writes otherwise than the mod for a reason of the seed or of a fix the mod makes elsewhere (checked by the
 # stage E cold check, verified-way2-qol.md section 3): listed and set aside, the run's verdict on the rest
 KNOWN_APART = {
+    "Event/EventFlow/AllSage.bfevfl.zs": "the Prelude's scene and the first pull put the last Sages' quest back no more (bug 975, quest_steps.py)",
     "Event/EventFlow/Dm_Goron_0030.bfevfl.zs": "the seed's gift items; Skip cutscenes' quiet_scene",
+    "Event/EventFlow/Dm_SY_Ocarina_EponaSong.bfevfl.zs": "no Epona in Ingo's paid ride or race (bug 798, qol_fixes.epona_song)",
     "Event/EventFlow/Get_StoneOfFire.bfevfl.zs": "Skip cutscenes' nested timelines (rules.skips, not made)",
-    "Event/EventFlow/Get_StoneOfWater.bfevfl.zs": "Skip cutscenes' nested timelines (rules.skips, not made)",
+    "Event/EventFlow/Get_StoneOfWater.bfevfl.zs": "a late letter puts no quest back (bug 820, quest_steps.py); Skip cutscenes' nested timelines (rules.skips, not made)",
     "Event/EventFlow/MiniGame_BombchuBowling.bfevfl.zs": "the seed's gift items",
     "Event/EventFlow/MiniGame_Fishing.bfevfl.zs": "the seed's gift items",
     "Event/EventFlow/MiniGame_HitTarget.bfevfl.zs": "the seed's gift items",
@@ -54,6 +56,29 @@ def fnv(b):
     for c in b:
         h = ((h ^ c) * 0x01000193) & 0xFFFFFFFF
     return h
+
+
+GORON = "Event/EventFlow/Npc_Goron_DaruniaJr_Adult.bfevfl.zs"
+
+
+def goron_apart(R, base, ours, theirs):
+    """the rolling Goron's flow as the mod serves it (`ours`) against Python's (`theirs`), `base` the game's: None when they
+    play the same from every entry point but his balloon's (make_fixes.py LATE_NEAR), which is the game's own with us and
+    leads to the gift in Python's; else what differs"""
+    import typed_flows as T
+    from make_fixes import LATE_NEAR
+    base, ours, theirs = (T.model(T.read(R.evfl_module(), x)) for x in (base, ours, theirs))
+    near = [m["entries"].pop(LATE_NEAR, None) for m in (base, ours, theirs)]
+    if None in near:
+        return "his balloon: %s in the game, %s here, %s in Python's" % tuple(near)
+    alone = [dict(m, entries={LATE_NEAR: first}) for m, first in zip((base, ours, theirs), near)]   # (every step from it)
+    same, why = T.equivalent(alone[1], alone[0])
+    if not same:
+        return "his balloon is not the game's: " + why
+    if T.equivalent(alone[2], alone[0])[0]:
+        return "his balloon is the game's in Python's too: LATE_NEAR asks for nothing"
+    same, why = T.equivalent(ours, theirs)
+    return None if same else why
 
 
 def value_is(node, want):
@@ -82,7 +107,9 @@ def cut_ini(seed):
 def rows_against(R, Q, read, romfs, out, rel, ops, aside):
     """a typed rows patch applied to the game's table (Longshot's rules, qol_fixes.apply_rows) against Python's table:
     every row either has, field by field; the rows Python alone has (`aside`, and their names in Python's lists) set
-    aside. ([what differs], {the rows set aside})"""
+    aside; to Python's rows of make_fixes.py LATE_ROWS the names the mod alone adds are added, and no more. ([what
+    differs], {the rows set aside})"""
+    from make_fixes import LATE_ROWS
     want = Q.rows_of(R, read(os.path.join(out, *rel.split("/"))))
     got = {r[1]["__RowId"][1]: r for r in Q.apply_rows(R, read(os.path.join(romfs, *rel.split("/"))), ops)}
     gone = {k for k in want if k not in got and k in aside}
@@ -95,6 +122,9 @@ def rows_against(R, Q, read, romfs, out, rel, ops, aside):
         if v[0] == "dict":
             return ("dict", {k: strip(x) for k, x in v[1].items()})
         return v
+    for k in set(LATE_ROWS) & set(want):
+        names = {x[1] for x in want[k][1]["SubFlowList"][1]} | set(LATE_ROWS[k])
+        want[k] = ("dict", dict(want[k][1], SubFlowList=("array", [("string", n) for n in sorted(names, key=str.lower)])))
     wrong = []
     if set(got) - set(want):
         wrong.append("rows Python has not: %s" % ", ".join(sorted(set(got) - set(want))))
@@ -145,10 +175,20 @@ def main():
                 missing.append(path)
                 continue
             data = read(py)
+            if path == GORON:
+                import lspatch
+                base = read(os.path.join(a.romfs, *path.split("/")))
+                ours = lspatch.apply(base, open(os.path.join(MOD, "romfs", *(path + ".lspatch").split("/")), "rb").read())
+                why = "the patch does not make the file listed" if (len(ours), fnv(ours)) != (length, h) else goron_apart(R, base, ours, data)
+                (differ if why else same).append("%s (%s)" % (path, why) if why else path)
+                continue
             (same if (len(data), fnv(data)) == (length, h) else differ).append(path)
         # the typed map ops: each against Python's own map file of this seed (its placement by hash: removed, added
         # with its actor, or the value at the op's path)
-        ops_same, ops_bad = 0, []
+        ops_same, ops_bad, ops_vine = 0, [], 0
+        # (the plate over Lake Hylia's dead tree's vines: Python takes it out, the mod keeps it as its Hookshot catch,
+        #  make_fixes.py vine_plate: its ops are the mod's alone, and Python's map must have no such placement)
+        vine = (made.get("vine") or {}).get("plates") or {}
         for t in typed:
             if "placements" not in t:
                 continue
@@ -160,6 +200,12 @@ def main():
             by = {"0x%016x" % struct.unpack("<Q", x[1]["Hash"][1])[0]: x for x in tree[1]["Actors"][1]}
             for op in t["placements"]:
                 x = by.get("0x%016x" % int(op["hash"], 16))
+                if vine.get(t["target"]) == op["hash"]:
+                    if x is None:
+                        ops_vine += 1
+                    else:
+                        ops_bad.append("%s %s %s %s: Python keeps the plate the mod makes its vine catch" % (t["target"], op["op"], op["hash"], op.get("path", "")))
+                    continue
                 if op["op"] == "remove":
                     ok = x is None
                 elif op["op"] == "add":
@@ -208,7 +254,8 @@ def main():
             rows_same, rows_same + len(rows_bad), " (set aside, Python's alone%s: %s)" % ("" if whole else " or made with --whole-files alone", ", ".join(sorted(alone))) if alone else ""))
         for b in rows_bad:
             print("  rows not the same: " + b)
-        print("seed %d: typed map ops %d of %d as Python's map files have them" % (seed, ops_same, ops_same + len(ops_bad)))
+        print("seed %d: typed map ops %d of %d as Python's map files have them%s" % (seed, ops_same, ops_same + len(ops_bad),
+              "; %d more make the plate Python takes out the vine catch" % ops_vine if ops_vine else ""))
         for b in ops_bad:
             print("  map op not as Python's: " + b)
         bad += len(differ) + len(missing) + len(rows_bad) + len(ops_bad)

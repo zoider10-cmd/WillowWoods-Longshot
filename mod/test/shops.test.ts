@@ -17,11 +17,11 @@ import tables from "../data/tables.json" with { type: "json" };
 import { readTestVariants, rules65 } from "./rules.ts";
 import { setFrameWait } from "../src/seedjobs.ts";
 import {
-  ACTOR_REF, BOARD_DROP, SHOP_PARAM, SLICE_MS, pinShelves, slicer, addsOf, fitOf, heldShops, rowOf, shelfActorId, shelfFlag, shelfGameName, goodsEntry, placed, planShops, pyRound, shelfName, shelfStartFlags, shopDeclarations, turnOf,
+  ACTOR_REF, BOARD_DROP, SHOP_PARAM, SLICE_MS, pinPage, pinShelves, slicer, addsOf, fitOf, heldShops, rowOf, shelfActorId, shelfFlag, shelfGameName, goodsEntry, placed, planShops, pyRound, shelfName, shelfStartFlags, shopDeclarations, turnOf,
   type FitTables, type SeedShops, type ShopIO,
 } from "../src/shops.ts";
 import { familyOf, gives, saleOf, selectedShelf, shopAt, type Have, type ShelfCheck } from "../src/shopsales.ts";
-import { byml, f, norm, sarc } from "./shopfiles.ts";
+import { byml, f, norm, sarc, type B } from "./shopfiles.ts";
 import { buyGoals, tryWords } from "../src/buydrive.ts";
 import { grownBy, isTableFile } from "../src/grown.ts";
 import { shelfReport } from "../src/shelfwatch.ts";
@@ -29,7 +29,8 @@ import { startShelfPoses } from "../src/shelfposes.ts";
 import { info, list as actorsNear } from "longshot/actors";
 import { state as gameState } from "longshot/game";
 import { setUp, MAP_A } from "./main.test.ts";
-import { shelfActorDecl, fitTables } from "../src/shops.ts";
+import { shelfActorDecl, fitTables, shopsOf as shopList, slotsOf } from "../src/shops.ts";
+import { flowDefaults } from "../src/fixcheck.ts";
 
 const lines = (game: FakeGame, start: string): string[] => game.logs.filter((l) => l.text.startsWith(start)).map((l) => l.text);
 
@@ -99,6 +100,21 @@ const shelf = (id: string, item: string, price: number, at: [number, number, num
 } as unknown as ShelfCheck);
 
 export default {
+  "bug 855: a shop sells a second shield where the seed has every shelf of that shield, and only there": (_game, assert) => {
+    const consts = (tables as { consts: Record<string, unknown> }).consts;
+    const shops = shopList(consts, 0), seeds = (key: string, every: boolean, shield: boolean): boolean =>
+      slotsOf(consts, shops.find((s) => s.key === key)!, every, shield).some(([, own]) => own.startsWith("Shop_Weapon_Shield_"));
+    const own = shops.filter((s) => [...s.slots, ...s.rest].some(([, n]) => n.startsWith("Shop_Weapon_Shield_"))).map((s) => s.key);
+    assert.deepEqual(own.sort(), ["general", "kgeneral"], "the shops with a Hylian Shield (the Kokiri shop's Deku Shield is SHIELD_SHELF)");
+    for (const every of [0, 1]) for (const shield of [0, 1]) {
+      const flags = Object.fromEntries(flowDefaults({ rando_shops: 1, rando_shop_shelves: every, rando_sword_shield: shield }, []).map((f) => [f.id, f.default]));
+      assert.equal(flags.SellDekuShield, seeds("kokiri", !!every, !!shield), `the Deku Shield, every shelf ${every}, shield ${shield}`);
+      for (const key of own) assert.equal(flags.SellEveryShelf, seeds(key, !!every, !!shield), `${key}, every shelf ${every}, shield ${shield}`);
+      for (const [key, own] of [["goron", "Shop_Armor_Goron"], ["zora", "Shop_Armor_Zora"]])
+        assert.equal(flags.SellEveryShelf, slotsOf(consts, shops.find((s) => s.key === key)!, !!every, !!shield).some(([, n]) => n === own), `${own}, every shelf ${every}`);
+    }
+    for (const f of flowDefaults(null, [])) assert.equal(f.default, false, `${f.id} with no seed`);
+  },
   "Shelf pricing groups match observed upgrade and heart gains": (_game, assert) => {
     const before: Have = { rupees: 0, maxLife: 12, items: {} };
     const names = [...FAMILIES.flat(2), "Item_Bottle", "Obj_Heart_Piece", "Obj_Heart_Container"];
@@ -167,6 +183,44 @@ export default {
       assert.deepEqual(shelfStartFlags(ss), ["Flag_A", "Flag_B", "HavePlayedGetEvent.Shelf_C"]);
     },
   },
+  "bug 1154: a 'sold out' board that always stands is put away beside a shelf sold here, by its nearest shelf, in whichever map file it is; one its keeper shows after the sale stays": {
+    fake: true, run: async (_game, assert) => {
+      // (as the game has them. The Kokiri shop: five boards in the Dynamic map file, its shelves in the Static one, and
+      //  nobody links to them. The Potion Shops: a board only its shelf links to; it stands there too. The Kokiri shop's
+      //  two others and the Bazaar's: the keeper links to them as well, and they show once their shelf is sold)
+      const { io, ss } = madeGame();
+      const STATIC = "Banc/Town/Town.bcett.byml.zs", DYNAMIC = "Banc/Town/Town_Dynamic.bcett.byml.zs";
+      const shelf = (hash: string, gyaml: string, index: number, x: number, links: string[] = []) => ({ Gyaml: gyaml, Hash: hash, Translate: [f(x), f(1), f(0)],
+        Dynamic: { ShopItemIndex: { $i: index } }, ...(links.length ? { Links: links.map((Dst) => ({ Dst, Gyaml: "Reference", Name: "Reference", Src: hash })) } : {}) });
+      const board = (hash: string, x: number, y = 1) => ({ Gyaml: "Shop_Board_SoldOut", Hash: hash, Translate: [f(x), f(y), f(0.25)] });
+      // (by the first shelf; by the one not sold here, the third 0.45 m from it; one on the shelf above; one far off)
+      const actors: Record<string, { Hash: string; Translate: B[]; [key: string]: B }[]> = { [STATIC]: [
+        shelf("0x1", "Shop_Bomb", 0, 0), shelf("0x2", "Shop_Arrow", 1, 1, ["0x21"]), shelf("0x3", "Shop_Bomb", 2, 2, ["0x22"]),
+        shelf("0x4", "Shop_Unsold", 3, 2.7), board("0x21", 1), board("0x22", 2),
+        { Gyaml: "Npc_Town_Shop_Child", Hash: "0x30", Translate: [f(1), f(0), f(-1)], Links: [{ Dst: "0x22", Gyaml: "Reference", Name: "Reference", Src: "0x30" }] },
+      ], [DYNAMIC]: [board("0x11", 0.1), board("0x12", 2.45), board("0x13", 0, 1.7), board("0x14", 9)] };
+      const mine: ShopIO = { ...io, load: async (p) => (p in actors ? byml({ Actors: actors[p] }) : io.load(p)) };
+      const town = { ...ss, shops: ss.shops.map((s) => ({ ...s, files: [DYNAMIC, STATIC] })) };
+      const sh = await planShops(town, mine, null, ["a", "b"]);
+      assert.deepEqual(sh.B.map(([file, hash, y]) => [sh.F[file], hash, y]), [[DYNAMIC, "0x11", 1], [STATIC, "0x21", 1]]);
+      assert.equal(sh.P.length, 3);
+      assert.equal(shopDeclarations(sh), 3 + 2 + 1 + 2);   // (one map file more)
+      // (another seed planned over it, the boards where the one in force put them: the same plan)
+      const W = "M01234567";
+      const sold: Record<string, number> = { "0x1": 0, "0x2": 1, "0x3": 2 };
+      const inForce = (a: { Hash: string; Translate: B[]; [key: string]: B }) => {
+        const k = sold[a.Hash], lift = sh.S[k]?.lift;
+        return { ...a, ...(k !== undefined ? { Gyaml: shelfGameName(W, sh.S[k].id) } : {}),
+          ...(lift || a.Hash === "0x11" || a.Hash === "0x21" ? { Translate: [a.Translate[0], f(1 + (lift ?? -BOARD_DROP)), a.Translate[2]] } : {}) };
+      };
+      const served: ShopIO = { ...io, load: async (p) => (p in actors ? byml({ Actors: actors[p].map(inForce) }) : io.load(p)) };
+      assert.deepEqual(await planShops(town, served, sh, ["a", "b"]), sh);
+      // (the start's read-back finds both away, and says so of one that is not)
+      const held = await heldShops(sh, W, served);
+      assert.deepEqual([held.places, held.boards], [3, 2]);
+      assert.equal((await heldShops(sh, W, mine)).boards, 0);
+    },
+  },
   "planShops: the adult potion shop's list in its keeper's pack; an earlier seed's served changes read past by its plan": {
     fake: true, run: async (_game, assert) => {
       const { io, ss } = madeGame(true);
@@ -232,7 +286,11 @@ export default {
       most = Math.max(most, Date.now() - last);
       log.info(`[measure] a map file of 3005 actors over ${frames} frames, the longest ${most} ms (optimized ${game.optimized}, cpuScale ${game.cpuScale})`);
       // (SLICE_MS and one step past it: a ceiling only on a release build, whose engine is the game's speed)
-      if (game.optimized) assert.ok(most <= 25 * Math.max(1, game.cpuScale), `${most} ms in one frame`);
+      // ("[clock] " starts the message of an assertion on this PC's clock: tools/clock_tests.json, the gate's one rerun;
+      //  cpuScale is measured anew at each read: read once, and the one the limit uses is the one said)
+      const s = Math.max(1, game.cpuScale);
+      log.info(`[clock] the plan and its read-back: ${most} ms in one frame (limit ${(25 * s).toFixed(1)}, cpuScale ${s.toFixed(2)}, optimized ${game.optimized})`);
+      if (game.optimized) assert.ok(most <= 25 * s, `[clock] ${most} ms in one frame (limit ${(25 * s).toFixed(1)}, cpuScale ${s.toFixed(2)})`);
     },
   },
   "the fixes check lets the shops' tables be served bigger: the plan names each by its file in the game (w2shops5)": {
@@ -377,12 +435,37 @@ export default {
       assert.ok(shelfReport(sh, "kokiri", () => undefined, []).line.includes("HavePlayedGetEvent.Pouch_Amiibo=none NOT standing"));
     },
   },
+  "planShops: a dungeon key's shelf keeps its place's height, for a model of ours (shelf looks); any other unlifted one keeps none": {
+    fake: true, run: async (_game, assert) => {
+      const { io, ss } = madeGame();
+      const KEY = "Item_Dungeon_BossKey";
+      const made: ShopIO = { ...io, row: (t, k) => io.row(t, k === KEY ? "Item_Turned" : k), component: (a, n) => io.component(a === KEY ? "Item_Turned" : a, n),
+        load: async (path) => (path === `Pack/Actor/${KEY}.pack.zs` ? item(KEY) : io.load(path)) };
+      const plan = await planShops({ ...ss, shelves: [ss.shelves[1], [ss.shelves[0][0], 0, ss.shelves[0][2], KEY, 5, "Flag_K"], ss.shelves[2]] }, made, null, ["a", "b"]);
+      const of = (k: number) => plan.P.find((p) => p[2] === k)!;
+      assert.equal(of(1)[3], 1, "the key's place's height");
+      assert.equal(of(0).length, 3, "the shield's: none, as before");
+      assert.equal(plan.S[1].lift, undefined);
+      assert.equal(placed(plan, of(1)).y, null, "the game's own key is not moved by it");
+    },
+  },
   "test pins on shelves (item and price), and the buy drive's goals from them": {
     fake: true, run: async (_game, assert) => {
       const { io, ss } = madeGame();
       assert.equal(pinShelves(ss, new Map()), ss);
       const pinned = pinShelves(ss, new Map([["town_1", ["Item_Turned", 12] as const], ["town_2", ["Item_Lifted", null] as const]]))!;
       assert.deepEqual(pinned.shelves.map((x) => [x[3], x[4], x[5]]), [["Item_Lifted", 40, "Flag_A"], ["Item_Turned", 12, "Flag_B"], ["Item_Lifted", 300, "HavePlayedGetEvent.Shelf_C"]]);
+      // (the check list's files: the pinned shelves' name, item and price, and no dungeon item of the seed's there; with no
+      //  pin the very files given)
+      const files = { "checks.txt": "A|Town shop: shelf 1, 40 rupees|Town|CA|0 0 0||-|Item_Lifted\nA|Town shop: shelf 2, 15 rupees|Town|CA|0 0 0|AW|-|Item_Dungeon_SmallKey\nA|chest|Town|CA|0 0 0||00000000000000a1|Item_X\n",
+        "shelf_flags.txt": "Town shop: shelf 1, 40 rupees|aa|Flag_A\nTown shop: shelf 2, 15 rupees|bb|Flag_B\n", "dungeon_shelves.txt": "bb|FireTemple|Item_Dungeon_SmallKey\n", "spoiler.txt": "x" };
+      const gone = new Set<string>();
+      assert.equal(pinPage(files, ss, new Map(), gone), files);
+      assert.equal(gone.size, 0);
+      assert.deepEqual(pinPage(files, pinShelves(ss, new Map([["town_1", ["Item_Turned", 1] as const]])), new Map([["town_1", ["Item_Turned", 1] as const]]), gone), {
+        ...files, "checks.txt": files["checks.txt"].replace("shelf 2, 15 rupees", "shelf 2, 1 rupee").replace("Item_Dungeon_SmallKey", "Item_Turned"),
+        "shelf_flags.txt": files["shelf_flags.txt"].replace("shelf 2, 15 rupees", "shelf 2, 1 rupee"), "dungeon_shelves.txt": "" });
+      assert.deepEqual([...gone], ["shelf-bb"]);
       // (the drive: the Kokiri shelves, another item first (fewest moves), then two Heart Containers, hurt then full)
       const S = (id: string, item: string, price: number) => ({ id, item, price, flag: "F", g: "Shop_X" });
       // (a rupee is no goal: at 99 rupees the wallet is full and the keeper sells none (w2shops13, tries 5-8 at the blue
@@ -450,6 +533,29 @@ export default {
     assert.equal(saleOf(all, paid, paid, [], true), null);
     assert.equal(saleOf(all, paid, paid, ["Item_Bomb"], false, two), other);
     assert.equal(saleOf([one, other], paid, paid, [], true, two), null);
+  },
+  "Bug 1088: a full wallet hides which rupee came: the shelf chosen at the payment is the one bought, and never one that does not fit": (_game, assert) => {
+    // (Affordable prices: the Red and the Purple Rupee both at 10. 190 of 200: 180 after the payment, 200 after either)
+    const red = shelf("red", "TBox_Rupee_Red", 10, [0, 0, 0]), purple = shelf("purple", "TBox_Rupee_Purple", 10, [0, 0, 0]);
+    const blue = shelf("blue", "TBox_Rupee_Blue", 10, [0, 0, 0]), nuts = shelf("nuts", "TBox_DekuNutBundle", 10, [0, 0, 0]);
+    const all = [red, purple, blue, nuts];
+    const before: Have = { rupees: 180, maxRupees: 200, maxLife: 12, items: { TBox_DekuNutBundle: 0 } }, full = { ...before, rupees: 200 };
+    for (const last of [false, true]) {
+      assert.equal(saleOf(all, before, full, [], last, purple), purple, "the Purple Rupee chosen");
+      assert.equal(saleOf(all, before, full, [], last, red), red, "the Red Rupee chosen");
+      // (chosen, but it gives another gain than the one seen: none is ticked. A Blue Rupee gives 5, the nuts no rupee)
+      assert.equal(saleOf(all, before, full, [], last, blue), null, "the chosen one does not fit");
+      assert.equal(saleOf(all, before, full, [], last, nuts), null, "nor does this");
+      assert.equal(saleOf(all, before, full, [], last), null, "none chosen");
+      assert.equal(saleOf([red, purple], before, full, [], last, shelf("sold", "TBox_Rupee_Red", 10, [0, 0, 0])), null, "one that is not for sale here");
+      // (room for all of it: the gain tells, whatever the cursor said)
+      assert.equal(saleOf(all, before, { ...before, rupees: 200, maxRupees: 500 }, [], last, purple), red);
+    }
+    // (nothing came yet)
+    assert.equal(saleOf(all, before, before, [], false, purple), null);
+    // (two shelves of one ware beside another: the chosen one itself)
+    const red2 = shelf("red2", "TBox_Rupee_Red", 10, [0, 0, 0]);
+    assert.equal(saleOf([red, red2, purple], before, full, [], false, red2), red2);
   },
   "Bug 574: identical small keys credit the shelf selected at payment": (_game, assert) => {
     const key = "Item_Dungeon_SmallKey";
@@ -556,9 +662,64 @@ export default {
       assert.deepEqual(fitOf(T, "kokiri", "Item_Hammer", box([-0.446, -0.276, -0.329], [0.219, 0.277, 1.454])), [0.1, 0.34]);
       // (and Way 1's, kept: the Mirror Shield, the bow, the Kokiri Sword, the Hookshot)
       assert.deepEqual(turnOf(T, "kokiri", "Item_Shield_Mirror"), [1.57, 0, 0]);
-      assert.deepEqual(turnOf(T, "kokiri", "Item_Range_Bow"), [0, 1.57, 1.57]);
+      // (the bow where it was seen so: the Kokiri shop's shelves are turned otherwise, the next test)
+      for (const shop of ["general", "goron"]) assert.deepEqual(turnOf(T, shop, "Item_Range_Bow"), [0, 1.57, 1.57]);
       assert.deepEqual(turnOf(T, "kokiri", "Item_Sword_Kokiri"), [0, 1.57, 1.57]);
       assert.deepEqual(turnOf(T, "kokiri", "Item_Hookshot"), [0, 3.14, 0]);
+    },
+  },
+  "bug 848: no shelf's size is a whole number (Longshot adds one as an int, which the game's size, a float, is not read from); the Stone of Agony stands on its shelf as large as its neighbours": {
+    fake: true, run: async (_game, assert) => {
+      const T = fitTables((tables as { consts: Record<string, unknown> }).consts);
+      const sizes = [...Object.entries(T.scale), ...Object.entries(T.poseFit).map(([k, v]) => [k, v[1]] as const),
+        ...Object.values(T.fitShop).flatMap((s) => Object.entries(s).map(([k, v]) => [k, v[1]] as const))];
+      assert.ok(sizes.length > 20, `${sizes.length} sizes`);
+      // (1 is the model's own: nothing is written)
+      assert.deepEqual(sizes.filter(([, v]) => v !== 1 && Number.isInteger(v)), []);
+      // (its box in the game's list of actors; the small key stands 0.34 m tall there, a rupee 0.38)
+      const lo = [-0.037, -0.046, -0.019], hi = [0.037, 0.032, 0.015];
+      for (const shop of ["kokiri", "general", "kgeneral", "medicine", "kmedicine", "goron", "zora", "bombchu"]) {
+        const [lift, scale] = fitOf(T, shop, "Item_AgonyStone", [lo, hi] as unknown as Parameters<typeof fitOf>[3]);
+        const low = lift + scale * lo[1], top = lift + scale * hi[1];
+        assert.ok(top - low >= 0.25 && top - low <= 0.38, `${shop}: ${(top - low).toFixed(2)} m tall`);
+        assert.ok(low >= 0 && low <= 0.03, `${shop}: ${low.toFixed(2)} m over its shelf`);
+        // (Link holds it up 0.17 m over his hands, the item's GetDemoOffsetPos: its foot not in them)
+        assert.ok(0.17 + scale * lo[1] >= 0, `${shop}: into Link's hands`);
+      }
+    },
+  },
+  "shelf poses: the Stone of Agony, the Master Sword (bug 608) and, in the Kokiri shop, the bow stand over the price board with their face to the shop, under the shelf above": {
+    fake: true, run: async (_game, assert) => {
+      const T = fitTables((tables as { consts: Record<string, unknown> }).consts);
+      type V = [number, number, number];
+      // (a placement's turns are applied X, then Y, then Z: seen by the hammer, the boomerang and the Kokiri Sword)
+      const turned = ([x, y, z]: V, [a, b, c]: readonly number[]): V => {
+        [y, z] = [y * Math.cos(a) - z * Math.sin(a), y * Math.sin(a) + z * Math.cos(a)];
+        [x, z] = [x * Math.cos(b) + z * Math.sin(b), -x * Math.sin(b) + z * Math.cos(b)];
+        return [x * Math.cos(c) - y * Math.sin(c), x * Math.sin(c) + y * Math.cos(c), z];
+      };
+      // (the board in front of an item is 0.1 m tall; 0.49 m from a shelf to the one above, off pictures of the shop)
+      const BOARD = 0.1, ROOM = 0.49, PI = Math.PI;
+      const YAWS = [[0, 0.65, 0], [0, -0.46, 0], [0, 0.1, 0], [0, 1.23, 0], [-PI, -1.25, -PI], [-PI, 0.87, -PI]];
+      // (each model's box, and the way its flat face looks)
+      const BOW: [string, V, V, V] = ["Item_Range_Bow", [-0.167, -0.056, -0.677], [0.166, 0.056, 0.676], [0, 1, 0]];
+      for (const [item, lo, hi, face] of [["Item_AgonyStone", [-0.037, -0.046, -0.019], [0.037, 0.032, 0.015], [0, 0, 1]],
+        ["Weapon_Sword_Master", [-0.168, -0.051, -0.215], [0.168, 0.051, 1.091], [0, 1, 0]], BOW] as [string, V, V, V][]) {
+        for (const shop of item === BOW[0] ? ["kokiri"] : ["kokiri", "general", "medicine", "kmedicine", "goron", "zora"]) {
+          const [lift, scale] = fitOf(T, shop, item, [lo, hi]), turn = turnOf(T, shop, item) ?? [0, 0, 0];
+          for (const own of YAWS) {
+            const rot = own.map((v, k) => v + turn[k]);
+            const ys = [0, 1, 2, 3, 4, 5, 6, 7].map((n) => lift + scale * turned([n & 1 ? hi[0] : lo[0], n & 2 ? hi[1] : lo[1], n & 4 ? hi[2] : lo[2]], rot)[1]);
+            const low = Math.min(...ys), top = Math.max(...ys), say = `${item} in ${shop} at ${own.map((v) => v.toFixed(2))}: ${low.toFixed(2)} to ${top.toFixed(2)} m`;
+            assert.ok(low >= -0.01, say + ": through its shelf");
+            assert.ok(top <= ROOM, say + ": into the shelf above");
+            assert.ok(top >= BOARD + 0.15, say + ": behind the price board");
+            // (its face looks along its place's own front, either way)
+            const f = turned(face, rot), front = turned([0, 0, 1], own);
+            assert.ok(Math.abs(f[0] * front[0] + f[1] * front[1] + f[2] * front[2]) > 0.99, say + ": its edge to the shop");
+          }
+        }
+      }
     },
   },
 } satisfies Tests;

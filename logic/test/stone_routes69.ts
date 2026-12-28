@@ -1,3 +1,4 @@
+// @way2-check suite=rules needs=data seconds=4 why="no stone is needed before the route that leads to it, with Mixed doors too"
 import { strict as assert } from "node:assert";
 import { observe69 } from "./observe69.ts";
 import { cutSettings } from "../../mod/src/fixed.ts";
@@ -86,9 +87,12 @@ for (const rule of [late.made.needs.get(shadow), late.made.skullAsks(shadow, "Sh
 const moved = observe69(60150, { ...cutSettings(), rando_open_forest: 1, rando_open_door: 0,
   rando_entrances: 2, rando_entrances_mix: 0, rando_keyrings: 0, rando_keys: 2, rando_boss_keys: 1,
   rando_songs: 0, rando_heart_pieces: 1, rando_scrubs: 0, rando_hints: 1, rando_ammo_pickups: 1, rando_boss_shuffle: 0 });
-assert.equal(moved.made.place.doorOf.get("InsideTheDekuTree"), "BottomOfTheWell");
+// (bug 295: this seed had the Deku Tree behind the Well's door, which nobody could reach: with songs not shuffled and the
+//  Door of Time Closed the Well waits for the three stones, the Deku Tree's among them)
+for (const stone of ["InsideTheDekuTree", "DodongoCavern", "InsideJabuJabuBelly"])
+  assert.notEqual(moved.made.place.doorOf.get(stone), "BottomOfTheWell", stone);
 const deku = [...moved.w.bosses].find(([, d]) => d === "InsideTheDekuTree")![0];
-if (waysOf(moved.made.needs.get(deku)!).every(w => w.has(moved.raw.BR as string))) errors.push("60150 Deku behind Well");
+if (waysOf(moved.made.needs.get(deku)!).every(w => w.has(moved.raw.BR as string))) errors.push("60150 Deku Tree asks for the Bracelet");
 
 for (const [door, songs, shuffled] of [[0, 3, 0], [0, 0, 0], [2, 0, 0], [0, 3, 1], [0, 0, 1], [2, 0, 1]]) {
   const opts = { ...cutSettings(), rando_open_forest: 0, rando_open_door: door, rando_songs: songs, rando_ocarinas: Number(!!songs),

@@ -3,8 +3,8 @@
 // drive switches it). Each check's line says where he landed 2 s after he was put: the map, how far from the place
 // asked (across and up or down), whether he is in the air (falling), his hearts, and the seconds it took; a line
 // "FAIL" when he is not there on the ground (a wall pushed him out, he fell or sank, the map is another), or the Go there
-// did not end with him put. The owner, 2026-12-12: "run some tests on the tracker menu for other problems players may
-// run into"; Go there for every check, both ages.
+// did not end with him put. It looks for problems
+// players may run into: Go there for every check, both ages.
 
 import { state, update } from "longshot/game";
 import player, { setAge } from "longshot/player";

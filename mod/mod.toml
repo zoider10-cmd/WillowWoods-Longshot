@@ -1,9 +1,11 @@
 #:schema https://longshot.magicbean.dev/schemas/mod.schema.json
-# Willow Woods, Way 2: the seed made inside the game.
+# Willow Woods: the seed made inside the game.
 id = "wollie/willow-woods"
-name = "Willow Woods (Way 2, first cut)"
-version = "0.1.0"
+name = "Willow Woods Randomizer"
+description = "A randomizer for Ocarina of Time: items, songs and more are shuffled to new places in every seed. Most settings are new and not fully tested. Those marked Experimental are the riskiest."
+version = "0.0.5"
 license = "GPL-3.0-or-later"
+sourceCode = "https://github.com/zoider10-cmd/WillowWoods-Longshot"
 api = "0.1"
 runtime = "js"
 entry = "src/main.ts"
@@ -18,409 +20,860 @@ content = "src/content.ts"
 # and the damage numbers (health.ts, damagenum.ts). actors.pose: centre the Lens and token on their shop shelves.
 permissions = ["content.read", "content.add", "content.patch", "romfs.read", "state.read", "state.write", "items.read", "items.grant", "actors.read", "actors.pose", "actors.write", "actors.remove", "input.read", "camera.write", "ui.hud", "ui.settings", "ui.window", "ui.pausemenu", "gfx.world", "storage"]
 multiplayer = "all"
+# Every seed plays in a save folder of its own (src/savefolder.ts chooses it by the seed), and the
+# player's normal saves are never opened while the mod is on. Needs no permission of its own.
+saves = "separate"
 # The game's reward table is one mod's at a time. Declared, so a second randomizer is a conflict shown before the game
 # starts, and the claim stays this mod's even once Longshot lets mods share it (#3783 keeps a declared claim exclusive).
 claims = ["items.rewards"]
+# Asset patches, a store mod's script read from the game's disk and the long-pause save fix first came in a stable with 4.2.0
+# (docs/modding/manifest.md, dependencies). A nightly or a build of a checkout counts as newer than every release.
+# 4.4.0: the first stable that can hold Longshot #4067 (given and taken items kept with the save),
+# and nightly 1992 or later (the oldest nightly it is played on, owner 2026-12-26). A stable build never reads minNightly,
+# so the release number alone keeps 4.2 and 4.3 out;
+# src/longshotneed.ts holds play on a Longshot that loads the mod without it all the same.
+dependencies = ["longshot >= 4.4.0"]
+minNightly = 1992
 
 [game]
 builds = ["*"]
+
+# The launcher's settings page (Longshot #4406, #4407): group is the row's tab, heading a small title inside it, developer a
+# row shown only with the test settings, experimental a badge (only on rows that can stop a seed from being finished, or
+# change how it starts or is won), readOnly a value to copy, presetValues what each preset fills in. Longshot 4.2 ignores
+# them all. presetValues are mod/src/fixed.ts presetRows, and a test holds them to it: change them together.
+
+[[settings]]
+id = "seed"
+type = "number"
+label = "Seed number"
+min = 0
+max = 2147483647
+step = 1
+# 0 is Random: the mod picks a number when it makes a seed, writes it here and
+# remembers it in seedPicked (src/seedpick.ts); a picked number is picked again when the settings change (but for the ones
+# that move no item: src/seedchange.ts KEEPS_SEED), a typed one never.
+default = 0
+defaultText = "Random"
+store = "options"
+help = "0 is Random: a new number when your seed is made. To play a set seed, type its number or paste a Seed ID. Reset goes back to Random for a new seed. Changing a setting here makes a new seed the next time the game starts. The seed you were playing is replaced."
+group = "Seed"
+
+# A friend's Seed ID (the tracker's Seed tab, "WW<placement>-..."): read by src/main.ts pasteSeedId at the next start and
+# when the player changes it in the Mods tab, which sets every seed row, the seed number and Preset to match, then empties
+# it (fixed.ts readPastedSeedId). maxLength past the menu's 63 so the launcher takes the ID with its optional Seed ID label and hyphen or em dash.
+# 160: today's longest ID is 81 bytes (a ten-digit seed number and the last row on), 93 with the Seed tab's label (its em dash
+# is 3 bytes); each row to come adds one. Longshot takes up to 4096 (test/seedpaste.test.ts sets the longest through both rows).
+[[settings]]
+id = "seedIdPaste"
+type = "text"
+label = "Paste a Seed ID"
+maxLength = 160
+default = ""
+store = "options"
+help = "Paste a friend's Seed ID here in the launcher, with the game closed. At the next start the settings and seed number change to match it and Preset becomes Custom. Your old Seed ID is shown so you can paste it back."
+group = "Seed"
+heading = "Share a seed"
+
+# Written by the mod only (main.ts pasteSeedId): the Seed ID the rows made
+# before the last paste, to copy back into Paste a Seed ID.
+[[settings]]
+id = "seedIdBefore"
+type = "text"
+label = "Previous Seed ID"
+maxLength = 160
+default = ""
+store = "options"
+help = "Your Seed ID before the last paste, filled in by the mod. To go back, copy it into Paste a Seed ID."
+group = "Seed"
+heading = "Share a seed"
+readOnly = true
+
+[[settings]]
+id = "preset"
+type = "choice"
+label = "Preset"
+options = ["Custom", "Beginner", "Standard", "Everything", "Default"]
+default = 0
+store = "options"
+help = "A starting point. Choose it in the launcher, with the game closed. It fills in the settings below; you can still change any of them there. The seed uses them as they are. Custom brings back your own earlier settings. Default is closest to the original game, with the Closed Door of Time, and turns No Logic off. Beginner, Standard and Everything open the Door with the Song of Time and shuffle the Master Sword; each one shuffles more than the one before. Changing a setting here makes a new seed the next time the game starts. The seed you were playing is replaced."
+group = "Seed"
+heading = "Preset"
+
+[[settings]]
+id = "noLogic"
+type = "toggle"
+label = "No Logic"
+default = false
+store = "options"
+help = "A seed can be unbeatable. Items go anywhere, except that two chests you may not be able to reach hold only rupees or ammo. Excluded checks hold only rupees or ammo too. An item can even be locked behind itself. Experimental."
+group = "Seed"
+heading = "Preset"
+experimental = true
+presetValues = { setting = "preset", values = { Default = false } }
+
+[[settings]]
+id = "resetSeedOptions"
+type = "toggle"
+label = "Restore defaults"
+default = false
+store = "options"
+help = "Set it in the launcher, with the game closed. At the next start the Default preset's settings are filled in and the seed number goes back to Random."
+group = "Seed"
+heading = "Preset"
+
+[[settings]]
+id = "doorOfTime"
+type = "choice"
+label = "Door of Time"
+options = ["Closed", "Open", "Song of Time"]
+default = 0
+store = "options"
+help = "Closed follows the original story. Open: the door starts open. Song of Time: the song and an ocarina open it, no stones needed."
+group = "World"
+heading = "Doors and gates"
+presetValues = { setting = "preset", values = { Beginner = 2, Standard = 2, Everything = 2, Default = 0 } }
+
+# ganonBridge (mod/src/fixed.ts BRIDGE_CHOICES).
+[[settings]]
+id = "ganonBridge"
+type = "choice"
+label = "Castle bridge"
+options = ["The game's own", "Open", "1 medallion", "2 medallions", "3 medallions", "4 medallions", "5 medallions", "6 medallions"]
+default = 0
+store = "options"
+help = "When the bridge to Ganon's Castle appears. The game's own: after Zelda's Light Arrows. Open: from the start. Medallions: once Link holds that many, not before. For a new game. Experimental."
+group = "World"
+heading = "Doors and gates"
+experimental = true
+presetValues = { setting = "preset", values = { Beginner = 0, Standard = 0, Everything = 0, Default = 0 } }
+
+[[settings]]
+id = "openForest"
+type = "toggle"
+label = "Open Forest"
+default = false
+store = "options"
+help = "On: leave the forest before clearing the Deku Tree. Mido is set by Open Deku Tree. With No Logic, Off can strand you in the forest."
+group = "World"
+heading = "Doors and gates"
+presetValues = { setting = "preset", values = { Beginner = true, Standard = true, Everything = true, Default = false } }
+
+[[settings]]
+id = "openDeku"
+type = "toggle"
+label = "Open Deku Tree"
+default = false
+store = "options"
+help = "On: Mido steps aside from the start. Off: show him the Kokiri Sword and Deku Shield."
+group = "World"
+heading = "Doors and gates"
+presetValues = { setting = "preset", values = { Beginner = true, Standard = true, Everything = true, Default = false } }
+
+[[settings]]
+id = "requireLetter"
+type = "toggle"
+label = "Letter for Kakariko"
+default = true
+store = "options"
+help = "On: show Zelda's Letter to the Kakariko gate guard. Off: the gate is open and the letter stays with Zelda."
+group = "World"
+heading = "Doors and gates"
+presetValues = { setting = "preset", values = { Beginner = true, Standard = true, Everything = true, Default = true } }
+
+[[settings]]
+id = "castleGuards"
+type = "toggle"
+label = "Castle guards let Link pass"
+default = true
+store = "options"
+help = "On: castle patrols ignore Link. Off: sneak past them as usual."
+group = "World"
+heading = "Guards"
+presetValues = { setting = "preset", values = { Beginner = true, Standard = true, Everything = true, Default = true } }
+
+[[settings]]
+id = "gerudoGuards"
+type = "toggle"
+label = "Gerudo guards let Link pass"
+default = false
+store = "options"
+help = "On: Fortress patrols ignore Link. Off: they catch him as usual. Every preset fills in Off."
+group = "World"
+heading = "Guards"
+presetValues = { setting = "preset", values = { Beginner = false, Standard = false, Everything = false, Default = false } }
+
+[[settings]]
+id = "soilWithoutBugs"
+type = "toggle"
+label = "Soil without bugs"
+default = false
+store = "options"
+help = "On: a bottle alone brings out soil Skulltulas. Off: release bugs on the soil. Default keeps this off."
+group = "World"
+heading = "Gold Skulltulas"
+presetValues = { setting = "preset", values = { Beginner = true, Standard = true, Everything = true, Default = false } }
+
+[[settings]]
+id = "skulltulasByDay"
+type = "toggle"
+label = "Skulltulas in daytime"
+default = false
+store = "options"
+help = "On: night-only Gold Skulltulas also appear by day. Default keeps this off."
+group = "World"
+heading = "Gold Skulltulas"
+presetValues = { setting = "preset", values = { Beginner = true, Standard = true, Everything = true, Default = false } }
+
+# triforceHunt and triforceNeed (mod/src/fixed.ts TRIFORCE_CHOICES, NEED_CHOICES; mod/src/triforce.ts).
+[[settings]]
+id = "triforceHunt"
+type = "choice"
+label = "Triforce Hunt"
+options = ["Off", "10 pieces", "20 pieces", "30 pieces", "40 pieces", "50 pieces"]
+default = 0
+store = "options"
+help = "Win by finding Triforce Pieces. They can be anywhere and take the place of rupees and ammo. Once enough are found, Link is taken to the ending. Beating Ganon still wins too. Experimental."
+group = "World"
+heading = "Triforce Hunt"
+experimental = true
+presetValues = { setting = "preset", values = { Beginner = 0, Standard = 0, Everything = 0, Default = 0 } }
+
+[[settings]]
+id = "triforceNeed"
+type = "choice"
+label = "Pieces required"
+options = ["All of them", "5", "10", "15", "20", "25", "30", "35", "40", "45"]
+default = 0
+store = "options"
+help = "How many Triforce Pieces you need to win, with Triforce Hunt on. If you pick more than the seed has, you need all of them."
+group = "World"
+heading = "Triforce Hunt"
+presetValues = { setting = "preset", values = { Beginner = 0, Standard = 0, Everything = 0, Default = 0 } }
+
+# startingAge (mod/src/fixed.ts STARTING_AGE_CHOICES).
+[[settings]]
+id = "startingAge"
+type = "choice"
+label = "Starting age"
+options = ["Child", "Adult", "Random"]
+default = 0
+store = "options"
+help = "The age Link starts a new game at. Adult starts in the Temple of Time with the Master Sword (unless it is shuffled); he goes back to child at the pedestal. Random picks one per seed. Adult needs Open Forest and the Door of Time Open or by Song of Time; with other settings Link starts as a child. Experimental."
+group = "World"
+heading = "New game"
+experimental = true
+presetValues = { setting = "preset", values = { Beginner = 0, Standard = 0, Everything = 0, Default = 0 } }
+
+[[settings]]
+id = "dungeonKeys"
+type = "choice"
+label = "Dungeon keys"
+options = ["Anywhere (single keys)", "Anywhere (key rings)", "Original chests"]
+default = 0
+store = "options"
+help = "Where small keys appear. A key ring holds all of one dungeon's small keys."
+group = "Dungeons"
+presetValues = { setting = "preset", values = { Beginner = 0, Standard = 0, Everything = 1, Default = 0 } }
+
+[[settings]]
+id = "bossKeys"
+type = "choice"
+label = "Boss Keys"
+options = ["Original chest", "Anywhere"]
+default = 1
+store = "options"
+help = "Where Boss Keys appear, separately from small keys."
+group = "Dungeons"
+presetValues = { setting = "preset", values = { Beginner = 1, Standard = 1, Everything = 1, Default = 1 } }
+
+[[settings]]
+id = "mapsCompasses"
+type = "choice"
+label = "Maps and compasses"
+options = ["Original chests", "Anywhere", "Given at start"]
+default = 2
+store = "options"
+help = "Where dungeon maps and compasses are found."
+group = "Dungeons"
+presetValues = { setting = "preset", values = { Beginner = 2, Standard = 2, Everything = 2, Default = 2 } }
+
+[[settings]]
+id = "dungeonEntrances"
+type = "choice"
+label = "Dungeon entrances"
+options = ["Original", "Adult only", "Child only", "Both (separate)", "Mixed"]
+default = 0
+store = "options"
+help = "Which dungeon entrances can swap. Mixed lets Dodongo's Cavern swap with adult dungeons. An entrance can still lead to its own dungeon. Child only has three doors, so in some seeds nothing moves."
+group = "Dungeons"
+presetValues = { setting = "preset", values = { Beginner = 0, Standard = 0, Everything = 4, Default = 0 } }
+
+[[settings]]
+id = "shuffleBosses"
+type = "toggle"
+label = "Shuffle bosses"
+default = false
+store = "options"
+help = "Boss rooms swap places between dungeons. Separate from dungeon entrances."
+group = "Dungeons"
+presetValues = { setting = "preset", values = { Beginner = false, Standard = false, Everything = true, Default = false } }
+
+# rando_adult_doors, Off 0 and On 3 (mod/src/fixed.ts ADULT_DOORS_ON).
+# The doors are open in every seed's world; the row changes the logic alone.
+[[settings]]
+id = "adultDoors"
+type = "toggle"
+label = "Adult Deku and Well"
+default = false
+store = "options"
+help = "Adult Link may need to enter either dungeon. With shuffled dungeon entrances, their doors can also lead to Dodongo's Cavern or the Spirit Temple. Off: only child Link is expected to go in. Experimental."
+group = "Dungeons"
+experimental = true
+presetValues = { setting = "preset", values = { Beginner = false, Standard = false, Everything = false, Default = false } }
+
+[[settings]]
+id = "shuffleSongs"
+type = "toggle"
+label = "Shuffle songs"
+default = false
+store = "options"
+help = "On: songs can be anywhere. Off: they are taught in their usual places; then use Closed or Open for the Door of Time."
+group = "Items"
+heading = "Songs and quests"
+presetValues = { setting = "preset", values = { Beginner = true, Standard = true, Everything = true, Default = false } }
+
+[[settings]]
+id = "shuffleOcarinas"
+type = "toggle"
+label = "Shuffle ocarinas"
+default = false
+store = "options"
+help = "On: both ocarinas are shuffled, separately from songs. Off: they stay in their usual places."
+group = "Items"
+heading = "Songs and quests"
+presetValues = { setting = "preset", values = { Beginner = true, Standard = true, Everything = true, Default = false } }
+
+[[settings]]
+id = "shuffleQuests"
+type = "toggle"
+label = "Quest Rewards"
+default = false
+store = "options"
+help = "On: rewards from people and mini-games are shuffled. Off: they give their usual items, Light Arrows included. Zelda's Letter follows the Letter for Kakariko setting."
+group = "Items"
+heading = "Songs and quests"
+presetValues = { setting = "preset", values = { Beginner = true, Standard = true, Everything = true, Default = false } }
+
+[[settings]]
+id = "shuffleLightArrows"
+type = "toggle"
+label = "Shuffle Light Arrows"
+default = false
+store = "options"
+help = "Shuffles the Light Arrows. Needs Quest Rewards on. Off: Zelda gives them."
+group = "Items"
+heading = "Songs and quests"
+presetValues = { setting = "preset", values = { Beginner = true, Standard = true, Everything = true, Default = false } }
+
+# frogChecks (mod/src/fixed.ts FROG_KEYS).
+[[settings]]
+id = "frogChecks"
+type = "toggle"
+label = "Frogs' Pieces of Heart"
+default = false
+store = "options"
+help = "On: the frogs' two Pieces of Heart are shuffled. Needs Quest Rewards on. They are the Zora's River frogs' prizes for the Song of Storms and for their ocarina game; their rupee prizes stay."
+group = "Items"
+heading = "Songs and quests"
+presetValues = { setting = "preset", values = { Beginner = false, Standard = false, Everything = false, Default = false } }
+
+# shuffleRewards (mod/src/fixed.ts REWARD_KEYS).
+[[settings]]
+id = "shuffleRewards"
+type = "toggle"
+label = "Dungeon rewards"
+default = false
+store = "options"
+help = "On: stones and medallions swap dungeons. The cutscene still shows the old one. The Light Medallion stays with Rauru. Not with No Logic. Experimental."
+group = "Items"
+heading = "Songs and quests"
+experimental = true
+presetValues = { setting = "preset", values = { Beginner = false, Standard = false, Everything = false, Default = false } }
+
+[[settings]]
+id = "shuffleMagic"
+type = "toggle"
+label = "Shuffle Magic"
+default = false
+store = "options"
+help = "Needs Quest Rewards on. Shuffles Magic as two upgrades: the first gives the meter, the second doubles it. Spells, magic arrows and the Lens give no meter."
+group = "Items"
+heading = "Songs and quests"
+presetValues = { setting = "preset", values = { Beginner = false, Standard = false, Everything = false, Default = false } }
+
+[[settings]]
+id = "shuffleMasterSword"
+type = "toggle"
+label = "Shuffle Master Sword"
+default = false
+store = "options"
+help = "On: the sword is shuffled and the pedestal holds another item. Off: you get the sword at the first pull."
+group = "Items"
+heading = "Swords"
+presetValues = { setting = "preset", values = { Beginner = true, Standard = true, Everything = true, Default = false } }
+
+[[settings]]
+id = "shuffleSwordShield"
+type = "toggle"
+label = "Sword and shield"
+default = false
+store = "options"
+help = "On: the Kokiri Sword and Deku Shield are shuffled. Off: the sword is in its chest, the shield in its shop."
+group = "Items"
+heading = "Swords"
+presetValues = { setting = "preset", values = { Beginner = true, Standard = true, Everything = true, Default = false } }
+
+[[settings]]
+id = "eitherAgeSwords"
+type = "toggle"
+label = "Either age's swords"
+default = true
+store = "options"
+help = "On: young and adult Link can use each other's swords. Off: each sword for its own age. Moves no item."
+group = "Items"
+heading = "Swords"
+presetValues = { setting = "preset", values = { Beginner = true, Standard = true, Everything = true, Default = true } }
+
+[[settings]]
+id = "goldSkulltulas"
+type = "choice"
+label = "Shuffle Gold Skulltulas"
+options = ["Off", "Dungeons only", "Overworld only", "All"]
+default = 0
+store = "options"
+help = "Which Gold Skulltulas give shuffled items. The rest give tokens that still count for rewards. Default uses Off."
+group = "Items"
+heading = "Collectibles"
+presetValues = { setting = "preset", values = { Beginner = 3, Standard = 3, Everything = 3, Default = 0 } }
+
+[[settings]]
+id = "shuffleHearts"
+type = "toggle"
+label = "Shuffle hearts"
+default = false
+store = "options"
+help = "On: loose Pieces of Heart and boss Heart Containers are shuffled. Default keeps this off."
+group = "Items"
+heading = "Collectibles"
+presetValues = { setting = "preset", values = { Beginner = true, Standard = true, Everything = true, Default = false } }
+
+# potShuffle (mod/src/fixed.ts POT_CHOICES, mod/src/pots.ts).
+[[settings]]
+id = "potShuffle"
+type = "choice"
+label = "Pot shuffle"
+options = ["Off", "All"]
+default = 0
+store = "options"
+help = "Pots hold items, which fall out when they break. A few pots stay as they are: flying pots, the big Goron City pot, and some in dungeons and Ganon's Castle. A pot comes back when you leave the area (later, with Pots come back at once off): once its item is taken, it gives a green rupee, or a Deku Stick in the four pots that always held one. Experimental."
+group = "Items"
+heading = "Collectibles"
+experimental = true
+presetValues = { setting = "preset", values = { Beginner = 0, Standard = 0, Everything = 0, Default = 0 } }
+
+[[settings]]
+id = "shopPrices"
+type = "choice"
+label = "Shop prices"
+options = ["Low", "Any", "Affordable", "Off"]
+default = 3
+store = "options"
+help = "Prices on shuffled shelves. Low favors cheap, Any uses the full range, Affordable is 10 rupees at most. Off keeps every original shelf."
+group = "Items"
+heading = "Shops"
+presetValues = { setting = "preset", values = { Beginner = 0, Standard = 0, Everything = 0, Default = 3 } }
+
+[[settings]]
+id = "everyShelf"
+type = "toggle"
+label = "Shuffle every shop shelf"
+default = false
+store = "options"
+help = "On: every shelf is shuffled. Off: four per shop. The shield follows Sword and shield."
+group = "Items"
+heading = "Shops"
+presetValues = { setting = "preset", values = { Beginner = true, Standard = true, Everything = true, Default = false } }
+
+[[settings]]
+id = "fairyPrices"
+type = "choice"
+label = "Great Fairy prices"
+options = ["The game's own", "Low", "Affordable"]
+default = 0
+store = "options"
+help = "What each Great Fairy asks for her gift. The game's own: 25 to 500 rupees. Low: rolled per fountain, mostly low, up to 750 (a bigger wallet may be needed). Affordable: 10 rupees each. Her words show the new price in English only."
+group = "Items"
+heading = "Shops"
+presetValues = { setting = "preset", values = { Beginner = 0, Standard = 0, Everything = 0, Default = 0 } }
+
+[[settings]]
+id = "scrubs"
+type = "choice"
+label = "Scrubs"
+options = ["Off", "Normal", "Cheap"]
+default = 0
+store = "options"
+help = "Off keeps the usual Scrub sales. Normal shuffles them at normal prices, Cheap at 10 rupees each."
+group = "Items"
+heading = "Shops"
+presetValues = { setting = "preset", values = { Beginner = 0, Standard = 1, Everything = 1, Default = 0 } }
+
+[[settings]]
+id = "excludeSkulltulaHouse"
+type = "toggle"
+label = "Exclude: 30-50 tokens"
+default = false
+store = "options"
+help = "These checks hold only rupees or ammo, never anything needed. They are the Skulltula House's rewards for 30, 40 and 50 tokens. Counts only with Quest Rewards."
+group = "Items"
+heading = "Excluded checks"
+presetValues = { setting = "preset", values = { Beginner = false, Standard = false, Everything = false, Default = false } }
+
+[[settings]]
+id = "excludeFrogs"
+type = "toggle"
+label = "Exclude: Frogs"
+default = false
+store = "options"
+help = "These checks hold only rupees or ammo, never anything needed. Counts only with Frogs' Pieces of Heart."
+group = "Items"
+heading = "Excluded checks"
+presetValues = { setting = "preset", values = { Beginner = false, Standard = false, Everything = false, Default = false } }
+
+[[settings]]
+id = "excludeFishing"
+type = "toggle"
+label = "Exclude: Fishing"
+default = false
+store = "options"
+help = "These checks hold only rupees or ammo, never anything needed. Counts only with Quest Rewards."
+group = "Items"
+heading = "Excluded checks"
+presetValues = { setting = "preset", values = { Beginner = false, Standard = false, Everything = false, Default = false } }
+
+[[settings]]
+id = "excludeBowling"
+type = "toggle"
+label = "Exclude: Bowling"
+default = false
+store = "options"
+help = "These checks hold only rupees or ammo, never anything needed. Counts only with Quest Rewards."
+group = "Items"
+heading = "Excluded checks"
+presetValues = { setting = "preset", values = { Beginner = false, Standard = false, Everything = false, Default = false } }
+
+[[settings]]
+id = "excludeArchery"
+type = "toggle"
+label = "Exclude: Archery"
+default = false
+store = "options"
+help = "These checks hold only rupees or ammo, never anything needed. They are the prizes of horseback archery at Gerudo's Fortress. Counts only with Quest Rewards."
+group = "Items"
+heading = "Excluded checks"
+presetValues = { setting = "preset", values = { Beginner = false, Standard = false, Everything = false, Default = false } }
+
+[[settings]]
+id = "excludeGalleries"
+type = "toggle"
+label = "Exclude: Galleries"
+default = false
+store = "options"
+help = "These checks hold only rupees or ammo, never anything needed. Counts only with Quest Rewards."
+group = "Items"
+heading = "Excluded checks"
+presetValues = { setting = "preset", values = { Beginner = false, Standard = false, Everything = false, Default = false } }
+
+[[settings]]
+id = "excludeSkullKid"
+type = "toggle"
+label = "Exclude: Skull Kid"
+default = false
+store = "options"
+help = "This check holds only rupees or ammo, never anything needed. Counts only with Quest Rewards."
+group = "Items"
+heading = "Excluded checks"
+presetValues = { setting = "preset", values = { Beginner = false, Standard = false, Everything = false, Default = false } }
+
+[[settings]]
+id = "excludeForestStage"
+type = "toggle"
+label = "Exclude: Forest Stage"
+default = false
+store = "options"
+help = "These checks hold only rupees or ammo, never anything needed. Counts only with Quest Rewards."
+group = "Items"
+heading = "Excluded checks"
+presetValues = { setting = "preset", values = { Beginner = false, Standard = false, Everything = false, Default = false } }
+
+[[settings]]
+id = "excludeDiving"
+type = "toggle"
+label = "Exclude: Diving game"
+default = false
+store = "options"
+help = "This check holds only rupees or ammo, never anything needed. Counts only with Quest Rewards."
+group = "Items"
+heading = "Excluded checks"
+presetValues = { setting = "preset", values = { Beginner = false, Standard = false, Everything = false, Default = false } }
+
+[[settings]]
+id = "excludeCuccos"
+type = "toggle"
+label = "Exclude: Cucco lady"
+default = false
+store = "options"
+help = "This check holds only rupees or ammo, never anything needed. Counts only with Quest Rewards."
+group = "Items"
+heading = "Excluded checks"
+presetValues = { setting = "preset", values = { Beginner = false, Standard = false, Everything = false, Default = false } }
+
+[[settings]]
+id = "excludeDog"
+type = "toggle"
+label = "Exclude: Dog lady"
+default = false
+store = "options"
+help = "This check holds only rupees or ammo, never anything needed. Counts only with Quest Rewards."
+group = "Items"
+heading = "Excluded checks"
+presetValues = { setting = "preset", values = { Beginner = false, Standard = false, Everything = false, Default = false } }
+
+[[settings]]
+id = "ammoPickups"
+type = "choice"
+label = "Ammo pickups"
+options = ["Normal", "At least five", "Fill bag"]
+default = 0
+store = "options"
+help = "How much ammo each pickup gives. You can change this during a game."
+group = "Comfort"
+heading = "Supplies"
+presetValues = { setting = "preset", values = { Beginner = 2, Standard = 1, Everything = 1, Default = 0 } }
+
+[[settings]]
+id = "rupeeFill"
+type = "toggle"
+label = "Rupees fill wallet"
+default = false
+store = "options"
+help = "Collecting rupees fills your wallet. You can change this during a game."
+group = "Comfort"
+heading = "Supplies"
+presetValues = { setting = "preset", values = { Beginner = true, Standard = false, Everything = false, Default = false } }
+
+[[settings]]
+id = "infiniteAmmo"
+type = "toggle"
+label = "Infinite ammo"
+default = false
+store = "options"
+help = "Ammo never runs out. You can change this during a game."
+group = "Comfort"
+heading = "Supplies"
+presetValues = { setting = "preset", values = { Beginner = false, Standard = false, Everything = false, Default = false } }
+
+[[settings]]
+id = "startRupees"
+type = "toggle"
+label = "Start with 200 rupees"
+default = false
+store = "options"
+help = "A new game starts with 200 rupees."
+group = "Comfort"
+heading = "Supplies"
+presetValues = { setting = "preset", values = { Beginner = true, Standard = true, Everything = true, Default = false } }
+
+[[settings]]
+id = "seedHints"
+type = "toggle"
+label = "Gossip Stone hints"
+default = false
+store = "options"
+help = "Gossip Stones give hints about this seed."
+group = "Comfort"
+heading = "Hints"
+presetValues = { setting = "preset", values = { Beginner = false, Standard = false, Everything = true, Default = false } }
+
+[[settings]]
+id = "chestSizes"
+type = "toggle"
+label = "Chest sizes match rewards"
+default = false
+store = "options"
+help = "A chest's size hints at what it holds."
+group = "Comfort"
+heading = "Hints"
+presetValues = { setting = "preset", values = { Beginner = false, Standard = false, Everything = true, Default = false } }
+
+[[settings]]
+id = "houseHints"
+type = "toggle"
+label = "Skulltula House hints"
+default = false
+store = "options"
+help = "The Skulltula House tells you its rewards."
+group = "Comfort"
+heading = "Hints"
+presetValues = { setting = "preset", values = { Beginner = true, Standard = true, Everything = true, Default = false } }
+
+# These rows were taken out on 2026-12-19 and came back on 2026-12-21: skipOpening, fastPush,
+# fastSkullKid, anyFish, archeryWins. On in every preset, as before.
+[[settings]]
+id = "skipOpening"
+type = "toggle"
+label = "Skip the opening"
+default = true
+store = "options"
+help = "On: a new game skips the two opening scenes. Off: they play as in the original game."
+group = "Comfort"
+heading = "Easier and faster"
+presetValues = { setting = "preset", values = { Beginner = true, Standard = true, Everything = true, Default = true } }
+
+[[settings]]
+id = "fastPush"
+type = "toggle"
+label = "Faster block pushing"
+default = true
+store = "options"
+help = "On: blocks move faster when you push or pull them. Off: they move at the original speed."
+group = "Comfort"
+heading = "Easier and faster"
+presetValues = { setting = "preset", values = { Beginner = true, Standard = true, Everything = true, Default = true } }
+
+[[settings]]
+id = "fastCrawl"
+type = "toggle"
+label = "Faster crawling"
+default = false
+store = "options"
+help = "Crawl through tunnels faster. You can change this during a game."
+group = "Comfort"
+heading = "Easier and faster"
+presetValues = { setting = "preset", values = { Beginner = true, Standard = true, Everything = true, Default = false } }
+
+[[settings]]
+id = "fastSkullKid"
+type = "toggle"
+label = "Faster Skull Kid game"
+default = true
+store = "options"
+help = "On: the Skull Kids' music game in the Lost Woods is shorter. Off: it is as long as the original."
+group = "Comfort"
+heading = "Easier and faster"
+presetValues = { setting = "preset", values = { Beginner = true, Standard = true, Everything = true, Default = true } }
+
+[[settings]]
+id = "anyFish"
+type = "toggle"
+label = "Any fish wins"
+default = true
+store = "options"
+help = "On: any fish wins the fishing prize. Off: the fish must be big enough, as in the original game."
+group = "Comfort"
+heading = "Easier and faster"
+presetValues = { setting = "preset", values = { Beginner = true, Standard = true, Everything = true, Default = true } }
+
+[[settings]]
+id = "archeryWins"
+type = "toggle"
+label = "Easier mini-games"
+default = true
+store = "options"
+help = "On: shooting galleries, archery and bowling are easier to win. Off: they are won as in the original game."
+group = "Comfort"
+heading = "Easier and faster"
+presetValues = { setting = "preset", values = { Beginner = true, Standard = true, Everything = true, Default = true } }
+
+[[settings]]
+id = "freeScarecrow"
+type = "toggle"
+label = "Free Scarecrow's Song"
+default = false
+store = "options"
+help = "Pierre comes without recording a song. Off: record it at Lake Hylia as a child, play it there as an adult. Changing this makes a new seed."
+group = "Comfort"
+heading = "Easier and faster"
+presetValues = { setting = "preset", values = { Beginner = true, Standard = true, Everything = true, Default = false } }
+
+# (no part of a seed, src/potsback.ts: no preset fills it in, no Seed ID carries it, so it has no presetValues and stays
+#  the player's in play. The content module reads it: restart. On since 0.0.4 (owner, 2026-12-26): for a new player from
+#  the first start that is played, for one with a seed from the second start, as the pots' places are found at the first)
+[[settings]]
+id = "potsBack"
+type = "toggle"
+label = "Pots come back at once"
+default = true
+restart = true
+store = "options"
+help = "On: broken pots are whole again as soon as you leave the area. Off: they come back after about a day in the game. Moves no item."
+group = "Comfort"
+heading = "Easier and faster"
+
+[[settings]]
+id = "trackerPopOut"
+type = "toggle"
+label = "Tracker: a pop-out box"
+default = false
+store = "options"
+help = "Adds a button that moves the tracker to its own window. It can go on a second monitor. While this is on, opening the tracker does not pause the game. In its own window it needs the mouse, not a controller."
+group = "Display"
+
+[[settings]]
+id = "health_bars"
+type = "toggle"
+label = "Health bars"
+default = false
+store = "options"
+help = "Shows health bars for enemies you hit and for bosses. Boss health stays at the bottom of the screen."
+group = "Display"
+
+[[settings]]
+id = "boss_health"
+type = "choice"
+label = "Boss health"
+options = ["Bar", "Hearts"]
+default = 0
+store = "options"
+help = "Boss health as a bar or hearts (one heart is four points). Needs Health bars on."
+group = "Display"
+
+[[settings]]
+id = "damage_numbers"
+type = "toggle"
+label = "Damage numbers"
+default = false
+store = "options"
+help = "Damage shows above enemies you hit. Four points make one heart; gold marks the final hit."
+group = "Display"
+
+[[settings]]
+id = "readMaps"
+type = "toggle"
+label = "Reread game maps"
+default = false
+store = "options"
+help = "Use after adding or removing a mod that changes maps. It turns itself off."
+group = "Display"
 
 [[settings]]
 id = "tracker_open"
 type = "keybind"
 label = "Open the tracker"
 default = "F6"
-help = "Open or close the tracker. You can also open it from the pause menu and close it with Esc or B. No controller shortcut is set by default because L+R plays the ocarina. Choose one on the Keybinds page."
-
-[[settings]]
-id = "trackerPopOut"
-type = "toggle"
-label = "Display · Tracker: a pop-out box"
-default = false
-store = "options"
-help = "Both values (experimental). Show a button to move the tracker to its own window. The pop-out stays above other windows, including on a second monitor."
-
-[[settings]]
-id = "seed"
-type = "number"
-label = "Logic · Seed"
-min = 0
-max = 2147483647
-step = 1
-default = 1
-store = "options"
-help = "Seed number (tested). Change the number last, then restart once. Choose your settings first. Start a new game for the new seed."
-
-[[settings]]
-id = "preset"
-type = "choice"
-label = "Next seed · Preset"
-options = ["Custom", "Beginner", "Standard", "Everything", "Default"]
-default = 0
-store = "options"
-help = "Choose Custom to edit your remembered settings. Default turns Comfort off. Beginner, Standard and Everything turn it on. Default turns off the shuffle options, including No Logic, Scrubs and Shuffle Master Sword. It uses the experimental Closed Door. Beginner, Standard and Everything use Song of Time and shuffle the Master Sword. Choose your settings before changing the seed number. Beginner opens the forest and fills bags and wallets. Standard opens the forest, boosts ammo and shuffles Scrubs. Everything adds hints, chest sizes, key rings, mixed entrances and shuffled bosses. No Logic stays independent outside Default."
-
-[[settings]]
-id = "noLogic"
-type = "toggle"
-label = "Logic · No Logic"
-default = false
-store = "options"
-help = "Both values (experimental). Unrestricted shuffling can make a seed unbeatable. An item can be locked behind itself. Existing seeds keep their original mode. All enabled rewards can go anywhere."
-
-[[settings]]
-id = "ammoPickups"
-type = "choice"
-label = "Comfort · Ammo pickups"
-options = ["Normal", "At least five", "Fill bag"]
-default = 0
-store = "options"
-help = "All choices (experimental). Choose how much ammo each pickup gives. Choose this before changing the seed number."
-
-[[settings]]
-id = "rupeeFill"
-type = "toggle"
-label = "Comfort · Rupees fill wallet"
-default = false
-store = "options"
-help = "Both values (experimental). Fill your wallet when you collect rupees. Choose this before changing the seed number."
-
-[[settings]]
-id = "infiniteAmmo"
-type = "toggle"
-label = "Comfort · Infinite ammo"
-default = false
-store = "options"
-help = "Both values (experimental). Use ammo without running out. Choose this before changing the seed number."
-
-[[settings]]
-id = "seedHints"
-type = "toggle"
-label = "Comfort · Gossip Stone hints"
-default = false
-store = "options"
-help = "Both values (experimental). Get hints about this seed from Gossip Stones. Choose this before changing the seed number."
-
-[[settings]]
-id = "chestSizes"
-type = "toggle"
-label = "Comfort · Chest sizes match rewards"
-default = false
-store = "options"
-help = "Both values (experimental). Use chest size to hint at the reward inside. Choose this before changing the seed number."
-
-[[settings]]
-id = "dungeonKeys"
-type = "choice"
-label = "Dungeons · Dungeon keys"
-options = ["Anywhere (single keys)", "Anywhere (key rings)", "Original chests"]
-default = 0
-store = "options"
-help = "All choices (experimental). Choose where small keys appear. A ring gives all the small keys for one dungeon."
-
-[[settings]]
-id = "bossKeys"
-type = "choice"
-label = "Dungeons · Boss Keys"
-options = ["Original chest", "Anywhere"]
-default = 1
-store = "options"
-help = "All choices (experimental). Choose where Boss Keys appear. This is independent of small keys."
-
-[[settings]]
-id = "mapsCompasses"
-type = "choice"
-label = "Dungeons · Maps and compasses"
-options = ["Original chests", "Anywhere", "Given at start"]
-default = 2
-store = "options"
-help = "All choices (experimental). Choose where to find dungeon maps and compasses."
-
-[[settings]]
-id = "dungeonEntrances"
-type = "choice"
-label = "Dungeons · Dungeon entrances"
-options = ["Original", "Adult only", "Child only", "Both (separate)", "Mixed"]
-default = 0
-store = "options"
-help = "All choices (experimental). Choose which dungeon entrances can swap. Mixed includes Dodongo's Cavern with adult dungeons. No Logic removes age restrictions. An entrance can still lead to its original dungeon."
-
-[[settings]]
-id = "shuffleBosses"
-type = "toggle"
-label = "Dungeons · Shuffle bosses"
-default = false
-store = "options"
-help = "Both values (tested). Shuffle boss rooms separately from dungeon entrances."
-
-[[settings]]
-id = "shopPrices"
-type = "choice"
-label = "Items · Shop prices"
-options = ["Low", "Any", "Affordable", "Off"]
-default = 3
-store = "options"
-help = "Prices for shuffled shelves (experimental). Low favors cheaper items. Any uses the full range. Affordable costs at most 10 rupees. Off keeps all original shelves, including the shield."
-
-[[settings]]
-id = "everyShelf"
-type = "toggle"
-label = "Items · Shuffle every shop shelf"
-default = false
-store = "options"
-help = "Both values (experimental). Choose how many shelves are shuffled. Off shuffles four per shop. The shield has its own setting."
-
-[[settings]]
-id = "eitherAgeSwords"
-type = "toggle"
-label = "Items · Either age's swords"
-default = true
-store = "options"
-help = "Both values (experimental). Off: each sword only for its own age; moves no item."
-
-[[settings]]
-id = "shuffleQuests"
-type = "toggle"
-label = "Items · Quest Rewards"
-default = false
-store = "options"
-help = "Both values (experimental). Off keeps original quest rewards, including Light Arrows. The Kakariko gate setting still controls Zelda’s Letter."
-
-[[settings]]
-id = "shuffleLightArrows"
-type = "toggle"
-label = "Items · Shuffle Light Arrows"
-default = false
-store = "options"
-help = "Both values (experimental). Requires Quest Rewards. Off keeps them with Zelda."
-
-[[settings]]
-id = "castleGuards"
-type = "toggle"
-label = "World · Castle guards let Link pass"
-default = false
-store = "options"
-help = "Both values (experimental). Guards return to their posts when they see Link. Off restores the usual castle sneak."
-
-[[settings]]
-id = "requireLetter"
-type = "toggle"
-label = "World · Kakariko gate requires letter"
-default = true
-store = "options"
-help = "Both values (experimental). Show the shuffled letter to the guard. Off opens the gate and leaves the letter with Zelda."
-
-[[settings]]
-id = "openDeku"
-type = "toggle"
-label = "World · Open Deku Tree"
-default = false
-store = "options"
-help = "Both values (experimental). Move Mido aside from the start. Turn off to show Mido the Kokiri Sword and Deku Shield. The forest exit has its own setting."
-
-[[settings]]
-id = "shuffleSwordShield"
-type = "toggle"
-label = "Items · Shuffle sword and shield"
-default = false
-store = "options"
-help = "Both values (experimental). Shuffle the Kokiri Sword and Deku Shield. Off keeps the sword in its chest and the shield in its shop. Open Deku Tree controls Mido."
-
-[[settings]]
-id = "soilWithoutBugs"
-type = "toggle"
-label = "World · Soil Skulltulas without bugs"
-default = false
-store = "options"
-help = "Both values (experimental). A bottle alone brings out soil Skulltulas. Return after getting a bottle. Turn off to release bugs on the soil. Default keeps this off. Beginner, Standard and Everything turn it on."
-
-[[settings]]
-id = "skulltulasByDay"
-type = "toggle"
-label = "World · Skulltulas in daytime"
-default = false
-store = "options"
-help = "Both choices (experimental). Let night-only Gold Skulltulas appear by day too. Off restores their usual hours and needs a fresh preparation. Default keeps this off. Beginner, Standard and Everything turn it on."
-
-[[settings]]
-id = "goldSkulltulas"
-type = "choice"
-label = "Items · Shuffle Gold Skulltulas"
-options = ["Off", "Dungeons only", "Overworld only", "All"]
-default = 0
-store = "options"
-help = "All choices (experimental). Choose which Gold Skulltulas give shuffled rewards. The rest give tokens that count toward rewards but stay off the tracker list. Default uses Off. Beginner, Standard and Everything use All."
-
-[[settings]]
-id = "shuffleHearts"
-type = "toggle"
-label = "Items · Shuffle Heart Pieces and boss containers"
-default = false
-store = "options"
-help = "Both choices (experimental). Shuffle loose Heart Pieces and boss Heart Containers. Turn off to leave both in place. Chests, shops and quest rewards use their own settings. Default keeps this off. Beginner, Standard and Everything turn it on."
-
-[[settings]]
-id = "shuffleSongs"
-type = "toggle"
-label = "Items · Shuffle songs"
-default = true
-store = "options"
-help = "Both choices (experimental). Shuffle songs anywhere. Turn off to keep the original lessons. Choose Closed or Open for the Door of Time when songs are not shuffled. Default keeps them in their original places. The other named presets shuffle them."
-
-[[settings]]
-id = "shuffleOcarinas"
-type = "toggle"
-label = "Items · Shuffle ocarinas"
-default = true
-store = "options"
-help = "Both choices (experimental). Shuffle both ocarinas independently of songs. Turn off to keep both at their original locations. Default keeps both in place. The other named presets shuffle them."
-
-[[settings]]
-id = "shuffleMasterSword"
-type = "toggle"
-label = "Items · Shuffle Master Sword"
-default = false
-store = "options"
-help = "Both choices (experimental). Put the sword in the pool and a reward at the pedestal. Turn this off to get the sword on the first pull. In Closed tests the story always gives the sword on the first pull, plus the pedestal reward when shuffled."
-
-[[settings]]
-id = "doorOfTime"
-type = "choice"
-label = "World · Door of Time"
-options = ["Closed", "Open", "Song of Time"]
-default = 0
-store = "options"
-help = "All choices (experimental). Closed follows the original story. Open starts with the door open. Song of Time needs the song and either ocarina, without the stones."
-
-[[settings]]
-id = "openForest"
-type = "toggle"
-label = "World · Open Forest"
-default = false
-store = "options"
-help = "Both values (experimental). Leave the forest before clearing the Deku Tree. With this off, clear the Deku Tree to leave. Open Deku Tree controls whether Mido blocks the entrance. With this off and ordinary logic, the tree entrance and child bosses stay in place. No Logic can strand you in the forest."
-
-[[settings]]
-id = "skipOpening"
-type = "toggle"
-label = "Comfort · Skip the opening"
-default = false
-store = "options"
-help = "Both choices (experimental). Skip the two opening scenes on a new save."
-
-[[settings]]
-id = "fastPush"
-type = "toggle"
-label = "Comfort · Faster block pushing"
-default = false
-store = "options"
-help = "Both choices (experimental). Move pushable blocks faster."
-
-[[settings]]
-id = "fastCrawl"
-type = "toggle"
-label = "Comfort · Faster crawling"
-default = false
-store = "options"
-help = "Both choices (experimental). Crawl through tunnels faster."
-
-[[settings]]
-id = "fastSkullKid"
-type = "toggle"
-label = "Comfort · Faster Skull Kid game"
-default = false
-store = "options"
-help = "Both choices (experimental). Shorten the Skull Kid music game."
-
-[[settings]]
-id = "anyFish"
-type = "toggle"
-label = "Comfort · Any fish wins"
-default = false
-store = "options"
-help = "Both choices (experimental). Accept any fish size for the fishing prize."
-
-[[settings]]
-id = "archeryWins"
-type = "toggle"
-label = "Comfort · Archery games won"
-default = false
-store = "options"
-help = "Both choices (experimental). Ease the gallery, horseback archery and bowling games."
-
-[[settings]]
-id = "houseHints"
-type = "toggle"
-label = "Comfort · Skulltula House hints"
-default = false
-store = "options"
-help = "Both choices (experimental). Hint at the rewards in the Skulltula House."
-
-[[settings]]
-id = "startRupees"
-type = "toggle"
-label = "Comfort · Start with 200 rupees"
-default = false
-store = "options"
-help = "Both choices (experimental). Begin a new game with 200 rupees."
-
-[[settings]]
-id = "freeScarecrow"
-type = "toggle"
-label = "Comfort · Free Scarecrow's Song"
-default = false
-store = "options"
-help = "Both choices (experimental). Make Pierre available without recording a song. When off, record it at Lake Hylia as a child and play it back there as an adult. The tracker checks your gear, not the recording."
-
-[[settings]]
-id = "scrubs"
-type = "choice"
-label = "Items · Scrubs"
-options = ["Off", "Normal", "Cheap"]
-default = 0
-store = "options"
-help = "All choices (experimental). Shuffle Scrub sales at normal prices or 10 rupees each. Off keeps the original sales."
-
-[[settings]]
-id = "resetSeedOptions"
-type = "toggle"
-label = "Logic · Restore defaults for next seed"
-default = false
-store = "options"
-help = "Reset (experimental). Select Default at the next start. Your Custom choices, seed number and display settings stay the same."
-
-[[settings]]
-id = "health_bars"
-type = "toggle"
-label = "Display · Health bars"
-default = false
-store = "options"
-help = "Both values (experimental). Show health for enemies you hit and for bosses. Enemy bars fade after a few seconds. Boss health stays at the bottom of the screen."
-
-[[settings]]
-id = "boss_health"
-type = "choice"
-label = "Display · Boss health"
-options = ["Bar", "Hearts"]
-default = 0
-store = "options"
-help = "All choices (experimental). Show boss health as a bar or hearts. Each heart represents four health points. This applies when Health bars are on."
-
-[[settings]]
-id = "damage_numbers"
-type = "toggle"
-label = "Display · Damage numbers"
-default = false
-store = "options"
-help = "Both values (experimental). Show damage above enemies you hit. Four points equal one heart. A gold number marks the final hit."
-
-[[settings]]
-id = "readMaps"
-type = "toggle"
-label = "Display · Read the game's maps again"
-default = false
-store = "options"
-help = "Both values (experimental). Refresh map data for the next seed. Use this after adding or removing a mod that changes maps. It turns itself off."
+help = "Opens or closes the tracker. It is also on the pause menu, and Esc or B closes it. With the pop-out box on, use this key to close it. No controller button by default, as L+R plays the ocarina: set one in the launcher."
+group = "Controls"
 
 [[settings]]
 id = "maps"
@@ -430,6 +883,8 @@ maxLength = 1024
 default = ""
 store = "options"
 help = "Until the seed maker's own check list lands: the maps whose chests take part, by name, comma between. Empty: the map Link is in when play starts."
+group = "Tests"
+developer = true
 
 [[settings]]
 id = "pins"
@@ -439,6 +894,8 @@ maxLength = 1024
 default = ""
 store = "options"
 help = "Tests only: placement id=item, semicolon between: the seed's item for that chest, over the seed maker's; a shop shelf <shop>_<place>=item[@price] (kokiri_4=Item_Boomerang@11)."
+group = "Tests"
+developer = true
 
 [[settings]]
 id = "giftsHere"
@@ -448,6 +905,8 @@ maxLength = 512
 default = ""
 store = "options"
 help = "Tests only: gift keys, comma between, whose rules are set in whatever map Link is in."
+group = "Tests"
+developer = true
 
 [[settings]]
 id = "standIn"
@@ -456,6 +915,8 @@ label = "Stand-in seed maker (tests)"
 default = false
 store = "options"
 help = "Tests only: the stand-in (no logic, the chests of the maps read) over the real seed maker."
+group = "Tests"
+developer = true
 
 [[settings]]
 id = "trust"
@@ -464,6 +925,8 @@ label = "Play a seed the check can't see (tests)"
 default = false
 store = "options"
 help = "Tests only: a fake game applies no content, so the check after a restart finds none of the seed; this plays it anyway."
+group = "Tests"
+developer = true
 
 [[settings]]
 id = "noShops"
@@ -472,6 +935,8 @@ label = "Seeds without their shops (tests)"
 default = false
 store = "options"
 help = "Tests only: a fake game has none of the shops' files, so a seed with shops can't be made there; this leaves its shelves as the game has them."
+group = "Tests"
+developer = true
 
 [[settings]]
 id = "noDoors"
@@ -480,15 +945,41 @@ label = "Seeds without their doors (tests)"
 default = false
 store = "options"
 help = "Tests only: a fake game has none of the dungeons' doors, boss rooms or Jabu-Jabu's flags, so a seed that moves them can't be made there; this leaves them as the game has them."
+group = "Tests"
+developer = true
+
+[[settings]]
+id = "seedPickTest"
+type = "text"
+label = "Seed number picks (tests)"
+maxLength = 64
+default = ""
+store = "options"
+help = "Tests only: the draws (0 to 1, comma between) the Seed number's Random pick uses in turn, before the game's own."
+group = "Tests"
+developer = true
+
+[[settings]]
+id = "saveFolderTest"
+type = "text"
+label = "Save folder played in (tests)"
+maxLength = 80
+default = ""
+store = "options"
+help = "Tests only: a fake game keeps no saves folder, so this says which one the start plays in: own (the player's own saves), other (another mod's), base (the mod's, no seed's), or a seed's folder by its name; none, no folders at all (a fake game under a real Longshot's name). With ! after it, no other can be chosen. With another mod's name and + before it, the folder is of both (another mod with saves of its own is on)."
+group = "Tests"
+developer = true
 
 [[settings]]
 id = "makeFault"
 type = "text"
 label = "A fault in the make step (tests)"
-maxLength = 16
+maxLength = 48
 default = ""
 store = "options"
-help = "Tests only: throw (the make step throws at the shops) or stall (it waits there for ever, as a job cut by a fault; the watch gives up after 2 s)."
+help = "Tests only: throw (the make step throws at the shops) or stall (it waits there for ever, as a job cut by a fault; the watch gives up after 2 s). For the check at the start: refuse, stall or slow, then the step (chests or flags) or how the file or map it reads begins, and how many times."
+group = "Tests"
+developer = true
 
 [[settings]]
 id = "failTries"
@@ -498,6 +989,8 @@ maxLength = 64
 default = ""
 store = "options"
 help = "Tests only: place()'s first tries made to fail, by arrangement, as k:n,... (400: that arrangement fails)."
+group = "Tests"
+developer = true
 
 [[settings]]
 id = "play"
@@ -506,6 +999,8 @@ label = "Play test (tests)"
 default = false
 store = "options"
 help = "Tests only: the real-game test opens chests and takes gifts of the seed in force."
+group = "Tests"
+developer = true
 
 [[settings]]
 id = "buyDrive"
@@ -514,6 +1009,8 @@ label = "Buy drive (tests)"
 default = false
 store = "options"
 help = "Tests only: with the seed in force, Link put at the Kokiri shop's counter for test/buy.test.ts to buy the pinned shelves (another item, then two Heart Containers), pictures of the hearts taken."
+group = "Tests"
+developer = true
 
 [[settings]]
 id = "cwDrive"
@@ -522,6 +1019,8 @@ label = "Clock and wheel drive (tests)"
 default = false
 store = "options"
 help = "Tests only: with the seed in force, a new game's young Link given one item then a second (the wheel, bug 57) and put in Hyrule Field while the clock runs (bug 58), for test/cw.test.ts."
+group = "Tests"
+developer = true
 
 [[settings]]
 id = "cwClockSeconds"
@@ -532,6 +1031,8 @@ min = 30
 max = 3600
 store = "options"
 help = "Tests only: how long the clock drive waits in Hyrule Field for the clock to pass 15:00, in seconds."
+group = "Tests"
+developer = true
 
 [[settings]]
 id = "dropsDrive"
@@ -540,6 +1041,8 @@ label = "Drops test (tests)"
 default = false
 store = "options"
 help = "Tests only: the real-game test of stage B kills a Gold Skulltula of the seed and takes its drop, and takes a lying piece."
+group = "Tests"
+developer = true
 
 [[settings]]
 id = "fixDrive"
@@ -548,6 +1051,8 @@ label = "Fix drives (tests)"
 default = ""
 store = "options"
 help = "Tests only: the real-game test of the fixes drives these, one of door (the Door of Time and Sheik) or chu (the Bombchu Shop)."
+group = "Tests"
+developer = true
 
 [[settings]]
 id = "healthDrive"
@@ -556,6 +1061,8 @@ label = "Health drive (tests)"
 default = false
 store = "options"
 help = "Tests only: the real-game test of the health bars and damage numbers makes a Deku Baba, a pot and a rock before Link and swings at them (test/health.test.ts)."
+group = "Tests"
+developer = true
 
 [[settings]]
 id = "doorDrive"
@@ -564,6 +1071,8 @@ label = "Door drives (tests)"
 default = ""
 store = "options"
 help = "Tests only: the real-game test of the doors and boss rooms (stage F) drives them when set."
+group = "Tests"
+developer = true
 
 [[settings]]
 id = "trackerShots"
@@ -573,6 +1082,8 @@ maxLength = 64
 default = ""
 store = "options"
 help = "Tests only: in play, the tracker window opened as asked (open, all, left, in, holds, map, items, hints, background: once the Map pictures are made in the background, with the frame times; cycle: each area with a picture shown 8 s; perf: fps closed and on the Market's and Hyrule Field's close-ups; goall: Go there to every check, young then adult, where Link lands logged; comma between), for a game run's pictures."
+group = "Tests"
+developer = true
 
 [[settings]]
 id = "showPlan"
@@ -580,6 +1091,23 @@ type = "toggle"
 label = "Show the seed's stored parts"
 default = false
 help = "The seed made by the mod, kept for the next start. Leave them as they are."
+group = "Tests"
+developer = true
+
+# Written by the mod only (main.ts pickSeed): the Seed number it picked for Random, so a change of settings picks a new
+# one; a number the player typed or pasted differs from it and is never picked again.
+[[settings]]
+id = "seedPicked"
+type = "number"
+label = "Seed number picked by the mod"
+min = 0
+max = 2147483647
+step = 1
+default = 0
+shownIf = "showPlan"
+help = "Written by the mod. The Seed number it picked for Random. Leave it alone."
+group = "Tests"
+developer = true
 
 [[settings]]
 id = "plan0"
@@ -591,6 +1119,8 @@ default = ""
 restart = true
 shownIf = "showPlan"
 help = "Written by the mod, its text kept out of sight. Leave it alone: typing here would break the seed."
+group = "Tests"
+developer = true
 
 [[settings]]
 id = "plan1"
@@ -602,6 +1132,8 @@ default = ""
 restart = true
 shownIf = "showPlan"
 help = "Written by the mod, its text kept out of sight. Leave it alone: typing here would break the seed."
+group = "Tests"
+developer = true
 
 [[settings]]
 id = "plan2"
@@ -613,6 +1145,8 @@ default = ""
 restart = true
 shownIf = "showPlan"
 help = "Written by the mod, its text kept out of sight. Leave it alone: typing here would break the seed."
+group = "Tests"
+developer = true
 
 [[settings]]
 id = "plan3"
@@ -624,6 +1158,8 @@ default = ""
 restart = true
 shownIf = "showPlan"
 help = "Written by the mod, its text kept out of sight. Leave it alone: typing here would break the seed."
+group = "Tests"
+developer = true
 
 [[settings]]
 id = "plan4"
@@ -635,6 +1171,8 @@ default = ""
 restart = true
 shownIf = "showPlan"
 help = "Written by the mod, its text kept out of sight. Leave it alone: typing here would break the seed."
+group = "Tests"
+developer = true
 
 [[settings]]
 id = "plan5"
@@ -646,6 +1184,8 @@ default = ""
 restart = true
 shownIf = "showPlan"
 help = "Written by the mod, its text kept out of sight. Leave it alone: typing here would break the seed."
+group = "Tests"
+developer = true
 
 [[settings]]
 id = "plan6"
@@ -657,6 +1197,8 @@ default = ""
 restart = true
 shownIf = "showPlan"
 help = "Written by the mod, its text kept out of sight. Leave it alone: typing here would break the seed."
+group = "Tests"
+developer = true
 
 [[settings]]
 id = "plan7"
@@ -668,6 +1210,8 @@ default = ""
 restart = true
 shownIf = "showPlan"
 help = "Written by the mod, its text kept out of sight. Leave it alone: typing here would break the seed."
+group = "Tests"
+developer = true
 
 [[settings]]
 id = "plan8"
@@ -679,6 +1223,8 @@ default = ""
 restart = true
 shownIf = "showPlan"
 help = "Written by the mod, its text kept out of sight. Leave it alone: typing here would break the seed."
+group = "Tests"
+developer = true
 
 [[settings]]
 id = "plan9"
@@ -690,6 +1236,8 @@ default = ""
 restart = true
 shownIf = "showPlan"
 help = "Written by the mod, its text kept out of sight. Leave it alone: typing here would break the seed."
+group = "Tests"
+developer = true
 
 [[settings]]
 id = "plan10"
@@ -701,6 +1249,8 @@ default = ""
 restart = true
 shownIf = "showPlan"
 help = "Written by the mod, its text kept out of sight. Leave it alone: typing here would break the seed."
+group = "Tests"
+developer = true
 
 [[settings]]
 id = "plan11"
@@ -712,6 +1262,8 @@ default = ""
 restart = true
 shownIf = "showPlan"
 help = "Written by the mod, its text kept out of sight. Leave it alone: typing here would break the seed."
+group = "Tests"
+developer = true
 
 [[settings]]
 id = "plan12"
@@ -723,6 +1275,8 @@ default = ""
 restart = true
 shownIf = "showPlan"
 help = "Written by the mod, its text kept out of sight. Leave it alone: typing here would break the seed."
+group = "Tests"
+developer = true
 
 [[settings]]
 id = "plan13"
@@ -734,6 +1288,8 @@ default = ""
 restart = true
 shownIf = "showPlan"
 help = "Written by the mod, its text kept out of sight. Leave it alone: typing here would break the seed."
+group = "Tests"
+developer = true
 
 [[settings]]
 id = "plan14"
@@ -745,6 +1301,8 @@ default = ""
 restart = true
 shownIf = "showPlan"
 help = "Written by the mod, its text kept out of sight. Leave it alone: typing here would break the seed."
+group = "Tests"
+developer = true
 
 [[settings]]
 id = "plan15"
@@ -756,6 +1314,8 @@ default = ""
 restart = true
 shownIf = "showPlan"
 help = "Written by the mod, its text kept out of sight. Leave it alone: typing here would break the seed."
+group = "Tests"
+developer = true
 
 [[settings]]
 id = "plan16"
@@ -767,6 +1327,8 @@ default = ""
 restart = true
 shownIf = "showPlan"
 help = "Written by the mod, its text kept out of sight. Leave it alone: typing here would break the seed."
+group = "Tests"
+developer = true
 
 [[settings]]
 id = "plan17"
@@ -778,6 +1340,8 @@ default = ""
 restart = true
 shownIf = "showPlan"
 help = "Written by the mod, its text kept out of sight. Leave it alone: typing here would break the seed."
+group = "Tests"
+developer = true
 
 [[settings]]
 id = "plan18"
@@ -789,6 +1353,8 @@ default = ""
 restart = true
 shownIf = "showPlan"
 help = "Written by the mod, its text kept out of sight. Leave it alone: typing here would break the seed."
+group = "Tests"
+developer = true
 
 [[settings]]
 id = "plan19"
@@ -800,3 +1366,72 @@ default = ""
 restart = true
 shownIf = "showPlan"
 help = "Written by the mod, its text kept out of sight. Leave it alone: typing here would break the seed."
+group = "Tests"
+developer = true
+
+# (src/potsback.ts: the pots' marks in the game's list, found by the entry for the content module: two rows)
+[[settings]]
+id = "potPlaces"
+type = "text"
+label = "Pots' marks, part 1 (made by the mod)"
+maxLength = 4096
+secret = true
+default = ""
+restart = true
+shownIf = "showPlan"
+help = "Written by the mod, its text kept out of sight. Leave it alone."
+group = "Tests"
+developer = true
+
+[[settings]]
+id = "potPlaces2"
+type = "text"
+label = "Pots' marks, part 2 (made by the mod)"
+maxLength = 4096
+secret = true
+default = ""
+restart = true
+shownIf = "showPlan"
+help = "Written by the mod, its text kept out of sight. Leave it alone."
+group = "Tests"
+developer = true
+
+# (src/potpairs.ts: the pots' numbers in the game's map files, found by the entry for the content module: three rows)
+[[settings]]
+id = "potPairs"
+type = "text"
+label = "Pots' places, part 1 (made by the mod)"
+maxLength = 4096
+secret = true
+default = ""
+restart = true
+shownIf = "showPlan"
+help = "Written by the mod, its text kept out of sight. Leave it alone."
+group = "Tests"
+developer = true
+
+[[settings]]
+id = "potPairs2"
+type = "text"
+label = "Pots' places, part 2 (made by the mod)"
+maxLength = 4096
+secret = true
+default = ""
+restart = true
+shownIf = "showPlan"
+help = "Written by the mod, its text kept out of sight. Leave it alone."
+group = "Tests"
+developer = true
+
+[[settings]]
+id = "potPairs3"
+type = "text"
+label = "Pots' places, part 3 (made by the mod)"
+maxLength = 4096
+secret = true
+default = ""
+restart = true
+shownIf = "showPlan"
+help = "Written by the mod, its text kept out of sight. Leave it alone."
+group = "Tests"
+developer = true

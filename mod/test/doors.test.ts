@@ -2,15 +2,18 @@
 // flows (no game data: the seed maker's consts name the maps and doors, their Dynamics and the flows' events are made
 // up here). What the real game's files give is tools/diff_doors.py's (the plan against Python's files, 22 seeds).
 
-import type { Tests } from "longshot/testing";
-import { PlanBuilder, declarations, fromParts, toParts } from "../src/plan.ts";
+import type { FakeGame, Tests } from "longshot/testing";
+import { SAID, keepSeed } from "./seedinforce.ts";
+import { PARTS, PlanBuilder, declarations, fromParts, toParts, type Plan } from "../src/plan.ts";
+import { FP } from "../src/fp.ts";
 import log from "longshot/log";
 import tables from "../data/tables.json" with { type: "json" };
 import type { Flow, FlowEvent } from "../src/evflread.ts";
 import {
-  BOSS_ROOMS_FLAG, HOSTS, bossEvent, doorConsts, doorDeclarations, doorStartFlags, doorsPlan, expandDoors, doorsToRead, factsToRead, inDungeon,
-  mapOf, outFile, placementPatches, sentHere, unapplied, type DoorsSeed, type Place,
+  BOSS_ROOMS_FLAG, HOSTS, WARPS, bossEvent, doorConsts, doorDeclarations, doorStartFlags, doorsPlan, expandDoors, doorsToRead, factsToRead, inDungeon,
+  mapOf, outFile, placementPatches, sentHere, unapplied, type DoorsPlan, type DoorsSeed, type Place,
 } from "../src/doors.ts";
+import { countedAsDeclared } from "./served.ts";
 
 const K = doorConsts((tables as { consts: Record<string, unknown> }).consts);
 const DUNGEONS = Object.keys(K.doors).sort();
@@ -52,6 +55,12 @@ const bossFlow = (): Flow => flow([
     params: { NextBanc: "GohmaStage", NextStartPos: "Start", IsWaitEnd: true, NextPosition: [0, 0, 0], NextStartRot: [0, 0, 0], FadePattern: 0, BootEventName: "Rematch" } }),
   ev("Asked", { kind: 1, actor: "GameDataActor", does: "EventQueryIsGameDataBool", cases: new Map([[0, "Change"], [1, "Change"]]) }),
 ], [...Object.values(HOSTS).map((h) => [h, `First_${h}`] as [string, string]), ["Other", "Asked"]]);
+/** the blue warps' flow: each room's warp's entry and first event (the game's entries: written out in bossrooms.test.ts) */
+const warpFlow = (): Flow => flow([
+  ...Object.keys(WARPS).map((d) => ev(`Warp_${d}`, { actor: "EventSystemActor", does: "Wait" })),
+  ev("Out", { actor: "GameSystemActor", does: "EventReserveBancChange", params: { NextBanc: "Outside", NextStartPos: "Front", BootEventName: "Complete" } }),
+  ev("Told", { kind: 1, actor: "GameDataActor", does: "EventQueryIsGameDataBool", cases: new Map([[0, "Out"], [1, "Out"]]) }),
+], [...Object.keys(WARPS).map((d) => [WARPS[d][0], `Warp_${d}`] as [string, string]), ["Elsewhere", "Told"]]);
 /** the same as served with a seed in force: this mod's two checks before each host's first event */
 function servedBossFlow(): Flow {
   const f = bossFlow(), events = [...f.events], entries = new Map(f.entries);
@@ -80,13 +89,210 @@ function seed(): DoorsSeed {
   return { behind, fights, flag: "HavePlayedGetEvent.Test_Flag", k: K };
 }
 
+// Bug 291: the game's table of start points, by map (Banc/BancBasedResource/StartPos): the names are the game's, read
+// 2026-12-24, the numbers made up. A way out names the map for Link's age and one point for both ages; at a point the map
+// lacks he stands at the map's unnamed one.
+const STARTS = "Banc/BancBasedResource/StartPos.byml.zs";
+const FROM_DOMAIN = "ZoraFountain_FromZoraDomain", MOUTH = "ZoraFountain_FromInsideJabuJabuBelly", ICE = "ZoraFountain_FromIceCavern";
+const ICE_BACK = `${ICE}_Backdoor`, FOUNTAIN = { child: "ZoraFountain_Child", adult: "ZoraFountain_Adult" } as const;
+type Starts = Record<string, Record<string, { Rot: number[]; Trans: number[] }>>;
+function starts(): Starts {
+  let n = 0;
+  const of = (...names: string[]) => Object.fromEntries(names.map((name) => [name, { Rot: [0, ++n + 0.5, 0], Trans: [n + 0.25, 100.5, -n - 0.25] }]));
+  return {
+    IceCavern: of("", "EntrancePos", "IceCavern_FromZoraFountain", "IceCavern_FromZoraFountain_Backdoor"),
+    [FOUNTAIN.adult]: of("", "EntrancePos", ICE, ICE_BACK, `${ICE_BACK}_Air`, FROM_DOMAIN),
+    [FOUNTAIN.child]: of("", "ClearJabuJabu", "EntrancePos", MOUTH, FROM_DOMAIN),
+  };
+}
+/** The table with the content module's patches of it, applied as Longshot does (a copy of what is there to a new key);
+ *  an op Longshot would leave out, or any other kind, fails the test. */
+function startsServed(game: FakeGame): Starts {
+  const table = starts();
+  for (const o of Object.values(game.content?.outputs ?? {}) as { target?: string; ops?: { op: string; path: string; from?: string }[] }[]) {
+    if (typeof o !== "object" || o.target !== STARTS) continue;
+    for (const { op, path, from, ...rest } of o.ops ?? []) {
+      const [map, name, ...deeper] = path.split("/"), [fromMap, fromName] = (from ?? "").split("/");
+      const copied = table[fromMap]?.[fromName];
+      if (op !== "add" || deeper.length || !table[map] || table[map][name] || !copied || Object.keys(rest).length) throw new Error(`not applied: ${JSON.stringify({ op, path, from, ...rest })}`);
+      table[map][name] = { Rot: [...copied.Rot], Trans: [...copied.Trans] };
+    }
+  }
+  return table;
+}
+// What brings the picture back is the way out's arrival scene, and the game's flow for leaving (Dm_SY_BancChangeGo) asks for
+// it with a STARTER: the actor named like the arrival point (EventStarterName = NextStartPos), one of the kind below. With
+// none there the scene never plays: black, and Link frozen (seen in the game 2026-12-25, with the points above served:
+// adult out of the mouth, child out of the Ice Cavern, child out of a mouth never opened; good with the mouth's flag set).
+// WHAT THESE TESTS CANNOT SHOW: they count actors by name and share the cure's belief that a bare actor of this kind, kept by a
+// condition, starts the scene. How the game picks the starter is in its code, not in a file: only a run in the game shows it.
+// (mod/tools/test_door_landings.py asks the game's files for the nearest: bare ones that its own flows name as starter.)
+const STARTER = "FieldAndDungeonEntranceEventRequestActor", MOUTH_OPEN = "JabJabOpenedMouth", FISH = "GaveFishToJabJab";
+/** The two flags as Link leaves the belly. The swallow sets the fish's alone, just before its own map change; the mouth's
+ *  is set by Jabu-Jabu himself, with the fish's on and Link before his mouth: out in the fountain. In the run of 2026-12-25
+ *  the save made in the belly had 0 and 1, and his first way out was good: the game's door came a moment after Link. */
+const LEAVING = [{ said: "never swallowed", opened: false, fish: false }, { said: "swallowed, the first way out", opened: false, fish: true },
+  { said: "swallowed and out before", opened: true, fish: true }] as const;
+type Leaving = { opened: boolean; fish: boolean };
+interface Starter { name: string; there: (f: Leaving) => boolean; own: boolean }
+const always = (): boolean => true;
+/** The fountain's own starters: its doors, the names the game's. The mouth's is made by his logic under the mouth's flag,
+ *  which he sets himself at once where the fish's is on. */
+const ownStarters = (): Record<"child" | "adult", Starter[]> => ({
+  child: [{ name: FROM_DOMAIN, there: always, own: true }, { name: MOUTH, there: (f) => f.opened || f.fish, own: true }],
+  adult: [FROM_DOMAIN, ICE, ICE_BACK].map((name) => ({ name, there: always, own: true })),
+});
+interface Added { Gyaml?: string; Name?: string; Translate?: number[]; Dynamic?: Record<string, unknown>; Presence?: { FlagName: string; IsNegation: boolean; IsCheckLazy: boolean } }
+/** What the content module adds of that kind to the fountain's maps, by age */
+function addedStarters(game: FakeGame): { age: "child" | "adult"; hash: string; at: Added }[] {
+  const out: { age: "child" | "adult"; hash: string; at: Added }[] = [];
+  for (const o of Object.values(game.content?.outputs ?? {}) as { target?: string; placements?: { op: string; hash?: string; value?: Added }[] }[])
+    if (typeof o === "object") for (const op of o.placements ?? []) {
+      if (op.op !== "add" || op.value?.Gyaml !== STARTER) continue;
+      const m = /^Banc\/ZoraFountain\/ZoraFountain_(Child|Adult)_Dynamic\.bcett\.byml\.zs$/.exec(o.target ?? "");
+      if (!m) throw new Error(`a starter in another file: ${o.target}`);
+      out.push({ age: m[1] === "Child" ? "child" : "adult", hash: op.hash!, at: op.value });
+    }
+  return out;
+}
+/** A start of the game with `plan` in force (null: with no seed). */
+async function startWith(game: FakeGame, plan: Plan | null): Promise<void> {
+  const parts = plan ? toParts(plan) : [];
+  game.fresh();
+  for (let k = 0; k < PARTS; k++) game.setSetting(`plan${k}`, parts[k] ?? (k ? "" : "none"));
+  await game.frames(1);
+  if (game.content?.error) throw new Error(`the content module failed: ${game.content.error}`);
+  const said = plan ? "content: seed 101" : "content: no seed yet";
+  if (!game.logs.some((l) => l.text.startsWith(said))) throw new Error(`not said: ${said}: ${game.logs.map((l) => l.text).filter((t) => t.startsWith("content")).join(" // ")}`);
+}
+const madeWith = (dr: DoorsPlan | null): Plan => {
+  const pb = new PlanBuilder(101, "st", "mk");
+  pb.fp = FP;
+  pb.dr = dr;
+  return pb.build();
+};
+/** The seeds of the tests of bug 291: every dungeon behind its own door, and three moved (Jabu-Jabu's among them) */
+const seedsOut = (): [string, Plan][] => [["no door moved", madeWith(null)],
+  ["doors moved", madeWith(doorsPlan(seed(), { places: places(), bossFlow: bossFlow(), warpFlow: warpFlow(), jabuFlow: jabuFlow(), templateHasSubFlows: true }, ":RaceOn"))]];
+
 export default {
+  "bug 291: out of Jabu-Jabu's mouth and out of the Ice Cavern there is an arrival point for either age: the wrong age's is the door to Zora's Domain": {
+    fake: true, run: async (game, assert) => {
+      const own = starts();
+      await game.start();
+      for (const [seedName, plan] of seedsOut()) {
+        await startWith(game, plan);
+        const table = startsServed(game), black: string[] = [];
+        // (whatever dungeon stands behind the door: its way out has the door's own fields, the map by age and this point)
+        for (const age of ["child", "adult"] as const) for (const point of [MOUTH, ICE, ICE_BACK, `${ICE_BACK}_Air`]) {
+          const at = table[FOUNTAIN[age]][point], was = own[FOUNTAIN[age]][point];
+          if (!at) { black.push(`${age} at ${point}`); continue; }
+          assert.deepEqual(at, was ?? own[FOUNTAIN[age]][FROM_DOMAIN], `${seedName}: ${age} at ${point}: ${was ? "where he always arrived" : "at the door to Zora's Domain"}`);
+        }
+        assert.equal(black.length, 0, `${seedName}: no arrival point, a black screen: ${black.join(", ")}`);
+      }
+    },
+  },
+  "bug 291: out of Jabu-Jabu's mouth and out of the Ice Cavern the arrival scene has its one starter for either age: never swallowed, just swallowed, or out before": {
+    fake: true, run: async (game, assert) => {
+      await game.start();
+      for (const [seedName, plan] of seedsOut()) {
+        await startWith(game, plan);
+        const all = ownStarters(), added = addedStarters(game), black: string[] = [];
+        for (const { age, at } of added) {
+          const cond = at.Presence;
+          if (cond) assert.ok([MOUTH_OPEN, FISH].includes(cond.FlagName) && cond.IsCheckLazy === false, "under no other flag than Jabu-Jabu's two");
+          all[age].push({ name: at.Name ?? "", own: false, there: (f) => !cond || (cond.FlagName === FISH ? f.fish : f.opened) !== cond.IsNegation });
+        }
+        for (const age of ["child", "adult"] as const) for (const f of LEAVING) for (const point of [MOUTH, ICE, ICE_BACK, FROM_DOMAIN]) {
+          const there = all[age].filter((x) => x.name === point && x.there(f)), who = `${age} at ${point}, ${f.said}`;
+          if (!there.length) { black.push(who); continue; }
+          // (two: ours would start the scene and be taken away in the middle of it, as the mouth's flag comes on)
+          assert.equal(there.length, 1, `${seedName}: ${who}: one starter, no doubt which`);
+          // (where the game has its own, that one: nothing changes for the arrivals that were good)
+          assert.equal(there[0].own, ownStarters()[age].some((x) => x.name === point && x.there(f)), `${seedName}: ${who}: the game's own where it has one`);
+        }
+        assert.equal(black.length, 0, `${seedName}: no starter, no arrival scene, a black screen: ${black.join("; ")}`);
+      }
+    },
+  },
+  "bug 291: a run can read both flags of Jabu-Jabu in the log: as Link left, as he arrived, and each change after it": {
+    fake: true, run: async (game, assert) => {
+      keepSeed(game, 5);
+      await game.start();
+      const said = (): string[] => game.logs.map((l) => l.text).filter((t) => t.startsWith("fountain: "));
+      const set = (f: string, v: number): void => { game.setFlag(f, v, { kind: "bool" }); };
+      set(MOUTH_OPEN, 0); set(FISH, 0);
+      game.enterMap("InsideJabuJabuBelly", { age: "child" }); await game.frames(SAID);
+      set(FISH, 1); await game.frames(5);
+      assert.deepEqual(said(), [], "nothing outside the fountain");
+      game.setState({ mode: "loading" }); await game.frames(5);
+      game.enterMap(FOUNTAIN.child, { age: "child" }); await game.frames(5);
+      assert.equal(said().length, 1, "one line an arrival");
+      assert.ok(said()[0].includes(`left InsideJabuJabuBelly with ${MOUTH_OPEN}=0 ${FISH}=1`) && said()[0].includes(`arrived in ${FOUNTAIN.child} (child) with ${MOUTH_OPEN}=0 ${FISH}=1`), said()[0]);
+      set(MOUTH_OPEN, 1); await game.frames(5);
+      assert.equal(said().length, 2, "the change, once");
+      assert.ok(said()[1].includes(`now ${MOUTH_OPEN}=1 ${FISH}=1`), said()[1]);
+      await game.frames(60 * 40); set(MOUTH_OPEN, 0); await game.frames(5);
+      assert.equal(said().length, 2, "read for a short while alone");
+      game.setState({ mode: "loading" }); await game.frames(5);
+      game.enterMap(FOUNTAIN.adult, { age: "adult" }); await game.frames(5);
+      assert.equal(said().length, 3, "each arrival");
+      // (a save loaded where he stands is an arrival too, and the frames of a boss dream, when nothing may write, are read)
+      game.setState({ mode: "loading" }); await game.frames(5);
+      game.enterMap(FOUNTAIN.adult, { age: "adult" }); await game.frames(5);
+      assert.ok(said().length === 4 && said()[3].includes(`left ${FOUNTAIN.adult} with ${MOUTH_OPEN}=0 ${FISH}=1`), said().at(-1));
+      game.enterMap("DodongoStage", { age: "adult" }); await game.frames(5);
+      game.setState({ mode: "loading" }); await game.frames(5);
+      game.enterMap(FOUNTAIN.adult, { age: "adult" }); await game.frames(5);
+      assert.ok(said().length === 5 && said()[4].includes(`left DodongoStage with ${MOUTH_OPEN}=0 ${FISH}=1`), said().at(-1));
+      assert.deepEqual([game.flag(MOUTH_OPEN), game.flag(FISH)], [0, 1], "read, never written");
+      assert.deepEqual(game.faults, []);
+    },
+  },
+  "bug 291: the starters added lead nowhere, show on no map, each has a hash of its own, and are in no game without a seed": {
+    fake: true, run: async (game, assert) => {
+      await game.start();
+      for (const [seedName, plan] of seedsOut()) {
+        await startWith(game, plan);
+        const added = addedStarters(game);
+        assert.equal(added.length, 4, `${seedName}: the adult's one, the child's three`);
+        assert.equal(new Set(added.map((x) => x.hash)).size, 4);
+        for (const { hash, at } of added) {
+          assert.match(hash, /^0x[0-9a-f]{16}$/);
+          assert.deepEqual(at.Dynamic, { IsNoDisplayMapIcon: true }, "no way out of its own: the game's own bare starter, the last battle's, has this alone");
+          assert.equal(at.Translate?.length, 3);
+        }
+        const files = Object.values(game.content?.outputs ?? {}).filter((o) => typeof o === "object" && (o as { target?: string }).target && JSON.stringify(o).includes(STARTER));
+        assert.equal(files.length, 2, `${seedName}: one patch a map file`);
+        countedAsDeclared(game, assert);
+      }
+      await startWith(game, null);
+      assert.equal(JSON.stringify(game.content?.outputs ?? {}).includes(STARTER), false, "no seed: none added");
+    },
+  },
+  "bug 291: no point the game has is changed, one declaration, counted; with no seed the game's table is its own": {
+    fake: true, run: async (game, assert) => {
+      await game.start();
+      for (const [seedName, plan] of seedsOut()) {
+        await startWith(game, plan);
+        const table = startsServed(game), own = starts();
+        for (const [map, points] of Object.entries(own)) for (const [name, at] of Object.entries(points)) assert.deepEqual(table[map][name], at, `${seedName}: ${map} ${name}`);
+        assert.deepEqual(table.IceCavern, own.IceCavern, "no other map has a new point");
+        const ours = Object.values(game.content?.outputs ?? {}).filter((o) => typeof o === "object" && (o as { target?: string }).target === STARTS);
+        assert.equal(ours.length, 1, `${seedName}: one patch of the table`);
+        countedAsDeclared(game, assert);
+      }
+      await startWith(game, null);
+      assert.equal(JSON.stringify(game.content?.outputs ?? {}).includes(STARTS), false, "no seed: not patched");
+    },
+  },
   "pure: the doors led elsewhere: each moved door's Dynamic, its own keys kept; Jabu-Jabu's swallow; the boss rooms' requests, rows and checks": {
     fake: true, run: async (_game, assert) => {
       const ds = seed(), all = places();
       const want = factsToRead(ds);
       assert.ok(want.bossFlow === K.doorFrom && want.jabuFlow === K.jabuFlow, "both flows read");
-      const part = doorsPlan(ds, { places: all, bossFlow: bossFlow(), jabuFlow: jabuFlow(), templateHasSubFlows: true }, ":RaceOn");
+      const part = doorsPlan(ds, { places: all, bossFlow: bossFlow(), warpFlow: warpFlow(), jabuFlow: jabuFlow(), templateHasSubFlows: true }, ":RaceOn");
       assert.ok(part);
       const dr = expandDoors(part!);
       // (kept small: each file and each door's ENTRANCE_DEST values once)
@@ -158,7 +364,9 @@ export default {
       // what the content module declares
       const files = new Set(dr.p.map(([f]) => f));
       assert.equal(placementPatches(dr!).length, files.size);
-      assert.equal(doorDeclarations(part!), files.size + 3 + 2 + 2 + 1);
+      // (three requests, two tables, the rematches' flow, the warps' flow and the boss rooms' six flags (bug 621: the
+      //  warps' flow and five of the flags are new), Jabu-Jabu's flow)
+      assert.equal(doorDeclarations(part!), files.size + 3 + 2 + 1 + 1 + 6 + 1);
       // the served maps read with this seed in force: the game's own again, so the next seed is made from them
       const served = all.map((p) => {
         const set = dr.p.find(([f, i]) => f === p.file && i === p.id), req = dr.r.find(([f, i]) => f === p.file && i === p.id);
@@ -170,7 +378,7 @@ export default {
         assert.deepEqual(Object.keys(now).sort().map((x) => [x, now[x]]), Object.keys(o).sort().map((x) => [x, o[x]]), `${p.file} ${p.id} the game's again`);
       }
       const own = (name: string): boolean => name.startsWith("willow-woods.");
-      const again = doorsPlan(ds, { places: back, bossFlow: servedBossFlow(), jabuFlow: jabuFlow(), templateHasSubFlows: true }, ":RaceOn", own);
+      const again = doorsPlan(ds, { places: back, bossFlow: servedBossFlow(), warpFlow: warpFlow(), jabuFlow: jabuFlow(), templateHasSubFlows: true }, ":RaceOn", own);
       assert.deepEqual(JSON.stringify(again), JSON.stringify(part), "the same plan from the served files");
     },
   },
@@ -179,7 +387,7 @@ export default {
       const ds = seed(), all = places();
       const twin = "Event/EventFlow/DreamBossStage.110.bfevfl.zs";
       assert.equal(factsToRead(ds).bossTwin, twin, "the twin read with the flow");
-      const part = doorsPlan(ds, { places: all, bossFlow: bossFlow(), bossTwin: bossFlow(), jabuFlow: jabuFlow(), templateHasSubFlows: true }, ":RaceOn")!;
+      const part = doorsPlan(ds, { places: all, bossFlow: bossFlow(), bossTwin: bossFlow(), warpFlow: warpFlow(), jabuFlow: jabuFlow(), templateHasSubFlows: true }, ":RaceOn")!;
       const o = expandDoors(part).o;
       const first = o.find(([t]) => t === K.doorFrom), second = o.find(([t]) => t === twin);
       assert.ok(first && second, `both flows patched: ${o.map(([t]) => t).join(", ")}`);
@@ -189,9 +397,9 @@ export default {
       const odd = bossFlow();
       const moved = flow(odd.events.map((e) => (e.name === `First_${HOSTS[part.bm[0][0]]}` ? { ...e, name: "Elsewhere" } : e)),
         [...odd.entries].map(([h, f]) => [h, f === `First_${HOSTS[part.bm[0][0]]}` ? "Elsewhere" : f] as [string, string]));
-      assert.throws(() => doorsPlan(ds, { places: all, bossFlow: bossFlow(), bossTwin: moved, jabuFlow: jabuFlow(), templateHasSubFlows: true }, ":RaceOn"));
+      assert.throws(() => doorsPlan(ds, { places: all, bossFlow: bossFlow(), bossTwin: moved, warpFlow: warpFlow(), jabuFlow: jabuFlow(), templateHasSubFlows: true }, ":RaceOn"));
       // a game with no twin: the one flow
-      const one = expandDoors(doorsPlan(ds, { places: all, bossFlow: bossFlow(), bossTwin: null, jabuFlow: jabuFlow(), templateHasSubFlows: true }, ":RaceOn")!).o;
+      const one = expandDoors(doorsPlan(ds, { places: all, bossFlow: bossFlow(), bossTwin: null, warpFlow: warpFlow(), jabuFlow: jabuFlow(), templateHasSubFlows: true }, ":RaceOn")!).o;
       assert.deepEqual(one.filter(([t]) => t.includes("DreamBossStage")).map(([t]) => t), [K.doorFrom]);
     },
   },
@@ -199,13 +407,13 @@ export default {
     fake: true, run: async (_game, assert) => {
       const still: DoorsSeed = { behind: DUNGEONS.map((d) => [d, d] as const), fights: Object.keys(K.rooms).map((d) => [d, d] as const), flag: null, k: K };
       assert.equal(doorsPlan(still, { places: [], bossFlow: null, jabuFlow: null, templateHasSubFlows: false }, ":RaceOn"), null);
-      assert.deepEqual(factsToRead(still), { maps: [], bossFlow: null, bossTwin: null, jabuFlow: null });
+      assert.deepEqual(factsToRead(still), { maps: [], bossFlow: null, bossTwin: null, warpFlow: null, jabuFlow: null });
       const ds = seed(), all = places();
       const door = all.find((p) => p.actor === K.actor && !p.name!.endsWith("_Other") && p.file.includes(K.doors[ds.behind.find(([a, b]) => a !== b)![0]][0][0]))!;
       const odd = all.map((p) => (p === door ? { ...p, params: { ...(p.params as object), Number: 3 } } : p));
-      assert.throws(() => doorsPlan(ds, { places: odd, bossFlow: bossFlow(), jabuFlow: jabuFlow(), templateHasSubFlows: false }, ":RaceOn"));
-      assert.throws(() => doorsPlan(ds, { places: [...all, { ...door, id: "ffffffffffffffff" }], bossFlow: bossFlow(), jabuFlow: jabuFlow(), templateHasSubFlows: false }, ":RaceOn"));
-      assert.throws(() => doorsPlan({ ...ds, flag: null }, { places: all, bossFlow: bossFlow(), jabuFlow: jabuFlow(), templateHasSubFlows: false }, ":RaceOn"));
+      assert.throws(() => doorsPlan(ds, { places: odd, bossFlow: bossFlow(), warpFlow: warpFlow(), jabuFlow: jabuFlow(), templateHasSubFlows: false }, ":RaceOn"));
+      assert.throws(() => doorsPlan(ds, { places: [...all, { ...door, id: "ffffffffffffffff" }], bossFlow: bossFlow(), warpFlow: warpFlow(), jabuFlow: jabuFlow(), templateHasSubFlows: false }, ":RaceOn"));
+      assert.throws(() => doorsPlan({ ...ds, flag: null }, { places: all, bossFlow: bossFlow(), warpFlow: warpFlow(), jabuFlow: jabuFlow(), templateHasSubFlows: false }, ":RaceOn"));
     },
   },
   "pure: a door seed with another dungeon behind Jabu-Jabu's door starts with his mouth open and the fish given (bug 298)": {
@@ -221,7 +429,7 @@ export default {
   },
   "the plan keeps the doors: set before the build they are in it, made whole again from its parts; set after, refused": {
     fake: true, run: async (_game, assert) => {
-      const part = doorsPlan(seed(), { places: places(), bossFlow: bossFlow(), jabuFlow: jabuFlow(), templateHasSubFlows: true }, ":RaceOn")!;
+      const part = doorsPlan(seed(), { places: places(), bossFlow: bossFlow(), warpFlow: warpFlow(), jabuFlow: jabuFlow(), templateHasSubFlows: true }, ":RaceOn")!;
       const pb = new PlanBuilder(101, "st", "mk");
       pb.dr = part;
       const plan = pb.build();

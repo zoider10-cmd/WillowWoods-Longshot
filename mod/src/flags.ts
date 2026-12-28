@@ -6,6 +6,11 @@
 
 export type FlagValues = Readonly<Record<string, boolean>>;
 
+/** The door of Link's house open (adultstart.ts). */
+export const HOUSE_DOOR = "KokiriForest_LinkHouseDoor_Open";
+/** That, and the opening's scene that opens it played (Skip the opening, a new game's start). */
+export const LINK_HOUSE = [HOUSE_DOOR, "Dm_Kokiri_0050_After_Near_End"] as const;
+
 const AREA_INTROS: FlagValues = Object.fromEntries([
   ["DeathMtCrater", ""], ["DeathMtCrater", "_FromTop"], ["DodongoCave", ""], ["FireTemple", ""], ["GanonCastle", ""],
   ["InsideGanonCastle", ""], ["GerudoValley", ""], ["Gerudo", ""], ["Graveyard", ""], ["HrlCastle", ""], ["Kakariko", ""],
@@ -17,7 +22,7 @@ const FIRST_PICKUPS: FlagValues = Object.fromEntries([
   "Obj_MagicJar_Large", "Obj_ArrowBundle_Small", "Obj_ArrowBundle_Medium", "Obj_ArrowBundle_Large", "Obj_DekuSeed",
 ].map((n) => [`HavePlayedGetEvent.${n}`, true]));
 
-const DUNGEON_FOLDERS = ["InsideTheDekuTree", "DodongoCavern", "InsideJabuJabuBelly", "BottomOfTheWell", "ForestTemple",
+export const DUNGEON_FOLDERS = ["InsideTheDekuTree", "DodongoCavern", "InsideJabuJabuBelly", "BottomOfTheWell", "ForestTemple",
   "FireTemple", "IceCavern", "WaterTemple", "ShadowTemple", "SpiritTemple", "GerudoTrainingGround", "InsideGanonCastle"];
 const MAPS_START: FlagValues = Object.fromEntries(DUNGEON_FOLDERS.flatMap((d) =>
   ["IsGetMap", "IsGetCompass"].map((f) => [`DungeonInfo.${d}.${f}`, true])));
@@ -34,6 +39,31 @@ const PIERRE_SPOTS: FlagValues = Object.fromEntries(["DEATH_MOUNTAIN_CRATER_01",
   "SPIRIT_TEMPLE_01", "WATER_TEMPLE_01", "ZORA_FOUNTAIN_01"].map((s) => [`Appear_SCARECROW_${s}`, true]));
 
 const START_PICKUPS:Readonly<Record<string, string>> = { DK: "HavePlayedGetEvent.Item_DekuStick", DN: "HavePlayedGetEvent.Item_DekuNut" };
+
+/** Ganon's bridge (stage D, src/bridge.ts): the rainbow scene's played flag, which alone makes the bridge (Open: a new game
+ *  starts with it); and the formula that ends the scene's areas. The game makes them while the quest is after Ready and
+ *  NOT after BRIDGE_STEP, and "after" is strictly after: at Step01 only, between Zelda's scene and the rainbow scene.
+ *  When the bridge waits on medallions the formula asks for HELD_STEP, Ready: "after Ready and not after Ready" is never
+ *  true, so the game's own scene never comes, and src/bridge.ts sets the flag once N are held. (Step02 until bug 672: the
+ *  areas were then there at Step01 and Step02, so the scene came with no medallion, and could come again and again.) */
+export const RAINBOW = "HavePlayedEvent.GanonCastle_Adult_Field_Rainbow";
+export const GANON_QUEST = "Step_Defeat_Ganon";
+export const BRIDGE_EXP = "Defeat_Ganon_IsAfter_Step01_Exp";
+export const BRIDGE_STEP = "Step01", HELD_STEP = "Ready";
+/** The step a seed made before bug 672 keeps in its plan. */
+const OLD_HELD_STEP = "Step02";
+
+/** Dungeon keys in their original chests: the two doors that can take a key another door needs, unlocked in a new game.
+ *  Fire Temple (bug 698): the first room's side door, behind the pillar the Hammer breaks. The game leaves it for last; here
+ *  the Hammer may come early, and one key spent there is one too few for the seven doors in a line. Water Temple: the
+ *  north door of the ground floor, for safety: opened with an early Longshot, and the third floor's west door too, no key
+ *  might be left for the middle pillar (that both can be reached so early is not proven). Behind neither is a small key.
+ *  What the game's files say (read on this PC 2026-12-24): each door with a chain lock has one saved switch, by the
+ *  door's own number. A lock's behaviour (AI/DoorChainLock) sets it as a key is used, and asks it once, as the lock is
+ *  built: set, the lock is gone at once, no key asked, and the door opens as one unlocked before. So the switch is a new
+ *  game's start value, there before any map is built; set while Link stands before the door it would do nothing until the
+ *  temple is built again. The pillar and the rules stay as they are. */
+export const EARLY_LOCKS = ["IsChainLockDoorOpen.4189300454150217955", "IsChainLockDoorOpen.8936252369722474095"] as const;
 
 export const RUPEES = "PlayerStatus.CurrentRupee";
 export const START_RUPEES = 200;
@@ -58,7 +88,7 @@ export function startBools(s: Readonly<Record<string, number | string>>): Record
   out["HavePlayedGetEvent.Item_Arrow_Normal"] = true;   // SHUFFLED_FIRSTS
   // (OPEN_DOOR: Open Door of Time alone, rando_open_door 1; with 2 the door opens by the Song of Time, src/timedoor.ts)
   if (Number(s.rando_open_door) === 1) Object.assign(out, { "Market_Child_TimeTempleDoor_Opened": true, "HavePlayedEvent.Dm_TimeTemple_0065": true });
-  if (s.rando_skip_intro) Object.assign(out, { "KokiriForest_LinkHouseDoor_Open": true, "Dm_Kokiri_0050_After_Near_End": true });
+  if (s.rando_skip_intro) for (const name of LINK_HOUSE) out[name] = true;
   if (s.rando_skip_cutscenes) {
     Object.assign(out, AREA_INTROS, FIRST_PICKUPS);
     if (closed) {
@@ -69,6 +99,8 @@ export function startBools(s: Readonly<Record<string, number | string>>): Record
   }
   if (Number(s.rando_maps) === 2) Object.assign(out, MAPS_START);
   if (s.rando_free_scarecrow) Object.assign(out, PIERRE_SPOTS);
+  if (s.rando_keys === 0) for (const name of EARLY_LOCKS) out[name] = true;
+  if (s.rando_ganon_bridge === 1) out[RAINBOW] = true;   // (Ganon's bridge Open: the bridge from the start, stage D)
   return out;
 }
 
@@ -163,6 +195,13 @@ export function flagsHad(bytes: ArrayBuffer, kind: "Bool" | "Int", names: readon
     if (v && v[0] === (kind === "Int" ? 0xd1 : 0xd0)) for (const name of called) out.add(name);
   }
   return out;
+}
+
+/** Where each of `names` the list's Data.Int has stands in it, and when the game sets it back (ResetTypeValue, a bit an
+ *  occasion). One pass over the list; a name it lacks is left out. */
+export function resetsAt(bytes: ArrayBuffer, names: readonly string[]): { readonly name: string; readonly index: number; readonly reset: number }[] {
+  const list = entries(byml(bytes), "Int"), want = new Map(names.map((n) => [flagHash(n), n]));
+  return [...byHashes(list, new Set(want.keys()))].map(([h, [index, at]]) => ({ name: want.get(h)!, index, reset: list.field(at, "ResetTypeValue")?.[1] ?? 0 }));
 }
 
 // ---- the flag list's formulas and enums (rando_seed.py always_exp 5255, masks_open 5335, enum_default 5405) ----
@@ -262,6 +301,43 @@ function byHashes(list: List, want: ReadonlySet<number>): Map<number, [number, n
   return out;
 }
 
+/** A placed thing's saved mark (Data.Bool64bitKey): its place in the list, its id (16 hex digits), when the game wipes it
+ *  (ResetTypeValue, a bit an occasion) and its area's group (ExtraByte; 0: none). */
+export interface SavedMark { readonly index: number; readonly id: string; readonly reset: number; readonly group: number }
+
+const MARKS = "Bool64bitKey";
+/** The list of the marks (its entries sorted by id), read only as asked: 11,657 entries, so whoever looks many up does it
+ *  over frames. */
+export interface MarkList { readonly n: number; at(index: number): SavedMark | null; find(id: string): SavedMark | null }
+export function markList(bytes: ArrayBuffer): MarkList {
+  const b = byml(bytes), list = entries(b, MARKS);
+  const hex = (v: number): string => v.toString(16).padStart(8, "0");
+  const hashAt = (at: number): number => {
+    const h = list.field(at, "Hash");
+    if (!h || h[0] !== 0xd5) throw new Error(`Data.${MARKS} has an entry without its id`);
+    return h[1];
+  };
+  const read = (index: number, at: number): SavedMark => {
+    const h = hashAt(at);
+    return { index, id: hex(b.d.getUint32(h)) + hex(b.d.getUint32(h + 4)), reset: list.field(at, "ResetTypeValue")?.[1] ?? 0, group: list.field(at, "ExtraByte")?.[1] ?? 0 };
+  };
+  return {
+    n: list.n,
+    at: (index) => { const at = list.at(index); return at ? read(index, at) : null; },
+    find(id) {
+      const hi = parseInt(id.slice(0, 8), 16), lo = parseInt(id.slice(8), 16);
+      let from = 0, to = list.n - 1;
+      while (from <= to) {
+        const mid = (from + to) >> 1, at = list.at(mid), h = hashAt(at);
+        const d = b.d.getUint32(h) - hi || b.d.getUint32(h + 4) - lo;
+        if (d === 0) return read(mid, at);
+        if (d < 0) from = mid + 1; else to = mid - 1;
+      }
+      return null;
+    },
+  };
+}
+
 /** a formula's steps: a 64-bit part as a number, another as [type, value] */
 function stepsOf(b: Byml, list: List, at: number): Part[][] {
   const v = list.field(at, "Values");
@@ -331,6 +407,22 @@ export function formulaSets(bytes: ArrayBuffer, settings?: Readonly<Record<strin
       throw new Error("Unexpected Kakariko gate quest. Check the game's flag list.");
     e.push([index, step]);
   }
+  if (settings?.rando_ganon_bridge === 2) {
+    // Ganon's bridge by medallions (stage D): the formula that ends the scene's areas asks for HELD_STEP, not BRIDGE_STEP
+    // (Zelda's), so they never are and the game's own scene never comes; src/bridge.ts makes the bridge once N medallions
+    // are held. The formula is the game's "quest after a step" ([12, quest], [2, step]: strictly after) with only its
+    // step changed. (A list served with an older seed's patch asks for OLD_HELD_STEP.)
+    const quest = flagHash(GANON_QUEST), was = flagHash(BRIDGE_STEP), now = flagHash(HELD_STEP), old = flagHash(OLD_HELD_STEP);
+    const at = byHashes(exps, new Set([flagHash(BRIDGE_EXP)])).get(flagHash(BRIDGE_EXP));
+    if (!at) throw new Error(`the flag list has no formula ${BRIDGE_EXP}`);
+    const steps = stepsOf(b, exps, at[1]);
+    if (!(steps.length === 2 && steps[0].length === 2 && steps[0][0] === 12 && steps[0][1] === quest && steps[1].length === 2 &&
+        steps[1][0] === 2 && [was, now, old].includes(steps[1][1] as number)))
+      throw new Error(`${BRIDGE_EXP} is not the formula this was written for. Check the game's flag list.`);
+    const ganon = byHashes(enums, new Set([quest])).get(quest);
+    if (!ganon || !stepsOfEnum(b, enums, ganon[1]).includes(now)) throw new Error(`${HELD_STEP} is not a step of ${GANON_QUEST}`);
+    out.push([at[0], [[12, quest], [2, now]]]);
+  }
   return { f: out, e };
 }
 
@@ -340,12 +432,19 @@ function stepsOfEnum(b: Byml, list: List, at: number): number[] {
   return b.items(v[1]).map(([t, at]) => u64(b, t, at));
 }
 
+/** A seed's formula as it is served: one kept from before bug 672 asks for HELD_STEP too; any other as the seed says. */
+function servedSteps(steps: FormulaSet[1]): FormulaSet[1] {
+  const [quest, step] = steps;
+  return steps.length === 2 && quest.length === 2 && quest[0] === 12 && quest[1] === flagHash(GANON_QUEST) &&
+    step.length === 2 && step[0] === 2 && step[1] === flagHash(OLD_HELD_STEP) ? [quest, [2, flagHash(HELD_STEP)]] : steps;
+}
+
 /** A formula set or an enum's start read back: whether the list as served has them (the check after a restart). */
 export function formulasHeld(bytes: ArrayBuffer, f: readonly FormulaSet[], e: readonly (readonly [number, number])[]): { ok: number; all: number } {
   const b = byml(bytes);
   const exps = entries(b, "BoolExp"), enums = entries(b, "Enum");
   let ok = 0;
-  for (const [i, steps] of f) if (JSON.stringify(stepsOf(b, exps, exps.at(i))) === JSON.stringify(steps)) ok++;
+  for (const [i, steps] of f) if (JSON.stringify(stepsOf(b, exps, exps.at(i))) === JSON.stringify(servedSteps(steps))) ok++;
   for (const [j, value] of e) if (enums.field(enums.at(j), "DefaultValue")?.[1] === value) ok++;
   return { ok, all: f.length + e.length };
 }
@@ -359,7 +458,7 @@ export function formulaOps(f: readonly FormulaSet[], e: readonly (readonly [numb
   for (const [i, steps] of f) {
     const at = `Data/BoolExp/${i}/Values`;
     ops.push({ op: "set", path: at, value: [] });
-    steps.forEach((step, k) => {
+    servedSteps(steps).forEach((step, k) => {
       ops.push({ op: "add", path: `${at}/-`, value: [] });
       for (const n of step) {
         if (typeof n === "number") ops.push({ op: "add", path: `${at}/${k}/-`, value: n, type: "uint64" });

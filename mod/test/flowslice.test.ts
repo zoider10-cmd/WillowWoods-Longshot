@@ -6,6 +6,7 @@
 // same flow as a read in one go, and no frame of the read (and of the gauge's read-back) holds more than a slice.
 
 import type { Tests } from "longshot/testing";
+import log from "longshot/log";
 import { readFlow, readFlowSliced, type Flow } from "../src/evflread.ts";
 import { gaugeFlowHeld } from "../src/gauge.ts";
 
@@ -98,7 +99,9 @@ export default {
       longest = Math.max(longest, Date.now() - last);
       assert.ok(!r.ok && r.wrong.includes("GaugeTell is not in the flow"), "read whole: the made-up flow has no gauge events");
       assert.ok(frames > 0, `over frames (${frames} frames, ${Date.now() - t} ms; the read in one go ${oneGo} ms, ${whole.events.length} events)`);
-      assert.ok(longest <= SLICE_MS + 12, `no frame's work over the slice: the longest ${longest} ms (SLICE_MS ${SLICE_MS}); the read in one go ${oneGo} ms`);
+      // ("[clock] " starts the message of an assertion on this PC's clock: tools/clock_tests.json, the gate's one rerun)
+      log.info(`[clock] the read-back's longest frame ${longest} ms (limit ${SLICE_MS + 12}); the read in one go ${oneGo} ms`);
+      assert.ok(longest <= SLICE_MS + 12, `[clock] no frame's work over the slice: the longest ${longest} ms (SLICE_MS ${SLICE_MS}); the read in one go ${oneGo} ms`);
     },
   },
 } satisfies Tests;

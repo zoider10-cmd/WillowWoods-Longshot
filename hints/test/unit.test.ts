@@ -1,3 +1,4 @@
+// @way2-check suite=manual needs=longshot why="runs in Longshot's own engine: hints/test/run_quickjs.py --unit (no dump, no game data)"
 // Unit checks that no real seed reaches, in Longshot's QuickJS (run_quickjs.py --unit: no dump, no game data).
 //
 // hint_part's tie-break: two parts at the same distance from a check (no seed of the 32 has one; the cold check of

@@ -1,3 +1,4 @@
+// @way2-check suite=manual needs=longshot why="runs in Longshot's own engine: hints/test/run_quickjs.py --files; history: the port's proof against the frozen Python seed maker, which stopped being the reference at placement 65"
 // The text files' differential check in Longshot's QuickJS, as `mod test` runs it (run_quickjs.py --files puts it in a
 // throwaway mod with one dump of export_files.py as a module).
 

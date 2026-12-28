@@ -1,7 +1,9 @@
-# Willow Woods player guide
+# Willow Woods Randomizer: player guide
 
-This guide is for players who know Ocarina of Time but have never played a randomizer. It describes the mod as it
-is in this repository today. Some parts are still changing, and the guide marks them.
+This guide is for players who know Ocarina of Time but have never played a randomizer.
+
+**This is an early version.** Most of it is new and not fully tested. A Seed ID or a save made with it may not work in
+a later version. Chapter 8 lists the problems we know of.
 
 ## 1. What Willow Woods is
 
@@ -10,234 +12,418 @@ where items are found. The Hookshot might be in a Kokiri Forest chest, and the K
 in Goron City. You still play the whole game, but you can't rely on memory. You explore, find what the seed gave
 you, and work out where you can go next.
 
-Every shuffle is made from a **seed number** and your **settings**. The same number with the same settings gives
-the same shuffle. The mod checks that each seed can be finished: you never need an item that is locked behind itself.
-The only exception is the No Logic setting (see below).
+A few words you will meet:
 
-The mod builds the seed inside the game, on your own PC, from your own copy of the game.
+- **Seed:** one shuffle of the game. It is made from a **seed number** and your **settings**. The same number with the
+  same settings gives the same shuffle.
+- **Seed ID:** a short text that holds both, the number and the settings. Give it to a friend to play the same seed.
+- **Check:** a place that can hold an item, such as a chest, a shop shelf or a person's gift.
+- **In logic:** you can get it with what you have now, as far as the mod knows.
+
+The mod makes each seed so that it can be finished: you never need an item that is locked behind itself. The only
+exception is the No Logic setting (chapter 5).
+
+The mod builds the seed on your own PC, from your own copy of the game.
 
 ## 2. What you need
 
-- **Longshot 4.2**, the PC port, with your own legally obtained copy of the game set up in it.
-- **The Willow Woods mod.**
+- **Your own legally obtained copy of the game**, set up in Longshot.
+- **The Longshot launcher, 2.3.0 or newer.**
+- **Longshot Nightly 1992.** In the launcher: **Versions → Add version → Earlier release**. Newer nightlies are
+  untested with this build, and older ones won't work. The first normal release that will do is 4.4.0, which is not out yet.
+- **The Willow Woods Randomizer mod.** Download `wollie.willow-woods_0.0.5.lsmod` from the [Releases page](../../releases),
+  not the source code. This repository holds the mod's source, which can't be played as it is.
 
-**The first playable release isn't out yet.** This repository holds the source code, and copying it into a mods
-folder will not work, because the files the game needs are built from your own game on your PC.
+We have played on Windows only. Linux and Steam Deck are untried.
 
-Once a release is out, you will install it from Longshot's launcher, on its **Mods** page. Nothing from the game is
-ever downloaded or shared: the mod builds what it needs from your copy. There is no release date.
+The mod holds no game files. It only holds changes, which Longshot applies to your own copy of the game.
 
-Willow Woods claims the game's reward table, so it must be the only randomizer turned on in a profile. If another
-mod also claims it, Longshot reports a conflict before the game starts.
+**To install it:**
+
+1. Make a **new launcher profile** for Willow Woods. Use no other randomizer in it: only one can be turned on at a time.
+   Check that this profile uses Nightly 1992.
+2. Choose **Mods → Add mods → Add a file**, and pick the `.lsmod` file.
+3. The launcher asks for permissions. The mod gives and takes items, changes the world, pauses play and reads the
+   game's files. It doesn't use the network. It can't run without them, so accept them if you agree.
+4. If the launcher says **Mods need your approval**, press **Review permissions** and accept **before you start the
+   game**. Without that, Willow Woods isn't running: you play the ordinary game, on your own saves. If the game itself
+   asks for the permissions, allow them and let it restart.
 
 ## 3. Your first seed
 
-The order matters. **Choose your settings first, change the seed number last.**
+Choose everything in the launcher, with the game closed.
 
-1. Open the Willow Woods settings on the **Mods** page.
-2. Pick a **Preset** under "Next seed". If this is your first seed, choose Beginner. Choose Custom if you want to set
-   each option yourself.
-3. If you chose Custom, set the options you want.
-4. Change **Logic · Seed** to any number you like. Two players who use the same number and settings get the same
-   seed.
-5. The mod makes the seed and pauses play. A notice tells you to **open the menu and choose Restart**. Restart once.
-   (When a mod that changes maps was added or removed, it can take two restarts. The notice will say so.)
-6. **Start a new game** for the new seed.
+1. Open the Willow Woods Randomizer settings on the **Mods** page.
+2. Pick a **Preset**. If this is your first seed, choose **Beginner**. The preset fills in the settings below it.
+3. Change any setting you like, or none. The seed uses the settings as they are.
+4. Leave the **Seed number** at 0, which means Random. To play a certain seed, type its number there, or paste a Seed ID
+   into **Paste a Seed ID** below it.
+5. Set Longshot's **Game language** to **English** (in the launcher, or in Longshot's own menu in the game). The mod's
+   hints and messages are in English only.
+6. Start the game and **wait on the title screen**. The mod makes the seed there, which can take a little while. Wait
+   until it says: "A new seed is ready. Close the game and start it again to play it."
+7. **Close the game and start it again.**
+8. Choose **New Game**. Choose the normal quest. Master Quest is not supported.
 
-A seed keeps the settings it was made with. Changing settings later only affects the next seed you make.
+If you choose New Game before the seed is ready, the mod holds play until it is made, and then asks for the restart.
 
-**Updating the mod:** a new version of the mod can stop old seeds. If you see a message that a seed was made by
-another version of the mod, choose a new seed number and start a new save.
+**Saves.** Each seed has its own save folder. While the mod is on, your ordinary saves aren't listed. They are not
+touched: turn the mod off to see them. A new seed starts with the game's own options (camera, controls, voices) at
+their defaults.
 
-**Leave alone** every setting whose name ends in "(tests)" and the "Seed part" boxes. They are for the developers
-and for the mod's own storage, and changing them can break a seed.
+**Another seed.** Note your Seed ID (on the tracker's Seed tab) if you may want to go back to this seed. Close the game,
+press **Reset** at the Seed number and do steps 6 to 8 again. If the game says that its maps must be read first, close it
+and start it once more: the seed is made at that start. To go back, paste the old Seed ID: its saves are still there.
+
+**Playing a friend's seed.** You find a Seed ID on the tracker's Seed tab; it starts with WW. Your friend pastes it at
+**Paste a Seed ID** in the launcher, presses Enter and checks that it was kept. At the next start the settings and the
+seed number change to match it. The Seed tab also shows five **Check words** and a line called **Game data check**. If
+both are the same for the two of you, you have the same seed.
+
+**Changing a setting makes a new seed.** The next time the game starts, the seed you were playing is replaced. If the
+number was Random, a new one is picked. If you typed the number, it stays, but the shuffle can be a different one. There
+are three exceptions:
+
+- **Some settings move no item.** If you change only these, the same version of the mod makes the same seed again with
+  your change: the same number, the same items, the same saves. They are Castle guards let Link pass, Soil without
+  bugs, Skulltulas in daytime, Start with 200 rupees, Gossip Stone hints, Chest sizes match rewards, Skulltula House
+  hints, Skip the opening, Faster block pushing, Faster Skull Kid game, Any fish wins, and Easier mini-games. (With Starting age on Random, a change can also change Link's age. Then you get a new seed.)
+- **Four settings can be changed during a game:** Ammo pickups, Rupees fill wallet, Infinite ammo and Faster crawling.
+- **Pots come back at once**, and everything under Display and Controls, are not part of the seed. No preset changes
+  them. For pots as in the original game, turn **Pots come back at once** off yourself.
+
+**Updating the mod** can stop old seeds. If a message says that your seed was made by another version of the mod,
+press Reset at the Seed number and make a new seed.
+
+**While you play a seed, don't turn other mods on or off.** Its saves can vanish from the list until you undo it.
 
 ## 4. The presets
 
-Each preset fills in the whole list of options. Chest contents are shuffled in every preset.
+A preset is a starting point, not a rule. It fills in the settings below it, and you can change any of them afterwards.
+The tracker's Seed tab then says, for example, "Standard (changed)".
 
-- **Beginner.** A gentle start. The forest is open from the beginning. Ammo pickups fill your bag, and rupees fill
-  your wallet. Songs, ocarinas, quest rewards, Heart Pieces and Gold Skulltula rewards are shuffled. The Door of Time
-  opens with the Song of Time and an ocarina, without the Spiritual Stones. The Master Sword is in the shuffle.
-  Scrubs keep their original sales. Comfort options are on.
-- **Standard.** Like Beginner, but ammo pickups give at least five, rupees don't fill your wallet, and the Business
-  Scrubs' sales are shuffled too.
-- **Everything.** Standard, plus Gossip Stone hints, chest sizes that match their contents, key rings, mixed dungeon
-  entrances and shuffled boss rooms.
-- **Default.** Songs, ocarinas and quest rewards stay in their original places. Gold Skulltulas, Heart Pieces,
-  shops, Scrubs, the Kokiri Sword and Deku Shield, and the Master Sword are not shuffled. The Door of Time and the
-  forest are closed as in the original game, and the Comfort options that stay changeable are off. Chest contents and dungeon keys
-  are still shuffled, Boss Keys can be anywhere, and maps and compasses are given at the start. Default uses the Closed Door of
-  Time, which the menu marks as experimental.
-- **Custom.** Your own choices, remembered from last time.
+- **Custom.** Brings back your own earlier settings. Until you change anything, they are the same as Default.
+- **Beginner.** A gentle start, and the best choice for a first seed. You can leave the forest at once, and Mido steps
+  aside. Songs, ocarinas, people's rewards, Pieces of Heart, Gold Skulltulas, shops and the swords are shuffled. Shops are
+  mostly cheap. Every ammo pickup fills your bag, and collecting rupees fills your wallet.
+- **Standard.** Like Beginner, but the Business Scrubs' sales are shuffled too, an ammo pickup gives at least five, and
+  rupees don't fill your wallet.
+- **Everything.** Like Standard, with mixed dungeon entrances, shuffled bosses and key rings. Gossip Stones give hints,
+  and a chest's size hints at what it holds.
+- **Default.** The closest to the original game. The forest and the Door of Time are closed as in the original story.
+  Songs, ocarinas, people's rewards, Pieces of Heart, Gold Skulltulas, shops, Scrubs and the swords are not shuffled.
+  Chests are, and small keys and Boss Keys can be anywhere. Default also turns No Logic off; the other presets leave
+  that setting as it is.
 
-The "Logic · Restore defaults for next seed" switch sets the preset back to Default at the next start. It keeps
-your Custom choices, your seed number and your display settings.
+What differs between them:
+
+| Setting | Beginner | Standard | Everything | Default |
+|---|---|---|---|---|
+| Door of Time | Song of Time | Song of Time | Song of Time | Closed |
+| Open Forest | On | On | On | Off |
+| Open Deku Tree | On | On | On | Off |
+| Soil without bugs | On | On | On | Off |
+| Skulltulas in daytime | On | On | On | Off |
+| Dungeon keys | Anywhere (single keys) | Anywhere (single keys) | Anywhere (key rings) | Anywhere (single keys) |
+| Dungeon entrances | Original | Original | Mixed | Original |
+| Shuffle bosses | Off | Off | On | Off |
+| Shuffle songs | On | On | On | Off |
+| Shuffle ocarinas | On | On | On | Off |
+| Quest Rewards | On | On | On | Off |
+| Shuffle Light Arrows | On | On | On | Off |
+| Shuffle Master Sword | On | On | On | Off |
+| Sword and shield | On | On | On | Off |
+| Shuffle Gold Skulltulas | All | All | All | Off |
+| Shuffle hearts | On | On | On | Off |
+| Shop prices | Low | Low | Low | Off |
+| Shuffle every shop shelf | On | On | On | Off |
+| Scrubs | Off | Normal | Normal | Off |
+| Ammo pickups | Fill bag | At least five | At least five | Normal |
+| Rupees fill wallet | On | Off | Off | Off |
+| Start with 200 rupees | On | On | On | Off |
+| Gossip Stone hints | Off | Off | On | Off |
+| Chest sizes match rewards | Off | Off | On | Off |
+| Skulltula House hints | On | On | On | Off |
+| Faster crawling | On | On | On | Off |
+| Free Scarecrow's Song | On | On | On | Off |
+
+Every other setting that a preset fills in is the same in all four, and is its default in chapter 5. So no preset turns
+on Triforce Hunt, Pot shuffle, Dungeon rewards, Shuffle Magic or an adult start: choose those yourself.
 
 ## 5. Every setting you can change
 
-The menu marks almost every setting **experimental**: "Both values (experimental)" or "All choices (experimental)".
-Only two are marked **tested**: **Logic · Seed** and **Dungeons · Shuffle bosses**. Read "experimental" as "built and
-checked by the developers, but not yet played enough".
+The settings are listed in the menu's own groups. The default is in brackets at the end of each.
 
-Settings marked "Choose this before changing the seed number" only count if you set them before you change the seed.
+Settings marked **Experimental** here have that mark in the menu too. They are the riskiest ones: leave them alone for
+your first seed.
 
-### Logic
+### Seed
 
-- **Seed.** The seed number. Change it last. (Tested.)
-- **No Logic.** On: items go anywhere, with no check that the seed can be finished. A seed can be unbeatable, and an
-  item can be locked behind itself. Off: the normal checked shuffle.
-- **Restore defaults for next seed.** Selects Default at the next start (see above).
-
-### Next seed
-
-- **Preset.** Custom, Beginner, Standard, Everything or Default (see above).
+- **Seed number.** 0 is Random: a new number when your seed is made. To play a set seed, type its number. Reset goes back
+  to Random. [0, Random]
+- **Paste a Seed ID.** Paste a friend's Seed ID here, with the game closed. At the next start the settings and the seed
+  number change to match it, and Preset becomes Custom. [Empty]
+- **Previous Seed ID.** Filled in by the mod. To go back to what you had, copy it into Paste a Seed ID.
+  [Empty]
+- **Preset.** Custom, Beginner, Standard, Everything or Default (chapter 4). [Custom]
+- **No Logic.** Experimental. On: items go anywhere, and nothing checks that the seed can be finished. An item can even
+  be locked behind itself. Two chests you may not be able to reach hold only rupees or ammo, and so do excluded checks.
+  [Off]
+- **Restore defaults.** On: at the next start the Default preset's settings are filled in, and the seed
+  number goes back to Random. [Off]
 
 ### World
 
-- **Door of Time.** Closed: as in the original story. Open: the door starts open. Song of Time: the song and either
-  ocarina open it, no Spiritual Stones needed. If songs are not shuffled, choose Closed or Open.
-- **Open Forest.** On: you can leave the forest before clearing the Deku Tree. Off: clear the Deku Tree first.
-- **Open Deku Tree.** On: Mido steps aside from the start. Off: show him the Kokiri Sword and Deku Shield.
-- **Kakariko gate requires letter.** On: show Zelda's Letter to the gate guard. Off: the gate is open, and the letter
-  stays with Zelda.
-- **Castle guards let Link pass.** On: the castle guards let Link through. Off: the usual castle sneak.
-- **Soil Skulltulas without bugs.** On: holding a bottle is enough to bring out the Gold Skulltulas in soft soil.
-  Off: release bugs on the soil as usual.
-- **Skulltulas in daytime.** On: night-only Gold Skulltulas also appear by day. Off: their usual hours.
+- **Door of Time.** Closed: as in the original story. Open: the door starts open. Song of Time: the song and an ocarina
+  open it, no stones needed. If songs are not shuffled, use Closed or Open. [Closed]
+- **Castle bridge.** Experimental. When the bridge to Ganon's Castle appears. The game's own: after Zelda's
+  Light Arrows. Open: from the start. 1 medallion, 2 medallions, 3 medallions, 4 medallions, 5 medallions or 6
+  medallions: once Link holds that many, not before. [The game's own]
+- **Open Forest.** On: you can leave the forest before clearing the Deku Tree. Off: clear it first. With No Logic, Off
+  can leave you stuck in the forest. [Off]
+- **Open Deku Tree.** On: Mido steps aside from the start. Off: show him the Kokiri Sword and Deku Shield. [Off]
+- **Letter for Kakariko.** On: show Zelda's Letter to the gate guard. Off: the gate is open, and the letter
+  stays with Zelda. [On]
+- **Castle guards let Link pass.** On: the castle patrols ignore Link. Off: sneak past them as usual. [On]
+- **Gerudo guards let Link pass.** On: the Fortress patrols ignore Link. Off: they catch him as usual. [Off]
+- **Soil without bugs.** On: having a bottle is enough to bring out the Gold Skulltulas in soft soil. Off:
+  release bugs on the soil. [Off]
+- **Skulltulas in daytime.** On: Gold Skulltulas that only come out at night also appear by day. [Off]
+- **Triforce Hunt.** Experimental. Off, 10 pieces, 20 pieces, 30 pieces, 40 pieces or 50 pieces. You win by finding
+  Triforce Pieces, which can be anywhere. They take the place of rupees and ammo. Once you have enough, Link is taken to
+  the ending. Beating Ganon still wins too. [Off]
+- **Pieces required.** How many pieces you need to win, with Triforce Hunt on: All of them, 5, 10, 15, 20, 25,
+  30, 35, 40 or 45. If you pick more than the seed has, you need all of them. [All of them]
+- **Starting age.** Experimental. Child, Adult or Random (one of the two for each seed). An adult starts in the Temple
+  of Time with the Master Sword, unless it is shuffled, and goes back to child at the pedestal. This needs Open Forest
+  on, and the Door of Time on Open or Song of Time. With other settings Link starts as a child. [Child]
 
 ### Dungeons
 
-- **Dungeon keys.** Anywhere (single keys), Anywhere (key rings: one item holds all of a dungeon's small keys) or
-  Original chests.
-- **Boss Keys.** Original chest or Anywhere. Separate from the small keys.
-- **Maps and compasses.** Original chests, Anywhere, or Given at start.
-- **Dungeon entrances.** Original, Adult only, Child only, Both (separate) or Mixed. Swaps which dungeon each entrance
-  leads to. Mixed lets Dodongo's Cavern swap with adult dungeons. An entrance may still lead to its own dungeon.
-- **Shuffle bosses.** On: boss rooms are shuffled, separately from dungeon entrances. (Tested.)
+- **Dungeon keys.** Where small keys are: Anywhere (single keys), Anywhere (key rings) or Original chests. A key ring
+  holds all of one dungeon's small keys. [Anywhere (single keys)]
+- **Boss Keys.** Original chest or Anywhere, separately from the small keys. [Anywhere]
+- **Maps and compasses.** Original chests, Anywhere or Given at start. [Given at start]
+- **Dungeon entrances.** Which dungeon entrances can swap: Original (none), Adult only, Child only, Both (separate) or
+  Mixed. Mixed lets Dodongo's Cavern swap with adult dungeons. An entrance can still lead to its own dungeon.
+  Child only has three doors, so in some seeds nothing moves. [Original]
+- **Shuffle bosses.** On: boss rooms swap places between dungeons. This is separate from dungeon entrances. [Off]
+- **Adult Deku and Well.** Experimental. On: adult Link may need to enter either dungeon. With shuffled
+  dungeon entrances, their doors can also lead to Dodongo's Cavern or the Spirit Temple. Off: only child Link is
+  expected to go in. [Off]
 
 ### Items
 
-- **Shuffle songs.** On: songs can be anywhere. Off: songs are taught where the original game teaches them.
-- **Shuffle ocarinas.** On: both ocarinas are shuffled, separately from songs. Off: both stay where the original game
-  gives them.
-- **Quest Rewards.** On: rewards from people and mini-games are shuffled. Off: they give their original items,
-  including the Light Arrows.
-- **Shuffle Light Arrows.** Needs Quest Rewards on. On: the Light Arrows are shuffled. Off: Zelda gives them.
-- **Shuffle Master Sword.** On: the sword is somewhere in the world, and the pedestal holds another item. Off: you get
-  the sword at the first pull.
-- **Shuffle sword and shield.** On: the Kokiri Sword and Deku Shield are shuffled. Off: the sword stays in its chest
-  and the shield in its shop.
-- **Either age's swords.** On: young and adult Link can use each other's swords. Off: each sword only for its own age.
-  It moves no item.
-- **Shuffle Gold Skulltulas.** Off, Dungeons only, Overworld only or All. The chosen Gold Skulltulas give shuffled
-  items. The rest give tokens as usual, which still count for the Skulltula House rewards.
-- **Shuffle Heart Pieces and boss containers.** On: loose Heart Pieces and boss Heart Containers are shuffled. Off:
-  both stay in place.
-- **Shop prices.** Low (favours cheap prices), Any (the full range), Affordable (10 rupees at most) or Off (every
-  shelf keeps its original item).
-- **Shuffle every shop shelf.** On: every shelf is shuffled. Off: four shelves per shop.
-- **Scrubs.** Off (original sales), Normal (shuffled, normal prices) or Cheap (shuffled, 10 rupees each).
+- **Shuffle songs.** On: songs can be anywhere. Off: they are taught in their usual places. [Off]
+- **Shuffle ocarinas.** On: both ocarinas are shuffled, separately from songs. Off: they stay in their usual places.
+  [Off]
+- **Quest Rewards.** On: rewards from people and mini-games are shuffled. Off: they give their usual items, the Light
+  Arrows included. Zelda's Letter follows the Letter for Kakariko setting. [Off]
+- **Shuffle Light Arrows.** Needs Quest Rewards on. On: the Light Arrows are shuffled. Off: Zelda gives them. [Off]
+- **Frogs' Pieces of Heart.** Needs Quest Rewards on. On: the two Pieces of Heart from the frogs in Zora's
+  River are shuffled. One is for the Song of Storms, the other for their ocarina game. Their rupee prizes stay. [Off]
+- **Dungeon rewards.** Experimental. On: the Spiritual Stones and medallions swap dungeons. The
+  cutscene still shows the old one. The Light Medallion stays with Rauru. It doesn't work with No Logic. [Off]
+- **Shuffle Magic.** Needs Quest Rewards on. On: Magic is shuffled as two upgrades. The first gives the magic meter, the
+  second doubles it. The three Great Fairy spells are shuffled too. Spells, magic arrows and the Lens of Truth give no
+  meter. [Off]
+- **Shuffle Master Sword.** On: the sword is shuffled, and the pedestal holds another item. Off: you get the sword at
+  the first pull. [Off]
+- **Sword and shield.** On: the Kokiri Sword and Deku Shield are shuffled. Off: the sword is in its chest, the
+  shield in its shop. [Off]
+- **Either age's swords.** On: young and adult Link can use each other's swords. Off: each sword is for its own age. It
+  moves no item, but changing it still makes a new seed. [On]
+- **Shuffle Gold Skulltulas.** Which Gold Skulltulas give shuffled items: Off, Dungeons only, Overworld only or All. The
+  rest give tokens as usual, which still count for the Skulltula House rewards. [Off]
+- **Shuffle hearts.** On: loose Pieces of Heart and the bosses' Heart Containers are shuffled.
+  [Off]
+- **Pot shuffle.** Experimental. Off or All. Pots hold items, which fall out when they break. A few pots stay as they
+  are: flying pots, the big Goron City pot, and some in dungeons and Ganon's Castle. A pot comes back when you
+  leave the area (later, with **Pots come back at once** off): once its item is taken, it gives a green rupee, or a
+  Deku Stick in the four pots that always held one. If you save while a pot's item is still on the ground and then load
+  that save, the pot and its item will be missing at first. Leave the area and come back later, and the pot will be
+  there again with its item. Rupees and supplies, like bombs, arrows and sticks, don't come back: they count as taken
+  as soon as the pot breaks. [Off]
+- **Shop prices.** Prices on shuffled shelves. Low: mostly cheap. Any: the full range. Affordable: 10 rupees at most.
+  Off: every shelf keeps its original item. [Off]
+- **Shuffle every shop shelf.** On: every shelf is shuffled. Off: four in each shop. The Deku Shield follows Sword
+  and shield. [Off]
+- **Great Fairy prices.** What each Great Fairy asks for her gift. The game's own: 25 to 500 rupees. Low: picked for each
+  fountain, mostly low, up to 750, so you may need a bigger wallet. Affordable: 10 rupees each. Her words show the new
+  price in English only. [The game's own]
+- **Scrubs.** The Business Scrubs' sales. Off: the usual ones. Normal: shuffled, at normal prices. Cheap: shuffled, 10
+  rupees each. [Off]
+
+**Excluded checks.** Turn one of these on if you don't want to do that mini-game or errand. Its checks then hold only
+rupees or ammo, never anything you need. They count only with Quest Rewards on. The one for the frogs also needs
+Frogs' Pieces of Heart.
+
+- **Exclude: 30-50 tokens.** The Skulltula House's rewards for 30, 40 and 50 tokens. [Off]
+- **Exclude: Frogs.** [Off]
+- **Exclude: Fishing.** [Off]
+- **Exclude: Bowling.** Bombchu Bowling. [Off]
+- **Exclude: Archery.** The prizes of horseback archery at Gerudo's Fortress. [Off]
+- **Exclude: Galleries.** The shooting galleries. [Off]
+- **Exclude: Skull Kid.** His memory game. [Off]
+- **Exclude: Forest Stage.** Its masks. [Off]
+- **Exclude: Diving game.** [Off]
+- **Exclude: Cucco lady.** [Off]
+- **Exclude: Dog lady.** [Off]
 
 ### Comfort
 
-**In the first release** these options are always on, for every preset including Default, and leave the menu:
-Skip the opening (and other cutscene skips), Faster block pushing, Faster Skull Kid game, Any fish wins, Archery
-games won, Castle guards let Link pass, and Gerudo guards letting Link pass and Epona's Song. The escape from
-Ganon's tower is always played. They are listed here because the current build still shows some of them.
-
-
-- **Ammo pickups.** Normal, At least five, or Fill bag.
-- **Rupees fill wallet.** On: collecting rupees fills your wallet.
-- **Infinite ammo.** On: ammo never runs out.
-- **Gossip Stone hints.** On: Gossip Stones give hints about this seed.
-- **Chest sizes match rewards.** On: a chest's size hints at what it holds.
-- **Skip the opening.** On: a new save skips the two opening scenes.
-- **Faster block pushing.** On: pushable blocks move faster.
-- **Faster crawling.** On: crawling through tunnels is faster.
-- **Faster Skull Kid game.** On: the Skull Kid's music game is shorter.
-- **Any fish wins.** On: any fish wins the fishing prize.
-- **Archery games won.** On: the shooting gallery, horseback archery and Bombchu Bowling are easier.
-- **Skulltula House hints.** On: the Skulltula House tells you its rewards.
-- **Start with 200 rupees.** On: a new game starts with 200 rupees.
+- **Ammo pickups.** How much ammo each pickup gives: Normal, At least five or Fill bag. You can change this during a
+  game. [Normal]
+- **Rupees fill wallet.** On: collecting rupees fills your wallet. You can change this during a game. [Off]
+- **Infinite ammo.** On: ammo never runs out. You can change this during a game. [Off]
+- **Start with 200 rupees.** On: a new game starts with 200 rupees. [Off]
+- **Gossip Stone hints.** On: Gossip Stones give hints about this seed. [Off]
+- **Chest sizes match rewards.** On: a chest's size hints at what it holds. [Off]
+- **Skulltula House hints.** On: the Skulltula House tells you its rewards. [Off]
+- **Skip the opening.** On: a new game skips the two opening scenes. Off: they play as in the original game. [On]
+- **Faster block pushing.** On: blocks move faster when you push or pull them. Off: they move at the original speed.
+  [On]
+- **Faster crawling.** On: Link crawls through tunnels faster. You can change this during a game. [Off]
+- **Faster Skull Kid game.** On: the Skull Kids' music game in the Lost Woods is shorter. Off: it is as long as the
+  original. [On]
+- **Any fish wins.** On: any fish wins the fishing prize. Off: the fish must be big enough, as in the original game.
+  [On]
+- **Easier mini-games.** On: the shooting galleries, archery and bowling are easier to win. Off: they are won
+  as in the original game. [On]
 - **Free Scarecrow's Song.** On: Pierre comes without recording a song. Off: record it at Lake Hylia as a child and
-  play it there as an adult.
+  play it there as an adult. Changing this makes a new seed. [Off]
+- **Pots come back at once.** On: broken pots are whole again as soon as you leave the area. Off: they come back after
+  about a day in the game. It moves no item and is not part of the seed. [On]
 
-### Display and controls (these don't change the seed)
+### Display
 
-- **Open the tracker.** The key that opens the tracker. F6 unless you change it on the Keybinds page. There is no
-  controller shortcut by default, because L+R plays the ocarina.
-- **Tracker: a pop-out box.** On: a button moves the tracker into its own window, which can go on a second monitor.
-- **Health bars.** On: health bars for enemies you hit, and for bosses at the bottom of the screen.
-- **Boss health.** A bar or hearts (one heart is four health points). Needs Health bars on.
-- **Damage numbers.** On: damage shows above the enemies you hit. Four points make one heart, and a gold number marks
-  the final hit.
-- **Read the game's maps again.** Use it after adding or removing a mod that changes maps. It turns itself off.
+- **Tracker: a pop-out box.** On: a button moves the tracker to its own window, which can go on a second monitor. While
+  this is on, opening the tracker does not pause the game. In its own window it needs the mouse, not a controller. [Off]
+- **Health bars.** On: shows health bars for enemies you hit and for bosses. Boss health stays at the bottom of the
+  screen. [Off]
+- **Boss health.** Bar or Hearts (one heart is four points). Needs Health bars on. [Bar]
+- **Damage numbers.** On: damage shows above the enemies you hit. Four points make one heart, and gold marks the final
+  hit. [Off]
+- **Reread game maps.** Use it after adding or removing a mod that changes maps. It turns itself off. [Off]
 
-### Not offered yet
+### Controls
 
-The seed summary has a Magic line, but shuffling Magic is not offered in the menu yet. It always reads Off. Some
-things are never shuffled in this version: dungeon rewards (the Spiritual Stones and Medallions), pots, the frogs'
-prizes, and a few gifts that can't yet be shuffled safely, including the three Great Fairy spells.
+- **Open the tracker.** The key that opens and closes the tracker. No controller button is set, because L+R plays the
+  ocarina. You can set one in the launcher. [F6]
+
+### The same for everyone
+
+These have no setting:
+
+- Chests are always shuffled.
+- Many cutscenes after the opening are skipped. The escape from Ganon's tower is always played.
+- Adult Link can call Epona with Epona's Song before he has won her, where riding is allowed.
+
+### Not in this version
+
+- You can't choose items to start with.
+- The frogs' rupee prizes are not shuffled. The three Great Fairy spells stay in their fountains unless Shuffle Magic is
+  on.
 
 ## 6. The tracker
 
-Open the tracker with its key (F6 by default) or from the pause menu's Tracker button. Close it with the same key,
-Esc or B. It has five tabs:
+The tracker shows what you have done and what you can reach now. Press **F6** to open it. On a controller, pause the game,
+go to the **System** page and choose **Tracker**. Close it with F6, Esc or B. The game is paused while it is open; opened
+during a conversation, a cutscene or a loading screen, it pauses the game only once that is over.
 
-- **Checks:** the areas on the left with how many checks are done or in logic, and the chosen area's checks on the
-  right. "In logic" means you can get it with what you have now. If you can't yet, it says what is still needed.
-- **Map:** the area's map, with a mark for each check.
-- **Items:** the items, dimmed until you have them.
-- **Hints:** this seed's hints.
-- **Seed:** the seed's number, every setting it was made with, and its Seed ID.
+Longshot has a Progress window of its own (F2, or both sticks). It shows the original game's items and rules, not your
+seed's. Use the Willow Woods tracker.
 
-A check's details can show what it holds, if you ask. The tracker asks you to confirm first, because that is a
-spoiler. The Checks page on the Mods tab also has a Spoiler section.
+It has five tabs:
 
-**Warp here (cheat)** moves Link straight to the chosen check. It is a debug and cheat tool, not part of the logic.
-It works on checks you can't reach yet, and then it says "(not in logic yet)". The seed never expects you to use it,
-and hints never count on it. A warped run is not a fair run.
+- **Checks:** the areas are on the left, each with its checks done, in logic and in all. The chosen area's checks are on
+  the right. **Show** switches between In logic, Left (all you haven't done) and All. Choose a check to see more about
+  it. If you can't get it yet, the tracker says what it still needs.
+- **Map:** the same checks on a map of the area. In a dungeon you can choose a floor.
+- **Items:** your items, songs and dungeon rewards, dimmed until you have them, and the keys you have found.
+- **Hints:** what the Gossip Stones have told you so far in this seed.
+- **Seed:** the seed number, the Check words, the Seed ID, the Game data check and the seed's settings.
 
-## 7. What's tested and what's experimental
+**Return home** is a button on every tab. **Return home** takes Link back to the Kokiri Forest (child) or the Temple of
+Time (adult) when he has no other way out. Inside a dungeon it takes him to that dungeon's entrance. It is not a cheat,
+and the seed never expects it. It asks before it moves him, and Link keeps everything he has. In some places it won't
+work, for example in a room that has shut or during a mini-game. Then it tells you why.
 
-"Seed checks" means seeds made and checked by the computer, without the game. "In the game" means it was run in
-Longshot. A seed that the computer says can be finished has not necessarily been played to the end. We have no
-record yet of a whole seed played start to finish on plain Longshot 4.2.
+**Warp here (cheat)** moves Link straight to the chosen check. It also works for checks you can't reach yet, and then it
+says "(not in logic yet)". When it can't move Link, it tells you why. The seed never expects you to use it.
 
-| Part | Seed checks | In the game |
-|---|---|---|
-| Making a seed, restarting, playing it on a new save | Yes | Yes, the seed applied after a restart |
-| Tracker (Checks, Map, Warp) | Yes, agrees with the logic | Yes, used in play |
-| Quest Rewards Off (the Default preset) | Yes, thousands of seeds | Most rewards given once in the game, also after a reload. A few are still to play |
-| Songs and ocarinas, shuffled or not, in any mix | Yes | Not yet |
-| Dungeon keys, Boss Keys, maps and compasses rows | Yes, every mix | Not yet |
-| Either age's swords | Yes | Not yet |
-| Door of Time: Closed | Yes | Parts only: day and night and the castle story were seen. The whole story from a new game is still to play |
-| Shuffle bosses | Yes | Marked tested in the menu |
-| Some Comfort and World options (opening skip, faster pushing, castle guards, mini-games) | Their game files match the original Willow Woods | The files load in the game. Not played through one by one |
+**Reveal item (spoiler)** shows what the chosen check holds. It asks first, unless you have told it not to ask again.
 
-## 8. Known issues
+**In its own window.** Turn on **Tracker: a pop-out box** in the settings. The tracker then gets a button that moves it to
+its own window, and the game keeps running while it is open. Click the game to control Link again. Close the tracker with
+F6, or with the Tracker button in the pause menu.
 
-- **No playable release yet.** See section 2.
-- **A new mod version can stop old seeds.** Start a new seed and a new save after an update.
-- **Closed Door of Time** has not been played through its whole story on plain Longshot 4.2.
-- **Not in the shuffle yet:** dungeon rewards, pots, the frogs' prizes, Magic, the three Great Fairy spells and some
-  other gifts. They give their original items.
-- **No Logic** can make a seed that can't be finished, and with Open Forest off it can leave you stuck in the forest.
-- **Only one randomizer per profile.**
+There is also a list of all checks in Longshot's own menu, on the **Mods** tab. It has a **Spoiler** section that can show
+where every item of the seed is. It stays hidden until you ask for it.
 
-## 9. Reporting a bug
+## 7. What to expect from this version
 
-Tell us:
+Most settings are new and not fully tested. The computer has made and checked many seeds, but that is not the same as
+people playing them to the end. If you think a seed can't be finished, tell us before you give up.
 
-- the **Seed ID** (tracker, Seed tab) and the preset or settings;
-- the Longshot version;
-- where you were, young or adult, and what you did just before;
-- what you expected and what happened.
+These seven are marked **Experimental** in the menu, because they are the riskiest:
 
-**Send nothing from the game:** no game files, no saves, no files the mod built. A screenshot is fine. Crop it to
-what shows the problem.
+- No Logic
+- Castle bridge
+- Triforce Hunt
+- Starting age
+- Adult Deku and Well
+- Dungeon rewards
+- Pot shuffle
+
+## 8. Known problems
+
+**Your saves**
+
+- **Before the final fight, copy your saves.** In a Triforce Hunt, do it before your last piece. Close the game, press
+  **Saves → Open save folder** in the launcher, go up two folders, and copy the whole `saves` folder. Once, after the
+  ending, the finished game was written over a good save with an older one's content. We have reported it to Longshot,
+  with a suggested fix.
+- To put the copy back, close the game and replace the whole `saves` folder with it. Don't use the launcher's Import,
+  Export or Duplicate for a seed: its Saves page shows only your ordinary saves.
+- **Save by hand now and then with Save as New.** The game keeps only its last six autosaves. If you ever get stuck, a
+  save of your own may be the only way back.
+- If you ever turned on **Enable cheats** in this profile, set **Autosave** (Longshot's menu, **Debug** tab) back to On.
+  Cheats turn it off.
+- Don't load and save a randomizer save with the mod off. It may lose items.
+- Seed IDs and saves from an earlier version may not work in this one, and this version's may not work in the next.
+
+**While you play**
+
+- As a child, after Zelda's scene go straight to Impa and learn her song. If you ask Zelda about the Spiritual Stones
+  first, with the Goron stone already won, you can lose that check.
+- The tracker is sometimes too careful: it can say "Still needs" for a check you can already do, mostly in Ganon's Castle.
+  Now and then it shows one as open too early.
+- A shop shelf that holds rupees can't be bought with a full wallet: spend some first. The keeper's warning that
+  your bag is full is wrong there; choose to buy anyway.
+- If a pot's item lands out of reach, leave the area and return: the pot is whole again, with its item. With
+  **Pots come back at once** off, stay in other areas for about a day in the game, up to half an hour of play.
+- If you beat an enemy, get an item and then walk into another area, that item may come a second time. It is a known
+  problem, not something you did. Keep playing.
+- A seed may expect you to beat the guards in Gerudo's Fortress with bombs only. It works (nine bombs each), but it is
+  hard with three hearts. A guard you have beaten stays beaten once you save, so take them one at a time.
+- Some words and pictures still show the original item. The item you get is right.
+
+## 9. Reporting a problem
+
+Tell us on this repository's Issues page:
+
+- the **Seed ID** (tracker, Seed tab);
+- the version of Willow Woods (it is in the tracker's title) and of Longshot;
+- where you were, child or adult, and what you had just done;
+- whether you used Warp here or the debug menu;
+- what you expected and what happened. If an item is missing, say what you did just before.
+
+Add the logs: in the launcher, **Settings → Troubleshooting → Open logs → Save all logs**, then send that zip. Save them
+soon after it happened: close the game, save the logs, then play on. After two more starts, or a few hours, that part is
+gone.
+
+**Send no saves and no game files.** A screenshot is fine.
 
 ## 10. Credits
 

@@ -62,6 +62,11 @@ export function grantCount(name: string): number {
   return rings.get(dungeonOf(name) ?? "") ?? 1;
 }
 
+/** grantCount by a seed's own rings: the content module runs before setRings. */
+export function grantCountIn(name: string, r: readonly (readonly [string, number])[] = []): number {
+  return plainOf(name) === SMALL_KEY ? Math.max(1, r.find(([d]) => d === dungeonOf(name))?.[1] ?? 1) : 1;
+}
+
 /** keyrings.txt's lines ("ForestTemple|5"), as [dungeon, keys]. */
 export function ringsOfText(text: string | null | undefined): [string, number][] {
   return String(text ?? "").split(/\r?\n/).map((l) => l.trim().split("|")).filter((p) => p.length === 2 && /^\d+$/.test(p[1]))
@@ -69,7 +74,8 @@ export function ringsOfText(text: string | null | undefined): [string, number][]
 }
 
 const DUNGEON_WORDS: Readonly<Record<string, string>> = {
-  InsideTheDekuTree: "the Deku Tree", DodongoCavern: "Dodongo's Cavern", InsideJabuJabu: "Jabu-Jabu's Belly",
+  InsideTheDekuTree: "the Deku Tree", DodongoCavern: "Dodongo's Cavern", InsideJabuJabuBelly: "Jabu-Jabu's Belly",
+  InsideJabuJabu: "Jabu-Jabu's Belly",   // (never the game's folder, which is InsideJabuJabuBelly: kept for a name made before)
   ForestTemple: "the Forest Temple", FireTemple: "the Fire Temple", WaterTemple: "the Water Temple", ShadowTemple: "the Shadow Temple",
   SpiritTemple: "the Spirit Temple", BottomOfTheWell: "the Bottom of the Well", IceCavern: "the Ice Cavern",
   GerudoTrainingGround: "the Gerudo Training Ground", InsideGanonCastle: "Ganon's Castle", GanonCastle: "Ganon's Castle",
@@ -77,6 +83,12 @@ const DUNGEON_WORDS: Readonly<Record<string, string>> = {
 /** A dungeon's name in words ("ForestTemple" -> "the Forest Temple"). */
 export function dungeonWords(dungeon: string): string {
   return DUNGEON_WORDS[dungeon] ?? dungeon.replace(/([a-z])([A-Z])/g, "$1 $2");
+}
+
+/** A dungeon's name where it stands alone or first ("Bottom of the Well", "Forest Temple": a notice's, a label's, the
+ *  tracker's KEYS FOUND). */
+export function dungeonTitle(dungeon: string): string {
+  return dungeonWords(dungeon).replace(/^the /, "").replace(/^./, (c) => c.toUpperCase());
 }
 
 /** The words for a named item: the banner, the pick-up's name and get message. `count`: how many keys it gives. */

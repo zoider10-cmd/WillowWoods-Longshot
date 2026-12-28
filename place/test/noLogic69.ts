@@ -1,3 +1,4 @@
+// @way2-check suite=rules needs=none seconds=1 why="No Logic: every item type reaches every eligible slot, counts and fixed slots kept"
 import { strict as assert } from "node:assert";
 import { FS, PyMap } from "../../logic/src/py.ts";
 import { PyRandom } from "../../rng/random.ts";
@@ -37,6 +38,23 @@ for (let seed = 1; seed <= 64; seed++) {
 for (const h of ["lesson", "shop", "drop", "chest"]) {
   assert.deepEqual(seen.get(h), new Set(["coin", "key", "song"]), "No Logic still restricts " + h);
 }
+// A chest that may be out of reach for good (junkOnly) holds junk alone. The rest is the same shuffle: only the spot whose
+// junk it took differs, and nothing where it had junk already.
+let moved = 0;
+for (let seed = 1; seed <= 64; seed++) {
+  const plain = place(new PyRandom(seed), { ...args, unrestricted: true }, state).gives;
+  const kept = place(new PyRandom(seed), { ...args, unrestricted: true,
+    junkOnly: new PyMap([["shop", new FS(["coin"])], ["disabled", new FS(["coin"])]]) }, state).gives;
+  assert.equal(kept.get("shop"), "coin");
+  assert.ok(!kept.has("disabled"));
+  assert.deepEqual([...kept.values()].sort(), ["coin", "coin", "key", "song"]);
+  const changed = [...plain.keys()].filter((h) => plain.get(h) !== kept.get(h));
+  assert.equal(changed.length, plain.get("shop") === "coin" ? 0 : 2);
+  moved += Number(changed.length > 0);
+}
+assert.ok(moved > 10 && moved < 54, "seeds with the chest's item moved: " + moved);
+assert.throws(() => place(new PyRandom(1), { ...args, unrestricted: true,
+  junkOnly: new PyMap([["shop", new FS(["none"])]]) }, state), /No rupees or ammo left/);
 const legacy = place(new PyRandom(1), args, state);
 assert.equal(legacy.gives.get("lesson"), "song");
 assert.equal(legacy.gives.get("chest"), "key");

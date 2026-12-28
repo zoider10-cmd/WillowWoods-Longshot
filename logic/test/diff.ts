@@ -1,6 +1,7 @@
+// @way2-check suite=manual needs=dumps why="history: the port's proof against the frozen Python seed maker, which stopped being the reference at placement 65 (dumps: logic/tools/export_sweep.py)"
 // The differential check: the TypeScript sweep against the Python seed maker's own, seed by seed, step by step.
 //
-//   node logic/test/diff.ts <dump.json>...      (Node 22.18+ runs .ts as is; dumps from logic/tools/export_sweep.py)
+//   node --experimental-transform-types logic/test/diff.ts <dump.json>...      (dumps from logic/tools/export_sweep.py)
 //
 // For each dump, every collect() place() made (the accepted one last) must give the same spheres, the same rounds (the
 // items, the token words and the places first reached in each), the same places reachable and the same items held at

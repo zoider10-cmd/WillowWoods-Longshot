@@ -29,7 +29,7 @@ export const ANCHOR = "CrawlAnchor";
 const OFF_LINE = 1.0;   // (metres Link may be off the line between two anchors: its bends, and the ends' room)
 const LONGEST = 40;     // (metres between the two ends of one crawlspace at most)
 
-/** Whether the settings ask for it (the seed's fixed settings, fixed.ts: not a logic setting, the seed maker reads none). */
+/** Whether the settings ask for it (the row as it is now, fixed.ts liveSettings; the seed maker does not read it). */
 export function crawlWanted(settings: Readonly<Record<string, number | string>>): boolean {
   return Number(settings.rando_fast_crawl) === 1;
 }
@@ -77,11 +77,11 @@ export const PLAYER_RATE: RateHolder = { set: setSpeedRate, clear: clearSpeedRat
 let started = false;
 
 /** Link crawls faster from now on: the speed rate taken as he starts crawling, let go as he leaves the crawlspace
- *  (holdNext). Once a session. */
-export function startCrawl(rate: RateHolder = PLAYER_RATE): void {
+ *  (holdNext), while `on` says so: turned off in the middle of a crawl it is let go. Once a session. */
+export function startCrawl(on: () => boolean, rate: RateHolder = PLAYER_RATE): void {
   if (started) return;
   started = true;
-  log.info(`fast crawl: on (${FASTER} times as fast through a crawlspace)`);
+  log.info(`fast crawl: ${on() ? "on" : "off"} (${FASTER} times as fast through a crawlspace)`);
   let held = false;
   let refused = false;
   let mapChanged = false;
@@ -90,9 +90,11 @@ export function startCrawl(rate: RateHolder = PLAYER_RATE): void {
   update.on(() => {
     const changed = mapChanged;
     mapChanged = false;
+    const wanted = on();
+    if (!wanted && !held) return;
     // (the anchors read only while it is held or his body crawls: most frames read his animation alone)
     const crawling = !held && crawlBody();
-    const now = held || crawling ? holdNext(held, crawling, inSpan(), changed) : false;
+    const now = wanted && (held || crawling) ? holdNext(held, crawling, inSpan(), changed) : false;
     if (now === held) return;
     try {
       // (false outside play: tried again at the next frame; the game lets it go by itself when the mod stops)

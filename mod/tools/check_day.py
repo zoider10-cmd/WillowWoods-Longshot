@@ -1,3 +1,4 @@
+# @way2-check suite=rules needs=scene seconds=? why="the two night-behaviour paths against the game's files"
 """Compare the two night behavior paths to stock and frozen Willow Woods."""
 import sys
 from pathlib import Path

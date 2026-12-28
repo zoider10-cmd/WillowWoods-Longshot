@@ -10,15 +10,24 @@
 //   and sticks make room for themselves (rando_seed.py FIRST_BAG_WORDS); a mod's grant does not. Way 2 grants a check's
 //   item for a Gold Skulltula's pick-up, a piece's look and a swap (pickswap.ts, swaps.ts): such a grant of nuts or
 //   sticks queues the first bag before the ammunition.
-// No Logic handles chest bombs separately (bombchest.ts). Loose bundles with no bag
-// are outside this helper (bugs 87, 244, 136: Way 2 has no pots yet).
+// No seed puts bombs in a chest (bombchest.ts, bug 610). Loose bundles with no bag
+// are outside this helper (bugs 87, 244, 136). Pot shuffle's supplies fall as the game's own field drops (pots.ts): the
+// game gives the first nut bag with the first nut itself (the pots proof, 2026-12-12); sticks, seeds, bombs and arrows
+// with no holder are a game run's to see. A pot's other items are pick-ups, granted by pickswap.ts as above.
 
 import { flags, state, update } from "longshot/game";
-import { grant, held, nativeItemEligible } from "longshot/items";
+import { grant, held, nativeItemEligible, pending } from "longshot/items";
 import { save } from "longshot/storage";
 import log from "longshot/log";
 import { bottleState } from "./bottles.ts";
 import { familyOf } from "./families.ts";
+import { MOD_ID } from "./fixed.ts";
+import { givesContainers } from "./hearts.ts";
+import { GateShut, LeftGifts } from "./leftgifts.ts";
+import { keepRecord, recordOf } from "./saveseed.ts";
+import { TRIFORCE_ITEM } from "./triforce.ts";
+import { saveOfAnotherSeed } from "./saveguard.ts";
+import { mayWrite, seedGranted, seedLoaded, seedUpdate } from "./seedplay.ts";
 
 export const BOWS = ["Item_Range_Bow", "Weapon_Range_Bow"];
 export const QUIVERS = ["Item_Quiver_Small", "Item_Quiver_Medium", "Item_Quiver_Large"];
@@ -65,13 +74,15 @@ function step(): void {
   let st: { mode: string | null; loading?: boolean };
   try { st = state(); } catch { return; }
   if (st.mode !== "play" || st.loading) return;
+  if (saveOfAnotherSeed()) return;   // (a save of another seed not held yet: nothing of this seed is given to it. saveguard.ts)
   try { markBottle(); } catch { /* Retry on the next check without delaying other holders. */ }
   let give: string[];
   try { give = holdersNeeded(held); } catch { return; }
   for (const item of give) {
     if (asked.has(item)) continue;
     asked.add(item);
-    void grant(item, { key: `holder:${seed}:${item}` }).then((r) => log.info(`holders: ${item} (nothing carried its ammunition): ${String(r)}`),
+    const key = `holder:${seed}:${item}`;
+    void onItsWay(item, { key }, grant(item, { key })).then((r) => log.info(`holders: ${item} (nothing carried its ammunition): ${String(r)}`),
       (e) => { asked.delete(item); log.warn(`holders: ${item} not given: ${e}`); });
   }
 }
@@ -81,11 +92,19 @@ function step(): void {
  * The holder key deduplicates concurrent first pickups and save replays. */
 export function grantPrize(item: string, options: { key?: string; count?: number },
     send: typeof grant = grant, have: typeof held = held): ReturnType<typeof grant> {
+  // (every item the seed gives comes through here or grantResolved: none into another seed's save, under a hold, or
+  //  with no seed played. seedplay.ts)
+  if (!mayWrite()) return Promise.reject(new GateShut("the seed may not give now (another seed's save, or play is held)")) as ReturnType<typeof grant>;
+  // (a Triforce Piece is counted by its check, triforce.ts: nothing to put in the bag)
+  if (item === TRIFORCE_ITEM) return Promise.resolve("given") as ReturnType<typeof grant>;
+  // (a Heart Container is no item to a grant: hearts.ts raises Link's most life once its check is done)
+  if (item === "Obj_Heart_Container" && givesContainers()) return Promise.resolve("given") as ReturnType<typeof grant>;
   let bag: string | null = null;
   // The pickup may already be consumed. A failed inventory read must not lose its prize.
   try { bag = bagNeeded(item, have); } catch { /* Skip only the optional bag. */ }
   if (bag) {
-    void send(bag, { key: `holder:${seed}:${bag}` }).then(
+    const key = `holder:${seed}:${bag}`;
+    void onItsWay(bag, { key }, send(bag, { key })).then(
       r => log.info(`holders: ${bag} for ${item}: ${r}`),
       e => log.warn(`holders: ${bag} for ${item}: ${e}`));
   }
@@ -96,6 +115,8 @@ export function grantPrize(item: string, options: { key?: string; count?: number
  * rejection can be retried safely. Keep the original delivery key. */
 export async function grantResolved(item: string, options: { key?: string; count?: number },
     send: typeof grant = grant): ReturnType<typeof grant> {
+  // (every check's item of the mod's comes through here: none into a save of another seed. saveguard.ts)
+  if (!mayWrite()) throw new GateShut("the seed may not give now (another seed's save, or play is held)");
   if (familyOf(item) < 0) return grantPrize(item, options, send);
   const exact = { ...options, exact: true };
   try { return await grantPrize(item, exact, send); }
@@ -108,14 +129,73 @@ export async function grantResolved(item: string, options: { key?: string; count
   }
 }
 
+// Older runtimes reject unknown options before enqueuing the reward.
+// Never retry an unrelated failure or change the pickup's key.
+export async function earnedPickup(item: string, options: Parameters<typeof grantPrize>[1], send: typeof grantPrize) {
+  // Replaying a selected tier through the event rules can turn Medium back into Small.
+  const earned = { ...options, follow: true };
+  if (familyOf(item) >= 0) {
+    const resolved = { ...earned, exact: true };
+    try { return await send(item, resolved); }
+    catch (e) {
+      if (!/\b(exact|follow)\b/i.test(String(e))) throw e;
+      log.info("pick-ups: this runtime cannot preserve exact upgrade tiers on replay");
+    }
+  }
+  try { return await send(item, earned); }
+  catch (e) {
+    if (!/\bfollow\b/i.test(String(e))) throw e;
+    log.info("pick-ups: this runtime uses slot-bound grants");
+    return send(item, options);
+  }
+}
+
+// ---- the gifts on their way (bug 912) ----
+/** The save's list of the gifts asked for that have not come yet (leftgifts.ts). */
+export const GIFTS_ON_WAY = "giftsOnWay";
+let onWay: LeftGifts | null = null;
+/** Before its first asker listens to anything, so that a load is known here first. Once a session. */
+export function startOnWay(): void {
+  if (onWay) return;
+  const me = onWay = new LeftGifts({
+    slot: () => save.slot(),
+    map: () => state().map,
+    waiting: () => pending(),
+    load: () => recordOf(GIFTS_ON_WAY),
+    keep: (gifts) => { try { keepRecord(GIFTS_ON_WAY, gifts); } catch (e) { log.warn(`gifts: those on their way not kept: ${e}`); } },
+    // (a first bag or quiver is for one who has none: found since, whatever its size, that need is over)
+    ask: (g) => (g.key.startsWith("holder:") && carried(g.item) ? Promise.resolve("given")
+      : earnedPickup(g.item, { key: g.key, ...(g.count ? { count: g.count } : {}) }, grantPrize)),
+    log: (text) => log.info(`gifts: ${text}`),
+  });
+  seedLoaded.on((e) => me.loaded(e.back === true, e.slot));
+  seedGranted.on((e) => { if (e.mod === MOD_ID && e.key && e.currentSave !== false) me.came(e.key); });
+  seedUpdate.on(() => { const s = state(); if (s.mode === "play" && !s.loading) me.step(); });
+}
+/** A keyed gift just asked for, `answer` Longshot's (handed back): asked for again in the save slot played, should another
+ *  than this one be played before it comes. */
+export function onItsWay<T>(item: string, options: { key?: string; count?: number }, answer: Promise<T>): Promise<T> {
+  // (what the mod counts by its check was never asked of Longshot: grantPrize)
+  if (options.key && !countedByCheck(item)) onWay?.asked(options.key, item, answer, options.count);
+  return answer;
+}
+/** Whether Link holds a holder of `item`'s kind, of any size. */
+function carried(item: string): boolean {
+  const kind = [QUIVERS, SEED_BAGS, NUT_BAGS, STICK_BAGS].find((names) => names.includes(item));
+  try { return !!kind?.some((n) => (held(n) ?? 0) > 0); } catch { return false; }
+}
+/** An item no grant gives: its check itself counts (triforce.ts, hearts.ts). */
+const countedByCheck = (item: string): boolean => item === TRIFORCE_ITEM || (item === "Obj_Heart_Container" && givesContainers());
+
 /** Starts it for the seed in force: a Bow or a Slingshot comes with its holder, a mod's nuts or sticks with their bag. */
 let started = false;
 export function startHolders(seedId: string): void {
   if (started) return;   // (once a session: its listeners are not added twice)
   started = true;
   seed = seedId;
+  startOnWay();
   // (another save loaded: its own grants on their way, asked again; the willow-woods mod's review of 2026-12-11, finding 3)
-  save.loaded.on(() => asked.clear());
-  update.on(step);
+  seedLoaded.on(() => asked.clear());
+  seedUpdate.on(step);
   log.info("holders: a Bow or a Slingshot comes with its holder, a mod's nuts or sticks with their first bag");
 }

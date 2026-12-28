@@ -11,11 +11,12 @@
 // - Sets of frozensets (holds_short's kinds) only feed a max(): their order changes nothing.
 // - Python's `and`/`or` short circuits are kept where a call draws or costs (holds_short only when asked).
 
-import { FAMILIES, level } from "../../mod/src/families.ts";
+import { FAMILIES, familyOf, level } from "../../mod/src/families.ts";
 import type { PyRandom } from "../../rng/random.ts";
-import { cmpList, cmpStr, Either, FS, PyMap, type Rule as PyRule, waysOf } from "../../logic/src/py.ts";
+import { cmpList, cmpStr, Either, FS, NONE_FS, PyMap, type Rule as PyRule, waysOf } from "../../logic/src/py.ts";
 import { compileWorld, countedAs, met, type Rule as CRule, Vocab, type World } from "../../logic/src/rules.ts";
 import { collect, type Placed, reach } from "../../logic/src/sweep.ts";
+import type { Made } from "../../logic/src/needs.ts";
 
 /** place()'s spot: (area, item, a dungeon's chest (null: a gift, of neither kind), why it stays or null) */
 export type PlaceSpot = readonly [string, string, boolean | null, string | null];
@@ -37,8 +38,23 @@ export interface PlaceState {
 export interface PlaceArgs {
   /** Optional output for hero hints, populated only after accepting a logic fill. */
   required?: Set<string>;
+  /** Way 2's Triforce Hunt (first update): the seed is won by `need` of the pieces (`item`), which replaces beating
+   *  Ganon as the goal the hero hints prove against (proveHero). Absent: the game's own goal. */
+  goal?: { item: string; need: number };
+  /** Output with `goal`: the pieces the logic reaches with every item placed (proveHero), -1 when it cannot say (a piece
+   *  where the logic has no rule). */
+  goalReached?: number;
   /** Explicit No Logic at placement 69+. A missing reachability graph alone is not enough. */
   unrestricted?: boolean;
+  /** With `unrestricted`: the few checks that hold only these items even so (the tables' JUNK_ONLY: a chest that may be
+   *  out of reach for good, and what counts as junk). `holds` itself does not bind a No Logic seed. */
+  junkOnly?: PyMap<FS>;
+  /** Way 2's Exclude checks (pipeline/src/exclude.ts): the spots a player excluded, each kept to junk by `holds`. Read
+   *  by No Logic's fill alone, which reads no `holds`: the fill with the logic keeps to `holds` itself. */
+  excluded?: Set<string>;
+  /** Way 2: groups of spots that never hold two upgrades of one family (one shop's shelves: bought in one visit, whose
+   *  second can come as the first again). Absent: nothing is asked, drawn or moved. */
+  familyOnce?: readonly (readonly string[])[];
   tightTokens?: boolean;
   spots: PyMap<PlaceSpot>;
   which: number;
@@ -62,8 +78,8 @@ export interface PlaceResult {
   spheres: string[][] | null;
   /** what happened inside, for the tests and the README: the logic's tries (1 = the first arrangement kept), the
    *  `even` items that took another spot (holds_fill) or were left over, the shared fallback of the fussy spots,
-   *  only_misses' spares and songs sent */
-  trace: { attempts: number; evenMoved: number; evenLeft: number; sharedFill: boolean; onlyMissSpare: number; onlyMissSongs: number };
+   *  only_misses' spares and songs sent, and the Light Arrows that traded places */
+  trace: { attempts: number; evenMoved: number; evenLeft: number; sharedFill: boolean; onlyMissSpare: number; onlyMissSongs: number; lightMoved: number };
 }
 
 /** Python's ValueError out of place() (main turns it into SeedRetry or a stop) */
@@ -221,13 +237,40 @@ class Sweep {
   }
 }
 
+/** The spots of the first group that holds two of one family: those that hold them, in the group's order. */
+export function familyTwice(groups: readonly (readonly string[])[], at: (h: string) => string | undefined): string[] | null {
+  for (const group of groups) for (const h of group) {
+    const f = familyOf(at(h) ?? "");
+    const own = f < 0 ? [] : group.filter((x) => familyOf(at(x) ?? "") === f);
+    if (own.length > 1) return own;
+  }
+  return null;
+}
+
+/** PlaceArgs.familyOnce put right in a finished fill: while a group holds two of one family, one that no rule counts
+ *  changes places with an item of no family, both drawn from the spots that hold nothing a rule counts (`free`); `may`:
+ *  whether a spot can hold an item. The logic's own items stay where they are, so the way through the seed is the same. */
+function partFamilies(groups: readonly (readonly string[])[], gives: PyMap<string>, free: ReadonlySet<string>,
+                      may: (h: string, item: string) => boolean, rng: PyRandom): void {
+  const grouped = new Set(groups.flat());
+  for (let two = familyTwice(groups, (h) => gives.get(h)); two; two = familyTwice(groups, (h) => gives.get(h))) {
+    const h = two.filter((x) => free.has(x)).pop();
+    const item = h === undefined ? "" : gives.get(h)!;
+    const to = h === undefined ? [] : [...free].filter((x) => !grouped.has(x) && familyOf(gives.get(x)!) < 0 && may(x, item) && may(h, gives.get(x)!));
+    if (h === undefined || !to.length) throw new PlaceError("two upgrades of one family have no place but one shop's or scrub's");
+    const other = rng.choice(to);
+    gives.set(h, gives.get(other)!);
+    gives.set(other, item);
+  }
+}
+
 /** place(rng, spots, which, keys_mode, needs, bound, only, apart, holds, counted, fixed_more, loose, even, only_misses) */
 export function place(rng: PyRandom, args: PlaceArgs, st: PlaceState): PlaceResult {
   const { spots, which, keysMode, needs, apart, counted, loose, even, onlyMisses } = args;
   const holds = args.holds && args.holds.size ? args.holds : null;   // (Python: `holds or None`, and `if holds:`)
   const only = args.only ?? new PyMap<[FS, FS]>();
   const PROG = st.progression, TOKEN = st.token, DI = st.dungeonItems;
-  const trace = { attempts: 0, evenMoved: 0, evenLeft: 0, sharedFill: false, onlyMissSpare: 0, onlyMissSongs: 0 };
+  const trace = { attempts: 0, evenMoved: 0, evenLeft: 0, sharedFill: false, onlyMissSpare: 0, onlyMissSongs: 0, lightMoved: 0 };
   const late = (i: string): boolean => (counted && i === TOKEN) || i === st.triforceItem;
   const groups = (args.bound ?? []).filter((g) => g);
   const bound = groups.length > 0;
@@ -297,10 +340,33 @@ export function place(rng: PyRandom, args: PlaceArgs, st: PlaceState): PlaceResu
   if (args.unrestricted) {
     // Keep every enabled copy, including duplicates and tagged dungeon items. No location
     // gets priority and an item can land behind itself or at its original location.
+    // Only a chest that may be out of reach for good (junkOnly) trades what is no junk with a spot that has some, drawn
+    // after the shuffle: every other spot, and a seed with junk there already, stays as the shuffle left it.
     const items = pool.map((h) => spots.get(h)![1]);
     rng.shuffle(items);
+    if (args.excluded?.size && holds) {
+      // (Exclude checks: an excluded spot that drew what it may not hold trades with the first spot, not excluded, that
+      //  drew something it may; no draw is made, so the other spots keep theirs)
+      for (let i = 0; i < pool.length; i++) {
+        const may = args.excluded.has(pool[i]) ? holds.get(pool[i]) : undefined;
+        if (!may || may.has(items[i])) continue;
+        const k = items.findIndex((item, j) => !args.excluded!.has(pool[j]) && may.has(item));
+        if (k < 0) throw new PlaceError("an excluded check has nothing left that it may hold: more checks are excluded than rupees and ammo take part");
+        [items[i], items[k]] = [items[k], items[i]];
+      }
+    }
     const gives = new PyMap<string>();
     pool.forEach((h, i) => gives.set(h, items[i]));
+    for (const [h, junk] of args.junkOnly ?? []) {
+      if (!gives.has(h) || junk.has(gives.get(h)!)) continue;
+      // (never an excluded check's: it would be left with what it may not hold)
+      const from = pool.filter((x) => !args.junkOnly!.has(x) && !args.excluded?.has(x) && junk.has(gives.get(x)!));
+      if (!from.length) throw new PlaceError(`No rupees or ammo left for ${h}`);
+      const other = rng.choice(from), was = gives.get(h)!;
+      gives.set(h, gives.get(other)!);
+      gives.set(other, was);
+    }
+    if (args.familyOnce) partFamilies(args.familyOnce, gives, new Set(pool.filter((h) => !args.excluded?.has(h))), (h, i) => !args.junkOnly?.has(h) || args.junkOnly.get(h)!.has(i), rng);
     return { gives, stays, spheres: null, trace };
   }
   const poolSet = new Set(pool);
@@ -440,6 +506,7 @@ export function place(rng: PyRandom, args: PlaceArgs, st: PlaceState): PlaceResu
         taken[rest.indexOf(h)] = 1;
         placedList.push({ rule: restRule.get(h)!, item: id(item) });
       }
+      if (ok && args.familyOnce && familyTwice(args.familyOnce, (h) => placed.get(h))) ok = false;   // (two the logic counts: another try)
       if (attempt < placeBudget.failTries) ok = false;   // (tests only: the first tries made to fail, the slow path tried)
       if (ok && only.size) {
         held = fillOnly(rest.filter((h) => !placed.has(h)), items.filter((i) => !PROG.has(i) && !late(i)));
@@ -483,6 +550,7 @@ export function place(rng: PyRandom, args: PlaceArgs, st: PlaceState): PlaceResu
     items = items.filter((i) => !groupItems.has(i));
   }
   // everything else among the chests that are left, wherever they are
+  const last = args.familyOnce ? new Set(rest) : null;
   rng.shuffle(items);
   const holdsFill = (spot: string, item: string): boolean => {
     const left = [...items];
@@ -543,6 +611,29 @@ export function place(rng: PyRandom, args: PlaceArgs, st: PlaceState): PlaceResu
     rest = rest.filter((h) => !holds.has(h));
   }
   for (let k = 0; k < Math.min(rest.length, items.length); k++) gives.set(rest[k], items[k]);
+  if (last) partFamilies(args.familyOnce!, gives, new Set([...last].filter((h) => gives.has(h))), (h, i) => !holds?.has(h) || holds.get(h)!.has(i), rng);
+  // The Light Arrows are no gating item: they may have come to a check that asks them itself (up the tower of Ganon's
+  // Castle, past the lights they put out). Then they trade places with one plain item of another check. No other seed
+  // draws anything here.
+  const LIGHT = "Item_Arrow_Light";
+  const behindLight = (h: string): boolean => {
+    const r = needs?.get(h);
+    return r != null && waysOf(r).every((w) => w.has(LIGHT));
+  };
+  for (const h of pool) {
+    if (gives.get(h) !== LIGHT || !behindLight(h)) continue;
+    const may = (spot: string, item: string): boolean => !holds || !holds.has(spot) || holds.get(spot)!.has(item);
+    const from = pool.filter((x) => {
+      const item = gives.get(x);
+      return item !== undefined && item !== LIGHT && !PROG.has(item) && !late(item) && !DI.includes(item) && !boundSpots.has(x) && !only.has(x) && !apart.has(x) &&
+        needs!.get(x) != null && !behindLight(x) && may(x, LIGHT) && may(h, item);
+    });
+    if (!from.length) throw new PlaceError("the Light Arrows have no check left outside the lights they put out");
+    const other = rng.choice(from);
+    gives.set(h, gives.get(other)!);
+    gives.set(other, LIGHT);
+    trace.lightMoved++;
+  }
   return { gives, stays, spheres, trace };
 }
 
@@ -566,11 +657,15 @@ export function proveHero(args: PlaceArgs, st: PlaceState, gives: PyMap<string>,
       // either ocarina satisfies the same song requirements.
       const reward = gives.get(h) ?? s[1], rule = needs.get(h);
       const item = reward === "Item_Ocarina_Time" ? "Item_Ocarina_Fairy" : reward;
-      if (item === "Item_Arrow_Light") {
+      if (item === "Item_Arrow_Light" && !args.goal) {
         if (!rule) { light.length = 0; break; }
         light.push(rule);
       }
       if (rule && (PROG.has(item) || families.has(item) || (counted && item === TOKEN))) checks.push([h, rule, item]);
+    }
+    if (args.goal) {   // (Triforce Hunt: a check is required when without its item `need` pieces cannot all be reached)
+      provePieces(args, st, gives, checks, families, start);
+      return;
     }
     if (light.length && PROG.has("Item_Range_Bow")) {
       const all = [...checks, ...args.fixedMore.map(([rule, item]) => ["", rule, item] as const)];
@@ -595,6 +690,141 @@ export function proveHero(args: PlaceArgs, st: PlaceState, gives: PyMap<string>,
       });
     }
   }
+}
+
+/** The way out of the falling castle, which no check's rule names (bug 910; seen in the game 2026-12-25): one target 16.1 m
+ *  away, the Longshot's; then a room shut by cracked walls, the Hammer's or bombs' (bombs by the wall's damage list, not
+ *  seen). Any one of each row. It feeds the hints alone, by finishesWithout: whether a seed ends without an area. No item
+ *  is placed by it and no seed refused, nor do the hero's hints (proveHero) read it. The castle's rule asks all three today,
+ *  by the Fire and the Water Trial, so it changes no hint either; it is here for the day those trials ask less. */
+const ESCAPE: readonly (readonly string[])[] = [["Item_Longshot"], ["Item_Hammer", "Item_BombBag_Small"]];
+
+/** What the ending asks beside the items every rule asks for, by the seed's settings. */
+export interface EndingAsks {
+  /** Ganon's bridge: 0 the game's own (after Zelda's Light Arrows scene, `arrowsAfter`), 1 open, 2 after `medallions`, adult Link's own among them */
+  bridge: number; medallions: number;
+  /** the dungeons' rewards are shuffled: a medallion is the item, else its boss */
+  rewards: boolean;
+  medals: ReadonlySet<string>; temples: readonly string[];
+  /** beaten before anything ends: Gohma, with the forest shut */
+  first: readonly string[];
+  /** the check past the six trials, whose rule is the castle's; the bosses Zelda's Light Arrows scene waits for, shuffled or not */
+  tower: string; arrowsAfter: readonly string[];
+  /** Ganon's Boss Key, when it is an item */
+  bossKey: string | null;
+}
+
+/** Whether a seed still ends by the maker's own rules when some of its checks are never taken (`never`) and some bosses
+ *  never beaten (`unbeaten`), with all that waits for them: his ending, a lesson, a gift, the later maps, the stones' door,
+ *  the bridge (Waits). Returns the question; null when the rules do not reach the ending with everything either (No Logic
+ *  asks them nothing). It is not asked again with every item taken for had: that called bosses needless who must be beaten
+ *  to come to those items (bug 1234). */
+export function finishesWithout(args: PlaceArgs, st: PlaceState, made: Made, gives: PyMap<string>, progressive: boolean, start: FS,
+                                asks: EndingAsks): ((never: ReadonlySet<string>, unbeaten: ReadonlySet<string>) => boolean) | null {
+  const W = made.waits, PROG = st.progression, LIGHT = "Item_Arrow_Light", BOW = "Item_Range_Bow";
+  const families = new Map<string, number>();
+  if (progressive) FAMILIES.forEach((tiers, f) => {
+    if (tiers.some((t) => t.some((i) => PROG.has(i)))) for (const tier of tiers) for (const name of tier) families.set(name, f);
+  });
+  const counts = (item: string): boolean => PROG.has(item) || families.has(item) || (made.counted && item === st.token) || item === LIGHT ||
+    asks.medals.has(item) || item === asks.bossKey || item === args.goal?.item || ESCAPE.some((row) => row.includes(item));
+  // ---- the checks that hold something, each by its rule as the fill has it and by the same with its marks ----
+  type Entry = { h: string; rule: PyRule; marked: PyRule; item: string; after: readonly string[]; castle: boolean };
+  const list: Entry[] = [];
+  const add = (h: string, rule: PyRule | null | undefined, item0: string, castle = false): void => {
+    const item = item0 === "Item_Ocarina_Time" ? "Item_Ocarina_Fairy" : item0;   // (proveHero)
+    if (rule && counts(item)) list.push({ h, rule, marked: W.marked.get(h) ?? rule, item, after: W.after.get(h) ?? [], castle });
+  };
+  for (const [h, s] of args.spots) add(h, made.needs.get(h), gives.get(h) ?? s[1], s[0] === "InsideGanonCastle");
+  made.fixedQuests.forEach(([rule, item], i) => add(W.quests[i], rule, item));
+  made.keptTokens.forEach(([rule, item], i) => add(made.keptTokens.length === W.tokens.length ? W.tokens[i] : "", rule, item));
+  if (made.fixedLight) add(W.light, made.fixedLight, LIGHT);
+  else if (!list.some((e) => e.item === LIGHT)) list.push({ h: "", rule: NONE_FS, marked: NONE_FS, item: LIGHT, after: asks.arrowsAfter, castle: false });
+  const tower = made.needs.get(asks.tower);
+  if (!args.goal && !tower) return null;
+  const beaten = (d: string): string => "@beaten:" + d, fights = [...W.fights].flatMap(([d, f]) => (f.rule ? [{ d, rule: f.rule, after: f.after }] : []));
+  const sw = new Sweep(st, [...list.flatMap((e) => [e.rule, e.marked]), ...fights.map((f) => f.rule), ...(tower ? [tower, W.marked.get(asks.tower) ?? tower] : [])],
+    [...list.map((e) => e.item), ...families.keys(), ...[...W.fights.keys()].map(beaten), ...W.marks.keys(), BOW, LIGHT, ...ESCAPE.flat()]);
+  const V = sw.vocab, id = (word: string): number => V.id(word), ids = (ds: readonly string[]): number[] => ds.map((d) => id(beaten(d)));
+  const places = list.map((e) => ({ h: e.h, rule: sw.compile(e.rule), marked: sw.compile(e.marked), item: id(e.item), f: families.get(e.item), after: ids(e.after), castle: e.castle }));
+  const bosses = fights.map((f) => ({ d: f.d, rule: sw.compile(f.rule), after: ids(f.after), beaten: id(beaten(f.d)) }));
+  const marks = [...W.marks].map(([mark, ds]) => ({ mark: id(mark), of: ids(ds) }));
+  const medals = [...asks.medals].map(id), temples = ids(asks.temples), scene = ids(asks.arrowsAfter), first = ids(asks.first), bow = id(BOW), light = id(LIGHT), token = V.find(st.token);
+  const end = tower ? [sw.compile(tower), sw.compile(W.marked.get(asks.tower) ?? tower)] : [], key = asks.bossKey === null ? -1 : id(asks.bossKey);
+  const tiers = FAMILIES.map((group) => group.map((t) => V.find(t[0]))), initial = FAMILIES.map((_, f) => level(f, (name) => Number(start.has(name))));
+  const escape = ESCAPE.filter((row) => !row.some((i) => start.has(i))).map((row) => row.map(id));
+  const words = sw.world.tokenMarks, piece = args.goal ? V.find(args.goal.item) : -1;
+  const ends = (never: ReadonlySet<string>, unbeaten: ReadonlySet<string>): boolean => {
+    const have = new Uint8Array(V.size), seen = new Uint8Array(V.size), got = new Uint8Array(places.length), copies = initial.slice();
+    let tokens = 0, pieces = 0, more = true;
+    const has = (xs: readonly number[]): boolean => xs.every((x) => have[x] === 1);
+    const bridge = (): boolean => asks.bridge === 1 || (asks.bridge === 2
+      ? (asks.rewards ? medals : temples).filter((x) => have[x] === 1).length + 1 >= asks.medallions : has(scene));
+    const hold = (x: number): void => { if (have[x] === 0) { have[x] = 1; more = true; } };
+    while (more) {
+      more = false;
+      countedAs(sw.world, have, seen);
+      const open = bridge();
+      places.forEach((p, k) => {
+        if (got[k] || never.has(p.h) || !met(p.rule, seen) || !met(p.marked, seen) || !has(p.after) || (p.castle && !open)) return;
+        got[k] = 1;
+        if (p.item === token) tokens++;
+        if (p.item === piece) pieces++;
+        hold(p.f === undefined ? p.item : tiers[p.f][Math.min(copies[p.f]++, tiers[p.f].length - 1)]);
+      });
+      sw.world.tokenCounts.forEach((n, k) => { if (n <= tokens) hold(words[k]); });
+      for (const b of bosses) if (!unbeaten.has(b.d) && has(b.after) && met(b.rule, seen)) hold(b.beaten);
+      for (const m of marks) if (has(m.of)) hold(m.mark);
+      if (!more) countedAs(sw.world, have, seen);
+    }
+    if (!has(first)) return false;
+    if (args.goal) return pieces >= args.goal.need;
+    return bridge() && end.every((r) => met(r, seen)) && have[bow] === 1 && have[light] === 1 && (key < 0 || have[key] === 1) &&
+      escape.every((row) => row.some((x) => seen[x] === 1));
+  };
+  return ends(new Set(), new Set()) ? ends : null;
+}
+
+/** proveHero for Triforce Hunt's goal: the same sweep as the Light Arrows' (progressive copies resolved by first reach),
+ *  the goal met when `need` of the pieces' spots are reached. A piece whose spot the logic has no rule for: no proof (no
+ *  check is called required), as a Light Arrows' spot without a rule. */
+function provePieces(args: PlaceArgs, st: PlaceState, gives: PyMap<string>, checks: Array<[string, PyRule, string]>,
+                     families: Map<string, number>, start: FS): void {
+  const { item, need } = args.goal!, needs = args.needs!, TOKEN = st.token;
+  const pieces: PyRule[] = [];
+  args.goalReached = -1;
+  for (const [h, s] of args.spots) {
+    if ((gives.get(h) ?? s[1]) !== item) continue;
+    const rule = needs.get(h);
+    if (!rule) return;
+    pieces.push(rule);
+  }
+  args.goalReached = 0;
+  if (pieces.length < need || need <= 0) return;
+  const all = [...checks, ...args.fixedMore.map(([rule, it]) => ["", rule, it] as const)];
+  const sw = new Sweep(st, [...pieces, ...all.map(v => v[1])], [...all.map(v => v[2]), ...families.keys()]);
+  const family = sw.vocab.names.map(name => families.get(name));
+  const tiers = FAMILIES.map(group => group.map(t => sw.vocab.find(t[0])));
+  const initial = FAMILIES.map((_, f) => level(f, name => Number(start.has(name))));
+  const list = all.map(([, rule, it]) => ({ rule: sw.compile(rule), item: sw.vocab.id(it) }));
+  const found = pieces.map(r => sw.compile(r));
+  const reached = (xs: Placed[]): number => {
+    const copies = initial.slice();
+    const got = collect(sw.world, xs, false, it => {
+      const f = family[it];
+      if (f === undefined) return it;
+      return tiers[f][Math.min(copies[f]++, tiers[f].length - 1)];
+    });
+    const seen = countedAs(sw.world, got.have, new Uint8Array(sw.vocab.size));
+    let n = 0;
+    for (const r of found) if (met(r, seen)) n++;
+    return n;
+  };
+  const wins = (xs: Placed[]): boolean => reached(xs) >= need;
+  args.goalReached = reached(list);
+  if (args.goalReached >= need) checks.forEach(([h, , it], i) => {
+    if (it !== TOKEN && !wins(list.filter((_, j) => i !== j))) args.required!.add(h);
+  });
 }
 
 export { Either };

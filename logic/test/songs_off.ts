@@ -1,3 +1,4 @@
+// @way2-check suite=rules needs=data seconds=1 why="Songs not shuffled: the fixed lessons' routes and the Tracker's parity"
 import assert from "node:assert/strict";
 import { observe69 } from "./observe69.ts";
 const { parityCounts, replay } = await import("./tracker_parity.ts");
@@ -8,6 +9,7 @@ import { savedSettings, encodeOptions, validOptions, NEW_PLACEMENT } from "../..
 // Tree needs the Scale. Impa must still teach the river route without it.
 const code = "O2001123011000000001010201010100101110";
 const settings = savedSettings(NEW_PLACEMENT, false, code);
+// Its comfort digits (the opening, block pushing, Skull Kid, fishing and archery Off) are rows again: read as they stand.
 assert.equal(encodeOptions(settings), code);
 assert.equal(settings.rando_songs, 0);
 assert.equal(settings.rando_ocarinas, 0);

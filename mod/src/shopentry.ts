@@ -7,7 +7,9 @@ import log from "longshot/log";
 import time from "longshot/time";
 import { MOD_ID } from "./fixed.ts";
 import { modWord } from "./race.ts";
+// @driver-begin target-import
 import type { DriveTarget } from "./drive.ts";
+// @driver-end target-import
 import { heldShops, planShops, shelfActorId, type SeedShops, type ShopIO, type ShopPlan } from "./shops.ts";
 
 /** The path of a game table: RSDB/<table>.Product.<n>.rstbl.byml.zs, the first n the game is served. */
@@ -85,6 +87,7 @@ export async function shopPlan(ss: SeedShops, served: ShopPlan | null | undefine
   return plan;
 }
 
+// @driver-begin shop-targets
 /** Tests only (the play drive): Link put by the Kokiri shop's first shelf of the seed, the actors round him logged
  *  ("drive: near shop kokiri: ..."), its shelf actors among them when the map spawns them. */
 export async function shopTargets(sh: ShopPlan): Promise<DriveTarget[]> {
@@ -97,3 +100,4 @@ export async function shopTargets(sh: ShopPlan): Promise<DriveTarget[]> {
   log.info(`drive: shop kokiri: shelf ${p[1]} is ${places.find((x) => x.id === p[1].padStart(16, "0"))?.actor} at ${at.map((v) => v.toFixed(1)).join(" ")}`);
   return [{ key: "shop kokiri", map: "KokiriForest_Child", at: [at[0], at[1] + 0.2, at[2] + 1.5], face: [at[0], at[1], at[2]] }];
 }
+// @driver-end shop-targets

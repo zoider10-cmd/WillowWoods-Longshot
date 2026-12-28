@@ -2,7 +2,7 @@
 
 Part of the Way 2 port (the seed maker inside Longshot). Ported from `tools/rando/rando_seed.py` **frozen at Hookshot
 ef7532a2**, with `PLACEMENT = 64` written into a private copy (nothing in a Hookshot checkout was edited). Plain
-TypeScript with no Node or Longshot imports in `src/`: it runs in Node 22.18+ and in Longshot's QuickJS.
+TypeScript with no Node or Longshot imports in `src/`: it runs in Node.js 22.7 or newer (`--experimental-transform-types`) and in Longshot's QuickJS.
 
 ## In plain words
 
@@ -68,7 +68,7 @@ Inputs the mod reads from the game at run time (game-made, never shipped): the s
 3. `test/probe.ts` / `test/probe.py`: place() on a dump's recorded arguments with other generators
    (`Random("probe:<n>")`), to reach branches real seeds rarely take; both print a digest of gives and the generator
    state for each n that takes one.
-4. **The made-up cases**, committed and run with no game and no seed maker: `node place/test/fuzz.ts`. 650 small
+4. **The made-up cases**, committed and run with no game and no seed maker: `node --experimental-transform-types place/test/fuzz.ts`. 650 small
    worlds (`test/fuzz_fixture.json`: made-up items G1-G8, songs, rewards, junk, areas and hashes, but for the seed
    maker's constants place() treats specially: the dungeon items, the token, the Triforce piece) with 8 to 40 spots,
    0 to 2 bound groups, `only`, `apart`, fussy holds, tokens counted, Triforce pieces, loose and `even` items, every

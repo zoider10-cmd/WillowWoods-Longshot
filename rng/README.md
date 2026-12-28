@@ -94,5 +94,4 @@ A seed's draws (some tens of thousands) cost milliseconds; the seed maker's logi
   same file on every run.
 - `py -I rng/test/run_quickjs.py [Longshot.exe]`: the check in Longshot's QuickJS, in a throwaway mod and profile
   under %TEMP%, deleted after (`mod test`, the fake game, no game run).
-- `node --experimental-strip-types rng/test/node.ts` (Node 22.6+): the same check in Node. Not run: Node is not on
-  this PC.
+- `node --experimental-transform-types rng/test/node.ts` (Node.js 22.7 or newer): the same check in Node.

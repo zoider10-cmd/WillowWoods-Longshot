@@ -1,3 +1,4 @@
+// @way2-check suite=library needs=none why="the check node.ts and rng.test.ts share"
 // The differential check: every output of fixture.json (CPython's own, make_fixture.py) made again by PyRandom and
 // compared, value for value. Runs in Node (node.ts) and in Longshot's QuickJS (rng.test.ts, `mod test`).
 

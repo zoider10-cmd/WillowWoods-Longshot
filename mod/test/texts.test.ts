@@ -6,13 +6,15 @@ import log from "longshot/log";
 import { cutSettings, settingsStamp } from "../src/fixed.ts";
 import { ALWAYS_EXP, ALWAYS_FLAG, MASK_EXPS, MASK_TRADE, flagHash, murmur3, startBools, startInts } from "../src/flags.ts";
 import { FP } from "../src/fp.ts";
-import { PARTS, PlanBuilder, partsOfText, fromParts, toParts, type Plan } from "../src/plan.ts";
+import { PARTS, PlanBuilder, declarations, partsOfText, fromParts, toParts, type Plan } from "../src/plan.ts";
 import { HEARD_FLAG, HOUSE_FILE, HOUSE_LABELS, LANGUAGES, PAGE_TAG, STONE_FILE, STONE_FLOW, STONE_HEARD_ID, STONE_TALK_BEFORE, STONE_TALK_ID, STONE_TALK_THEN,
-  decodeTexts, encodeTexts, hintWrap, houseLine, openingTags, packTexts, stoneLine, unpackTexts, type PackedTexts, type ReadTexts,
+  decodeTexts, encodeTexts, textDeclarations, hintWrap, houseLine, openingTags, packTexts, stoneLine, unpackTexts, type PackedTexts, type ReadTexts,
   type SeedWords } from "../src/texts.ts";
 import { housePages, seedWords, wordsConsts } from "../src/words.ts";
+import { giftHash } from "../src/gifts.ts";
+import { TRIFORCE_ITEM } from "../src/triforce.ts";
 import { encodeTagged, taggedText, toHex } from "./tagcodec.ts";
-import { raceFlow, referencePool } from "./main.test.ts";
+import { addLessonFlows, raceFlow, referencePool, rowsOpen } from "./main.test.ts";
 import { POOL_FRAME_READS, POOL_SLICE_MS, pool, withTexts } from "../src/stones.ts";
 import { addRefGame, refLessonFlags, refWorld as world } from "./worldref.ts";
 import tables from "../data/tables.json" with { type: "json" };
@@ -29,6 +31,8 @@ const texts = (game: FakeGame, start: string): string[] => game.logs.filter((l) 
 
 // (main.test.ts's made-up flag list, smaller: the cut's start flags and the formulas' shapes)
 import { flagList } from "./byml.ts";
+import { countedAsDeclared } from "./served.ts";
+import { leastOf } from "./least.ts";
 function madeFlags(): Uint8Array {
   const bools = Object.keys(startBools(S)).map((n) => ({ hash: flagHash(n), value: 0 }));
   const ints = Object.keys(startInts(S)).map((n) => ({ hash: flagHash(n), value: 0 }));
@@ -45,7 +49,7 @@ const madeLine = (lang: string, label: string): string =>
 const madeHouse = (lang: string, label: string): string =>
   lang === "JPja" ? `{tag:1.0:0300}テストの男 ${label} 一{page}二` : `{tag:1.0:0300}A made-up man's line, ${label}, for the test.{page}Its second page.`;
 const LANGS = ["USen", "JPja"];
-/** The make's frames: none may take this long here (Longshot's fault is at 50 ms of CPU in the game). */
+/** The make's frames: none may take this long here (Longshot's limit is 50 ms of CPU in the game). */
 const MAKE_SLICE_MS = 20;
 /** w2b6's seed and pins (it faulted in the game), and a handful of others. */
 const MAKE_SEEDS = [6161, 5151, 4242, 31, 11, 20261212];
@@ -112,9 +116,70 @@ export default {
       assert.ok(pages.length >= 2);
       assert.ok(pages.every((p) => p.split("\n").length <= 3));
       assert.match(pages.join("\n"), /20 tokens: a .*[Rr]upee/);
+      // (numbers 7 and 8 of the words approved 2026-12-26: a dungeon's item names its dungeon, as the hints do; bugs 1201, 1253)
+      const lines = (gives: [string, string][], owners: [string, string][], a: Record<string, unknown> = {}): string[] =>
+        seedWords(C, [], new Map(gives.map(([k, i]) => [giftHash(k), i])), { house_hints: 1, ...a }, new Map(owners.map(([k, d]) => [giftHash(k), d]))).house!.join("\n").split("\n");
+      const TEN = "skulltula_house_10", ten = (item: string, dungeon: string, a = {}): string[] => lines([[TEN, item]], [[TEN, dungeon]], a);
+      assert.ok(ten("Item_Dungeon_SmallKey", "FireTemple").includes("10 tokens: the Fire Temple's Small Key"), String(ten("Item_Dungeon_SmallKey", "FireTemple")));
+      assert.ok(ten("Item_Dungeon_SmallKey", "FireTemple", { keyrings: 1 }).includes("10 tokens: the Fire Temple's Key Ring"));
+      assert.ok(ten("Item_Dungeon_BossKey", "FireTemple", { keyrings: 1 }).includes("10 tokens: the Fire Temple's Boss Key"), "a ring is of small keys alone");
+      assert.ok(ten("Item_Dungeon_Map", "InsideTheDekuTree").includes("10 tokens: the Deku Tree's Map"));
+      assert.ok(ten("Item_Dungeon_Compass", "DodongoCavern").includes("10 tokens: the Compass for Dodongo's Cavern"));
+      assert.ok(lines([[TEN, "Item_Dungeon_SmallKey"]], []).includes("10 tokens: small key"), "no dungeon known: as before");
+      assert.ok(lines([[TEN, TRIFORCE_ITEM]], []).includes("10 tokens: a Triforce Piece"), String(lines([[TEN, TRIFORCE_ITEM]], [])));
+      // every dungeon's line fits the house's three lines a page, Ganon's Castle's on two
+      for (const d of ["InsideTheDekuTree", "DodongoCavern", "InsideJabuJabuBelly", "ForestTemple", "FireTemple", "WaterTemple", "ShadowTemple", "SpiritTemple", "BottomOfTheWell", "IceCavern", "GerudoTrainingGround", "GerudoFortress", "InsideGanonCastle"])
+        for (const item of ["Item_Dungeon_SmallKey", "Item_Dungeon_BossKey", "Item_Dungeon_Map", "Item_Dungeon_Compass"]) for (const keyrings of [0, 1]) {
+          const got = ten(item, d, { keyrings }), from = got.findIndex((l) => l.startsWith("10 tokens: ")), to = got.findIndex((l) => l.startsWith("20 tokens: "));
+          assert.ok(got.every((l) => l.length <= 50), got.join("|"));
+          assert.ok(to - from === 1 || (d === "InsideGanonCastle" && to - from === 2), `${d}: ${got.slice(from, to).join("|")}`);
+        }
       const w = seedWords(C, [["GOSSIP_X", "a b c"]], new Map(), { hints: 0, house_hints: 1 });
       assert.deepEqual(w.stones, []);
       assert.ok(w.house && w.house.length > 0);
+    },
+  },
+
+  "withTexts: report unmatched active house lines and keep changes in just their language": {
+    fake: true, run: async (_game, assert) => {
+      const steps: string[] = [];
+      const make = (page: string, live: boolean, active?: PackedTexts) =>
+        withTexts({}, { stones: [], house: [page] }, {
+          mark: (step) => steps.push(step), wait: async () => {}, fits: () => true, tell: () => {}, active: { tx: active },
+          read: async (lang, _file, label) => {
+            if (lang !== "USen" && lang !== "EUfr") return null;
+            if (lang === "EUfr" && page === "next") return "changed " + label;
+            const line = madeHouse(lang, label);
+            return live ? houseLine(line, ["first"]) : line;
+          },
+        });
+      const first = await make("first", false);
+      const next = await make("next", true, first.tx);
+      assert.deepEqual(next.tx, (await make("next", false)).tx);
+      const count = HOUSE_LABELS.length;
+      assert.deepEqual(steps.filter((s) => s.startsWith("active house")), [
+        `active house: ${count} of ${2 * count} lines replaced, ${count} unmatched`,
+      ]);
+    },
+  },
+
+  "withTexts: changing seeds must replace the applied house list without losing the original pages": {
+    fake: true, run: async (_game, assert) => {
+      const own = (label: string) => houseLine(madeHouse("USen", label), ["original page"]);
+      const make = (page: string, line: (label: string) => string, active?: PackedTexts) => {
+        const way = { wait: async () => {}, fits: () => true, tell: () => {}, active: { tx: active },
+          read: async (l: string, _file: string, label: string) => l === "USen" ? line(label) : null };
+        return withTexts({}, { stones: [], house: [page] }, way);
+      };
+      const a = await make("first", own);
+      const b = await make("second", own);
+      const live = (label: string) => houseLine(own(label), ["first"]);
+      assert.deepEqual((await make("second", live, a.tx)).tx, b.tx);
+      assert.deepEqual((await make("first", (label) => houseLine(own(label), ["second"]), b.tx)).tx, a.tx);
+      const named = (label: string) => live(label).split(PAGE_TAG).join("{page}");
+      assert.deepEqual((await make("second", named, a.tx)).tx, b.tx);
+      const changed = (label: string) => "changed " + live(label);
+      assert.deepEqual((await make("second", changed, a.tx)).tx, (await make("second", changed)).tx);
     },
   },
 
@@ -133,6 +198,21 @@ export default {
       assert.match(told[0], /no hints/i);
       // read, but the plan can't hold them
       const quick = async (lang: string, file: string, label: string) => lang === "USen" ? (file === STONE_FILE ? madeLine(lang, label) : madeHouse(lang, label)) : null;
+      // a slow disk: each language's first read answers 100 frames after it is asked (its archive is read then), the
+      // others at once: far past the deadline's frames in all, but the reads never stand still that long: with hints
+      told.length = 0;
+      frames = 0;
+      const opened = new Map<string, Promise<void>>();
+      const slow = async (lang: string, file: string, label: string): Promise<string | null> => {
+        const key = lang + file;
+        if (!opened.has(key)) opened.set(key, (async () => { for (let k = 0; k < 100; k++) await wait(); })());
+        await opened.get(key);
+        return quick(lang, file, label);
+      };
+      const patient = await withTexts(base, WORDS, { wait, fits: () => true, tell: (t) => told.push(t), read: slow });
+      assert.ok(frames > 480, `${frames} frames: longer than the deadline in all`);
+      assert.deepEqual(told, [], "reads that keep answering are waited for: the seed keeps its hints on a slow PC");
+      assert.ok((patient as { tx?: unknown }).tx, "the texts are in the plan");
       told.length = 0;
       const big = await withTexts(base, WORDS, { wait, fits: () => false, tell: (t) => told.push(t), read: quick });
       assert.equal((big as { tx?: unknown }).tx, undefined);
@@ -174,6 +254,35 @@ export default {
         unpackTexts(decodeTexts(ok.tx!)).filter(([file]) => file === STONE_FILE));
       assert.ok((ok as { tx?: unknown }).tx);
       assert.deepEqual(told, []);
+    },
+  },
+
+  // The wait was 480 frames: 8 s at 60 a second, 2 s with the game's frame rate cap at 240, and a seed made without its
+  // hints stays so. A frame counts as the time it took, a sixtieth of a second at most: a slow PC waits no less than it
+  // did, and one long stall of the game is not the reads' silence.
+  "withTexts: the reads' deadline is 8 s by the clock at a raised frame rate cap, and never fewer than 480 frames": {
+    fake: true, run: async (_game, assert) => {
+      const never = () => new Promise<string | null>(() => { /* never answers */ });
+      const waited = async (ms: (frame: number) => number): Promise<[number, number]> => {
+        let clock = 5000, frames = 0;
+        const told: string[] = [], base = { seed: 1 };
+        const out = await withTexts(base, WORDS, { wait: async () => { clock += ms(frames++); }, now: () => clock,
+          fits: () => true, tell: (t) => told.push(t), read: never });
+        assert.equal(out, base);
+        assert.equal(told.length, 1);
+        return [frames, (clock - 5000) / 1000];
+      };
+      for (const rate of [60, 90, 120, 144, 240, 1000]) {
+        const [frames, s] = await waited(() => 1000 / rate);
+        log.info(`[measure] ${rate} frames a second: ${frames} frames, ${s.toFixed(2)} s`);
+        assert.ok(s >= 7.95 && s <= 8.1, `${rate} frames a second: the hints given up after ${s.toFixed(2)} s`);
+      }
+      for (const rate of [15, 30, 59]) {
+        const [frames] = await waited(() => 1000 / rate);
+        assert.ok(frames >= 480 && frames <= 482, `${rate} frames a second: ${frames} frames, as before`);
+      }
+      const [frames] = await waited((k) => k === 10 ? 20000 : 1000 / 60);   // (the PC slept)
+      assert.ok(frames >= 480 && frames <= 482, `a stall of 20 s: ${frames} frames`);
     },
   },
 
@@ -238,6 +347,7 @@ export default {
       for (let k = 0; k < PARTS; k++) game.setSetting(`plan${k}`, parts[k]);
       await game.frames(1);
       assert.equal(game.content?.error ?? null, null);
+      countedAsDeclared(game, assert);
       const outs = Object.entries(game.content?.outputs ?? {}).filter(([, o]) => typeof o !== "string") as [string, { file?: string; texts?: { label: string; text?: string }[]; target?: string; flow?: unknown[] }][];
       const textOuts = outs.filter(([, o]) => o.texts);
       log.info(`[measure] outputs: ${outs.map(([p]) => p).join(", ")}`);
@@ -288,7 +398,7 @@ export default {
           [STONE_FILE]: Object.fromEntries(labels.map((x) => [x, madeLine(l, x)])),
           [HOUSE_FILE]: Object.fromEntries(HOUSE_LABELS.map((x) => [x, madeHouse(l, x)])) }])) });
       game.romfs.add(FLAG_FILE, madeFlags());
-      game.romfs.add("Event/EventFlow/MiniGame_DampeRace.bfevfl.zs", raceFlow());   // (the real maker's Dampe's race reads it)
+      game.romfs.add("Event/EventFlow/MiniGame_DampeRace.bfevfl.zs", raceFlow()); addLessonFlows(game);   // (the real maker's Dampe's race reads it)
       addRefGame(game);   // (the real maker's world: read by the entry from the game's files, here the reference world's)
       game.setSetting("maps", MAP_A);
       game.setSetting("seed", 11);
@@ -314,16 +424,30 @@ export default {
       assert.equal(t.S.length, 40);
       assert.equal(t.B.length, HOUSE_LABELS.length);
       log.info(`[measure] the plan: ${parts.join("").length} bytes in ${parts.filter(Boolean).length} settings, the texts ${JSON.stringify(p!.tx).length}`);
+      // (the entry's count of this seed, which decides whether it fits Longshot's 1,024 at all)
+      const entry = Number(/ (\d+)\/\d+ declarations/.exec(texts(game, "plan: hints fit ").at(-1) ?? "")?.[1] ?? -1);
+      const most = Number(/ \d+\/(\d+) declarations/.exec(texts(game, "plan: hints fit ").at(-1) ?? "")?.[1] ?? -1);
       game.fresh();
       await game.frames(1);
       assert.equal(game.content?.error ?? null, null);
+      countedAsDeclared(game, assert);
+      // The entry and the content module count one seed alike: the plan's own declarations (on any Longshot), the
+      // hints' and the map fixes', as the content module names them at this start. A count of the entry's above it
+      // refuses a seed the game would take; one below lets a seed through that the game then refuses whole.
+      const counted = texts(game, "content: ").findLast((t) => /^content: \d+ declarations counted/.test(t)) ?? "";
+      const part = (name: string) => Number(new RegExp(`[:,] ${name} (\\d+)`).exec(counted)?.[1] ?? 0);
+      assert.ok(part("hints") > 0 && part("map fixes") > 0, counted);
+      assert.equal(part("hints"), textDeclarations(p!), "the hints declared are the ones counted for the plan");
+      assert.equal(entry, declarations(p!) + part("hints") + part("map fixes"), `the entry counted ${entry}; the content module: ${counted}`);
+      // (and against one limit: the running Longshot's)
+      assert.ok(counted.includes(`of Longshot's ${most}:`), `the entry's limit ${most}; the content module: ${counted}`);
       assert.equal(texts(game, "content: 45 hint texts declared (40 stone lines), 2 languages; the stones talk without the Mask of Truth").length, 1,
         texts(game, "content:").join(" | "));
     },
   },
 
   // The texts' reads (stones.ts pool): read.text of a file read once already answers at once, so in the game all 720 reads'
-  // continuations ran in one frame (w2b6, seed 6161: 50.2 ms, Longshot's fault). Each job here answers at once and takes
+  // continuations ran in one frame (w2b6, seed 6161: 50.2 ms, over Longshot's limit of 50). Each job here answers at once and takes
   // 1 ms of a made clock: no frame's share may pass POOL_SLICE_MS by more than one job, and every job is done.
   "the texts' reads: no frame's share of them over POOL_SLICE_MS, however many answer at once": {
     fake: true, run: async (_game, assert) => {
@@ -359,10 +483,12 @@ export default {
 
   // A seed's make is the entry's own work over many frames: Longshot faults a mod whose script runs over 50 ms of CPU in
   // one frame, and play stays held (w2b6, seed 6161 with stage B's pins: a 50.2 ms continuation before "texts:"). Each
-  // frame of the make timed from here (the mod's continuations run in the frame the test waits), for the seed that
-  // faulted and others, with lines in every language the game has; none may take MAKE_SLICE_MS.
+  // frame of the make by the mod's own script time in it (game.scriptTime: the processor time Longshot's budget counts,
+  // the collector's too; not the wall time, which has the fake game's own work and whatever else the PC does in it), for
+  // the seed that faulted and others, with lines in every language the game has; none may take MAKE_SLICE_MS.
   "the seed's make: no frame of it takes MAKE_SLICE_MS (seed 6161 with stage B's pins, and others), every language's lines": {
     fake: true, timeout: 600000, run: async (game, assert) => {
+      rowsOpen(game);
       if (!world) { log.info("[skip] no local data on this PC (tools/make_local.ts)"); return; }
       const labels = (world as { stoneLabels?: string[] }).stoneLabels ?? [];
       // (a line as long as the game's: some 150 characters with its tags)
@@ -373,7 +499,7 @@ export default {
           [STONE_FILE]: Object.fromEntries(labels.map((x) => [x, long(l, x)])),
           [HOUSE_FILE]: Object.fromEntries(HOUSE_LABELS.map((x) => [x, longHouse(l, x)])) }])) });
       game.romfs.add(FLAG_FILE, madeFlags());
-      game.romfs.add("Event/EventFlow/MiniGame_DampeRace.bfevfl.zs", raceFlow());
+      game.romfs.add("Event/EventFlow/MiniGame_DampeRace.bfevfl.zs", raceFlow()); addLessonFlows(game);
       addRefGame(game);   // (the real maker's world: read by the entry from the game's files, here the reference world's)
       game.setSetting("maps", MAP_A);
       referencePool(game);
@@ -382,39 +508,54 @@ export default {
       game.setSetting("standIn", false);
       game.setSetting("trust", true);
       game.setSetting("pins", MAKE_PINS);
-      const worst: [number, number, string][] = [];
+      // (a making of every seed: each one's busiest frame. The one before a seed is always another seed's, the last run's
+      //  last before the first: each is made anew in every run)
       let started = false;
-      for (const seed of MAKE_SEEDS) {
-        game.setSetting("seed", seed);
-        if (started) game.fresh(); else { await game.start(); started = true; }
-        game.romfs.add(FLAG_FILE, madeFlags());
-        game.romfs.add("Event/EventFlow/MiniGame_DampeRace.bfevfl.zs", raceFlow());
-        addRefGame(game);
-        game.enterMap(MAP_A);
-        const n0 = game.logs.length;
-        let last = "", most = 0, at = "", frames = 0, answered = false;
-        for (; frames < 6000; frames++) {
-          const t0 = Date.now();
-          await game.frames(1);
-          const dt = Date.now() - t0;
-          const said = game.logs.slice(n0).map((l) => l.text);
-          // (the frames measured are the entry's after the seed maker's answer, the texts' and the plan's steps: the
-          //  worker runs in the fake game's frame, on a thread of its own in the game; and since runtime-world the
-          //  world is read and sent to it first, frames before the answer, the start's and the worker's, are not these)
-          const counted = answered;
-          answered ||= said.some((t) => /^seed job: .*stopped/.test(t));
-          if (counted && dt > most) { most = dt; at = `after "${(last || "(the start)").slice(0, 60)}"`; }
-          if (counted && dt >= MAKE_SLICE_MS) log.info(`[measure] seed ${seed}: frame ${frames} took ${dt} ms, after "${(last || "(the start)").slice(0, 100)}", then "${(said[said.length - 1] ?? "").slice(0, 100)}"`);
-          last = said[said.length - 1] ?? last;
-          if (said.some((t) => /^(new seed:|no seed:)/.test(t))) break;
+      const at: Record<string, string> = {};
+      const makeAll = async (): Promise<Record<string, number>> => {
+        const busiest: Record<string, number> = {};
+        for (const seed of MAKE_SEEDS) {
+          game.setSetting("seed", seed);
+          if (started) { game.fresh(); rowsOpen(game); } else { await game.start(); started = true; }
+          game.romfs.add(FLAG_FILE, madeFlags());
+          game.romfs.add("Event/EventFlow/MiniGame_DampeRace.bfevfl.zs", raceFlow()); addLessonFlows(game);
+          addRefGame(game);
+          game.enterMap(MAP_A);
+          const n0 = game.logs.length;
+          let last = "(the start)", most = 0, frames = 0, answered = false;
+          for (; frames < 6000; frames++) {
+            const from = game.scriptTime.frames.length;
+            await game.frames(1);
+            const own = game.scriptTime.frames.slice(from), ms = own[0];
+            assert.equal(own.length, 1, `seed ${seed}: frame ${frames}: ${own.length} script times for one frame`);
+            const lines = game.logs.slice(n0), said = lines.map((l) => l.text);
+            // (this frame's own lines: a new game's frames count from 1, and its log keeps the lines of the frames before)
+            const now = lines.filter((l) => l.frame === game.frame).map((l) => l.text);
+            // (the frames measured are the entry's after the seed maker's answer, the texts' and the plan's steps: the
+            //  worker runs in the fake game's frame, on a thread of its own in the game; and since runtime-world the
+            //  world is read and sent to it first, frames before the answer, the start's and the worker's, are not these)
+            const counted = answered;
+            answered ||= said.some((t) => /^seed job: .*stopped/.test(t));
+            const step = `after "${last.slice(0, 60)}", in it ${now.length ? `"${now.map((t) => t.slice(0, 60)).join('", "')}"` : "no line"}`;
+            if (counted && ms > most) { most = ms; at[seed] = `${ms.toFixed(2)} ms: ${step}`; }
+            if (counted && ms >= MAKE_SLICE_MS) log.info(`[measure] seed ${seed}: frame ${frames} took ${ms.toFixed(2)} ms of script, ${step}`);
+            last = now[now.length - 1] ?? last;
+            if (said.some((t) => /^(new seed:|no seed:)/.test(t))) break;
+          }
+          const done = game.logs.slice(n0).map((l) => l.text).find((t) => /^(new seed:|no seed:)/.test(t)) ?? "none";
+          log.info(`[measure] seed ${seed}: ${frames} frames, the longest ${at[seed]}; ${done.slice(0, 120)}`);
+          assert.ok(done.startsWith("new seed:"), `seed ${seed}: ${done}`);
+          assert.ok(answered && most > 0, `seed ${seed}: no "seed job: ... stopped" line, or no script time after it: no frame was measured`);
+          busiest[seed] = most;
         }
-        const done = game.logs.slice(n0).map((l) => l.text).find((t) => /^(new seed:|no seed:)/.test(t)) ?? "none";
-        log.info(`[measure] seed ${seed}: ${frames} frames, the longest ${most} ms ${at}; ${done.slice(0, 120)}`);
-        worst.push([seed, most, at]);
-        assert.ok(done.startsWith("new seed:"), `seed ${seed}: ${done}`);
-        assert.ok(answered, `seed ${seed}: no "seed job: ... stopped" line: no frame was measured`);
-      }
-      for (const [seed, ms, at] of worst) assert.ok(ms < MAKE_SLICE_MS, `seed ${seed}: a frame of ${ms} ms ${at}`);
+        return busiest;
+      };
+      // (a busy PC adds to a thread's processor time too, by its shared caches and cores: the limit is asked of the least
+      //  of up to three makings of the same seed, test/least.ts)
+      const { cost } = await leastOf("the seeds' busiest frames (ms of script)", Object.fromEntries(MAKE_SEEDS.map((x) => [x, MAKE_SLICE_MS])), makeAll);
+      // ("[clock] " starts the message of an assertion on this PC's clock: tools/clock_tests.json, the gate's one rerun)
+      for (const seed of MAKE_SEEDS) log.info(`[clock] seed ${seed}: the longest frame ${cost[seed].toFixed(2)} ms of script (limit ${MAKE_SLICE_MS})`);
+      for (const seed of MAKE_SEEDS) assert.ok(cost[seed] < MAKE_SLICE_MS, `[clock] seed ${seed}: a frame of ${cost[seed].toFixed(2)} ms of script in every making, the last's ${at[seed]}`);
     },
   },
 

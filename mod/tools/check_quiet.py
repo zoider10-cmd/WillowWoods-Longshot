@@ -1,3 +1,4 @@
+# @way2-check suite=rules needs=scene seconds=? why="the shortened scenes lose no effect of the game's own"
 """Offline presentation checks. Pass the frozen rando folder and the local romfs."""
 import struct
 import sys
@@ -7,6 +8,7 @@ sys.path.insert(0, str(Path(__file__).parent.resolve()))
 sys.path.insert(1, sys.argv[1])
 import make_fixes as maker
 import lspatch
+import scene_views
 import rando_seed as R
 import zstandard as zs
 
@@ -106,3 +108,78 @@ for path, after in out.items():
     patch = lspatch.make(before, after)
     assert len(patch) <= maker.SIZE_CAP and lspatch.apply(before, patch) == after, path
 print("PASS", len(paths), "presentation edits, per-entry effects and local patch round trips")
+
+# Bugs 1233 and 1186: as a shortened scene's gift is told, Link's face is in the picture. The step that moves him stays, so
+# the scene's last camera on him must stay too, as a still picture: one that moves or plays would bring its wait back.
+# {flow: (entry point, the gift, what the camera is placed by, where Link stands from it, the height of his face, or that
+# for each camera step where a child and an adult have their own)}
+ADULT = 1.5
+SHOWN = {
+    "Dm_MelodyGet_Water": [("EntryPoint0", "Item_Melody_WaterSerenade", "Player_Event", (0, 0), ADULT)],
+    "Dm_Awake_Shadow_Get": [("EntryPoint0", "Item_Medal_Shadow", "Player_Event", (0, 0), ADULT)],
+    # (the same step in the same place, found in the files alone: nobody has reported these)
+    **{f"Dm_Awake_{sage}_Get": [("EntryPoint0", f"Item_Medal_{sage}", "Player_Event", (0, 0), ADULT)]
+       for sage in ("Fire", "Forest", "Spirit", "Water")},
+    "Dm_MelodyGet_Shadow": [("EntryPoint0", "Item_Melody_ShadowNocturne", "Player_Event", (0, 0), ADULT)],
+    # (his place is 0.6 from the marker: steps 3 and 10. Step 25 is a child's camera, 24 an adult's)
+    # (Darunia's Spiritual Stone: a child)
+    "Dm_DeathMtTrail_0025": [("EntryPoint0", "Item_Stone_Fire", "Player_Event", (0, 0), 1.0)],
+    # (bug 1279, the Kokiri Emerald before the Deku Tree: a child)
+    "Dm_Kokiri_0130": [("EntryPoint0", "Item_Stone_Forest", "Player_Event", (0, 0), 1.0)],
+    "Dm_MelodyGet_Sun_03": [("EntryPoint0", "Item_Melody_SunSong", "Dm_Locator", (-0.6, 0), {25: 1.0, 24: ADULT})],
+}
+unseen = []
+for name, looks in SHOWN.items():
+    path = f"{R.SCENE_FLOWS}/{name}.bfevfl.zs"
+    camera = root / "CameraAnimation" / (name + ".camera.bfres.zs")
+    film_of = scene_views.films(R.unpack(camera.read_bytes(), zs, ds)) if camera.exists() else {}
+    for entry, item, by, (x, z), face in looks:
+        # (the check itself: the whole scene has a camera there, and it is one)
+        whole, _ = scene_views.cameras_at_gift(R, files[path], entry, item)
+        assert whole and None not in whole, (name, "the game's own scene has no camera before its gift", whole)
+        cams, events = scene_views.cameras_at_gift(R, out[path], entry, item)
+        assert cams, (name, "its gift is not reached")
+        for cam in cams:
+            if cam is None:
+                unseen.append(f"{name}: no camera step is left before the gift's words, and Link was moved")
+                continue
+            look, why = scene_views.held_look(events[cam], film_of, by)
+            at = look and scene_views.on_screen(look, (x, face[cam] if isinstance(face, dict) else face, z))
+            if why or at is None or max(map(abs, at)) > 0.8:
+                unseen.append(f"{name}: camera step {cam} does not show Link's face at the gift's words: {why or at}")
+assert not unseen, "\n  ".join(["Link is out of the picture as his gift is told:", *unseen])
+
+# ... and nothing else of any scene changes for it: without the views the scenes are as they were (every wait, press, gift
+# and flag), and with them one branch of one fork more, the camera's, and that step's own still picture.
+views = dict(getattr(maker.qol(), "GIFT_VIEWS", {}))
+if views:
+    assert set(views) == set(SHOWN), "a view kept that is not looked at above, or the other way round"
+    try:
+        maker.qol().GIFT_VIEWS = {}
+        bare = change(files)
+    finally:
+        maker.qol().GIFT_VIEWS = views
+    known = {f"{R.SCENE_FLOWS}/{n}{v}.bfevfl.zs" for n in views for v in ("", ".110")} & set(paths)
+    assert {p for p in paths if bare[p] != out[p]} == known, "a scene without a view of its own changed"
+    for path in sorted(known):
+        name = path.rsplit("/", 1)[1].split(".")[0]
+        kept = views[name]
+        (was, starts, _), (now, starts_now, _) = R.scene_steps(bare[path]), R.scene_steps(out[path])
+        index = lambda data, pos: struct.unpack_from("<H", data, pos)[0]
+        ways = lambda data, s: [index(data, p) for k in ("next", "join") if k in s for p in [s[k]]] + [index(data, p) for p in s.get("cases", [])]
+        assert [index(bare[path], p) for p in starts] == [index(out[path], p) for p in starts_now], path
+        used = []
+        for i, (a, b) in enumerate(zip(was, now)):
+            assert ways(bare[path], a) == ways(out[path], b), (path, i, "a way on changed")
+            before = [index(bare[path], p) for p in a.get("forks", [])]
+            after = [index(out[path], p) for p in b.get("forks", [])]
+            if before != after:
+                assert after[0] in kept and after[1:] == before, (path, i, before, after)
+                used.append(after[0])
+        assert sorted(used) == sorted(kept), (path, "each view is in one fork, once", used)
+        params = lambda data: [(type(e.data).__name__, dict(e.data.params.data) if getattr(e.data, "params", None) else {})
+                               for e in scene_views.events_of(R, data)[0]]
+        for i, (a, b) in enumerate(zip(params(bare[path]), params(out[path]))):
+            own = {k: v for k, (_, v) in kept.get(i, {}).items()}
+            assert (a[0], {**a[1], **own}) == b, (path, i, "a step's values changed")
+print("PASS", sum(map(len, SHOWN.values())), "gifts told with Link in the picture, nothing else of their scenes changed")

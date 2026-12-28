@@ -20,7 +20,7 @@ export function saleGroup(item: string): string {
 
 export const SHOP_CHILD = 200;
 export const SHOP_CHILD_MORE = 0.15;
-export const SHOP_LOW_POWER = 2;      // (shop_price squares: x ** 2, see shopPrice)
+export const SHOP_LOW_POWER = 2;      // (shop_price squares: Python's x ** 2, written x * x in shopPrice)
 export const SHOP_AFFORDABLE = 10;
 
 /** a shelf: [its place in the goods list, the game's own actor there] */
@@ -63,16 +63,19 @@ export function shopSlots(shop: Shop, every = false, shield = false): Slot[] {
 }
 
 /** shop_price(rng, mode, placement): a shelf's price. The draws are rng.random() then rng.randint (mode 2) or
- *  rng.random() (else); mode 3 draws the same and returns SHOP_AFFORDABLE. `x ** 2` as Python writes it: QuickJS's
- *  `**` matches Python's pow() on this PC bit for bit, where x * x differs in the last bit for about 1 draw in 2,000
- *  (verified-way2-rng.md). round() is Python's, halves to even (from placement 12 every odd multiple of 5 is a half). */
+ *  rng.random() (else); mode 3 draws the same and returns SHOP_AFFORDABLE. Python's `x ** 2` is written `x * x`: `**`
+ *  is the C library's pow() (Python's and QuickJS's alike), Windows' and Linux's are not the same in the last bit, and
+ *  the same Seed ID must give the same price on both; a multiplication is the same everywhere. On Windows the two
+ *  differ in the last bit for about 1 draw in 2,000, which changes no price (the truncation hides it: none in 20
+ *  million tries, rng/README.md; tools/test_seed_pow.py keeps `**` out). round() is Python's, halves to even (from placement 12 every odd multiple of 5 is a half). */
 export function shopPrice(rng: PyRandom, mode: number, placement: number): number {
   const most = rng.random() < SHOP_CHILD_MORE ? SHOP_CHILD : SHOP_PRICE_MAX;
   let price: number;
   if (mode === 2) {
     price = rng.randint(1, most) as number;
   } else {
-    price = 1 + Math.trunc((most - 1) * rng.random() ** SHOP_LOW_POWER);
+    const x = rng.random();
+    price = 1 + Math.trunc((most - 1) * (x * x));
     price = price < 10 ? price : Math.min(SHOP_PRICE_MAX, 5 * pyRound(price / 5));
   }
   if (mode === 3) return SHOP_AFFORDABLE;

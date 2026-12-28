@@ -1,3 +1,6 @@
 # Python build output (this PC's paths in it): never committed.
 __pycache__/
 *.pyc
+
+# This PC's paths for tools/way2.py (the test tool, the folders it needs on PATH): tools/target.local.example.json.
+tools/target.local.json

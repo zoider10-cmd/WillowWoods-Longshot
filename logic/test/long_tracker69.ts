@@ -1,3 +1,4 @@
+// @way2-check suite=library needs=data why="checkLongRule, called by tracker_parity.ts (seed 96568's long route)"
 // In seed 96568 the small key pushes the fifth valid route past 191 characters.
 import assert from "node:assert/strict";
 import { observe69 } from "./observe69.ts";

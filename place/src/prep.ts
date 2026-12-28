@@ -6,6 +6,7 @@
 
 import { PyRandom } from "../../rng/random.ts";
 import { cmpList, cmpStr, Either, FS, NONE_FS, PyMap, type Rec, type Rule, waysOf } from "../../logic/src/py.ts";
+import { CELL_POTS, EARLIER_MAP, LATER_MAP } from "../../logic/src/twomaps.ts";
 import type { Consts, Made, Spot } from "../../logic/src/needs.ts";
 import { type PlaceArgs, type PlaceSpot, type PlaceState } from "./place.ts";
 
@@ -55,6 +56,7 @@ export function prepare(C: Consts, made: Made, settings: Rec, which: number, key
   // (items_as_placed's `loose`: the maps and compasses Anywhere, the Boss Keys' and the small keys' own names)
   const loose = (a.maps === 1 ? MAPS_LOOSE : NONE_FS).or([...P.bossTags.values()]).or([...P.smallTags.values()]);
   let holds: PyMap<FS> = new PyMap(P.holds);
+  const noWay = new Set([...P.noWay, ...CELL_POTS]);   // (these four can be had, and hold as little: needs.ts)
 
   // ---- Triforce Hunt: its pieces in the places of junk that takes part (triforce_take) ----
   const triforceWas = new PyMap<string>();
@@ -121,15 +123,17 @@ export function prepare(C: Consts, made: Made, settings: Rec, which: number, key
     }
     // anywhere_holds (569) at placement 64: every kind of spot may hold them (drop_holds; ANYWHERE_ALL_FROM)
     const every = new FS([...spots.values()].map((s) => s[1]));
-    const DROP_KINDS = c<string[]>("DROP_KINDS"), JUNK_ONLY = new Set(c<string[]>("JUNK_ONLY")), AFTER_WATER = new Set(c<string[]>("AFTER_WATER"));
+    const DROP_KINDS = c<string[]>("DROP_KINDS"), JUNK_ONLY = new Set([...c<string[]>("JUNK_ONLY"), ...EARLIER_MAP]), AFTER_WATER = new Set(c<string[]>("AFTER_WATER"));
     const fitsCap = (need: Rule | null | undefined, cap: FS | null): boolean =>   // (boss_key_fits 1684)
       cap === null ? true : need === null || need === undefined ? false : waysOf(need).some((w) => cap.sup(w));
     const out = new PyMap(holds);
     for (const [h, s] of spots) {
-      if ((DROP_KINDS.includes(s[4]) || s[4] === "piece") && out.has(h) && !JUNK_ONLY.has(h)) out.set(h, out.get(h)!.or(loose));
+      // (a check with no way for whoever is sent there keeps its junk-only list: made.place.noWay)
+      if ((DROP_KINDS.includes(s[4]) || s[4] === "piece") && out.has(h) && !JUNK_ONLY.has(h) && !noWay.has(h)) out.set(h, out.get(h)!.or(loose));
       if (caps.size && logic) {
         let unfit = [...caps].filter(([, cap]) => !fitsCap(made.needs.get(h), cap)).map(([t]) => t);
-        if (AFTER_WATER.has(h)) unfit = [...unfit, ...[...caps.keys()].filter((t) => t.split("@")[1].split("#")[0] === "WaterTemple")];
+        const after = AFTER_WATER.has(h) ? ["WaterTemple"] : LATER_MAP.get(h) ?? [];   // (the key of a temple it waits for)
+        if (after.length) unfit = [...unfit, ...[...caps.keys()].filter((t) => after.includes(t.split("@")[1].split("#")[0]))];
         if (unfit.length) out.set(h, (out.get(h) ?? every).minus(unfit));
       }
     }
@@ -140,7 +144,7 @@ export function prepare(C: Consts, made: Made, settings: Rec, which: number, key
     const NOT_YET = c<string[]>("TRIFORCE_NOT_YET"), DROPS = c<string[]>("TRIFORCE_DROPS");
     for (const [h, s] of spots) {
       if (NOT_YET.includes(s[4])) holds.set(h, (holds.get(h) ?? every).minus([TRIFORCE_ITEM]));
-      else if (DROPS.includes(s[4]) && holds.has(h)) holds.set(h, holds.get(h)!.or([TRIFORCE_ITEM]));
+      else if (DROPS.includes(s[4]) && holds.has(h) && !noWay.has(h)) holds.set(h, holds.get(h)!.or([TRIFORCE_ITEM]));
     }
   }
   if (holds.size && pinnedSpots.size) for (const h of pinnedSpots) holds.delete(h);

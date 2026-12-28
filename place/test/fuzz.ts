@@ -1,3 +1,4 @@
+// @way2-check suite=rules needs=none seconds=2 why="place() on 650 made-up worlds gives what Python's gave"
 // The made-up-case check: place/test/fuzz_fixture.json's small worlds (fuzz_make.py: made-up items, areas and hashes,
 // no game data), each answered by Python's own place() with current dungeon item rules with random.Random("fuzz:<n>"). The TypeScript
 // place() runs each with PyRandom("fuzz:<n>") and must give the same gives (in order), stays, spheres, error and

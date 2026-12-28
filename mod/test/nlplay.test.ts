@@ -4,6 +4,7 @@ import { PAGE_KEY } from "../src/checkspage.tsx";
 import { NEW_PLACEMENT, cutSettings, settingsStamp } from "../src/fixed.ts";
 import { FP } from "../src/fp.ts";
 import { PlanBuilder, toParts } from "../src/plan.ts";
+import { seedIdentity } from "../src/saveseed.ts";
 import { racePrize } from "../src/race.ts";
 import { namedItem } from "../src/keys.ts";
 
@@ -56,14 +57,14 @@ export default {
       game.takeItem(item, 1, "event");
       await game.frames(3);
       game.saveGame(0);
-      assert.deepEqual(game.storedData("save", 0)?.gifts, [child]);
+      assert.deepEqual(game.storedData("save", 0)?.gifts, { seed: seedIdentity(seed, st), v: [child] });
       assert.deepEqual(markers(), [1, 0]);
       game.enterMap("SacredForestMeadow_Adult", { age: "adult" });
       game.setPlayer({ position: { x: 0, y: 0, z: 0 } });
       game.takeItem(item, 1, "event");
       await game.frames(3);
       game.saveGame(1);
-      assert.deepEqual(game.storedData("save", 1)?.gifts, [child, adult]);
+      assert.deepEqual(game.storedData("save", 1)?.gifts, { seed: seedIdentity(seed, st), v: [child, adult] });
       game.reload();
       await game.frames(3);
       assert.deepEqual(markers(), [1, 1]);
@@ -111,7 +112,7 @@ export default {
       await trip();
       assert.deepEqual(grants(), ["Item_Dungeon_SmallKey_ForestTemple"]);
       game.saveGame(0);
-      assert.equal(game.storedData("save", 0)?.pedestal, true);
+      assert.deepEqual(game.storedData("save", 0)?.pedestal, { seed: seedIdentity(seed, st), v: true });
       game.reload();
       await game.frames(3);
       const saved = grants();

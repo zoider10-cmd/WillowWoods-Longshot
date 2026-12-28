@@ -4,6 +4,7 @@
 // small bar over an enemy (health.ts) is not drawn for a boss. Asked for by the owner, 2026-12-07: "we had a unique
 // health bar for them", "willow woods also had an option to use hearts".
 
+import log from "longshot/log";
 import { Box, Icon, mount, Text, type Mounted } from "longshot/ui";
 
 /** The bosses and mid-bosses by their actor type, with the name shown (Willow Woods's OOT_BOSSES,
@@ -75,7 +76,7 @@ let root: Mounted | null = null;
 let asHearts = false;
 
 function draw(): void {
-  if (!shown.size) { root?.unmount(); root = null; return; }
+  if (!shown.size) { try { root?.unmount(); } catch (e) { log.warn(`the bosses' row was gone already: ${String(e)}`); } root = null; return; }
   const el = <Bars rows={[...shown.values()]} hearts={asHearts} />;
   if (root?.isMounted) root.update(el);
   else root = mount(el, { surface: "hud", region: "bottom", anchor: "center", id: "boss-health", title: "Boss health", margin: 120, hideWithGame: true });

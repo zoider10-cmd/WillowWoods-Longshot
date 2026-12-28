@@ -1,3 +1,4 @@
+// @way2-check suite=rules needs=none seconds=1 why="the Tracker's Magic count follows the meter's capacity"
 import assert from "node:assert/strict";
 import { meterChange, meterCount, trackerItemCount } from "../../mod/src/meter.ts";
 

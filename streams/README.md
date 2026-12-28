@@ -44,8 +44,8 @@ The seed number is not drawn. It is `--seed` or the options file's `rando_seed`,
 - **Running the checks:** `py -I streams/test/run_quickjs.py [%TEMP%/.../real.json]` runs them in Longshot's QuickJS
   with `mod test`, using a throwaway mod and `--profile` under %TEMP% that are deleted afterwards. Each fixture gets
   its own `mod test`, because a mod's heap is 64 MB. Afterwards it removes any `local~way2-streams-test*` file from
-  `%APPDATA%/Longshot/modstore/profile` (none appeared). `node --experimental-strip-types streams/test/node.ts` does
-  the same in Node, but has not been run: this PC has no Node.
+  `%APPDATA%/Longshot/modstore/profile` (none appeared). `node --experimental-transform-types streams/test/node.ts`
+  does the same in Node.js 22.7 or newer.
 
 - **The harness's dumps:** `py -I streams/test/from_harness.py <archived tools/rando> %TEMP%/way2-harness/dumps <real.json>
   %TEMP%/.../harness.json` turns the stage-dump harness's dumps (branch `harness`) into cases: the draw, the shop
@@ -86,8 +86,10 @@ and the retry loops.
 
 - **round-half-even.** `shop_price` does `5 * round(price / 5)`, then `10 * round(price / 10)` from placement 12. Every
   odd multiple of 5 lands on a half, and `Math.round` would change about 21% of prices. Use `pyRound`.
-- **`x ** 2`.** In QuickJS on this PC, `x ** 2` and `Math.pow` match Python's `x**2`, which is C's `pow()`, bit for
-  bit. `x * x` differs in the last bit for about 1 draw in 2,000. Write `**` as the Python does.
+- **`x ** 2`.** In QuickJS, `x ** 2` and `Math.pow` are C's `pow()`, as Python's `x**2` is: Windows' and Linux's are
+  not the same in the last bit, so the seed maker writes `x * x`, which is the same on every PC
+  (`tools/test_seed_pow.py`). On Windows `x * x` differs from `pow()` in the last bit for about 1 draw in 2,000; that
+  changed no price in 20 million tries (rng/README.md).
 - **CRC-32.** `seed_drawn` uses it on ASCII, and so does `gift_hash`: `0xF1F7... | crc32(key)`. Every gift, scrub,
   song, reward and shelf id is past 2^63, so keep hashes as text or BigInt, never as numbers.
 - **Sorting hashes.** Python sorts the int hashes by value. JS `sort()` with no comparator sorts numbers and bigints

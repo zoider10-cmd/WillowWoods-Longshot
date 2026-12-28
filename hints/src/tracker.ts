@@ -6,6 +6,7 @@
 import { cmpList, cmpStr, each, either, Either, FS, PyMap, type Rule } from "../../logic/src/py.ts";
 import { tokenCount } from "../../logic/src/rules.ts";
 import { castleGift, giftHash, type Made } from "../../logic/src/needs.ts";
+import { LATER_MAP } from "../../logic/src/twomaps.ts";
 import type { Consts } from "./consts.ts";
 
 /** key_codes(way) (10589) */
@@ -23,9 +24,10 @@ export function keyCodes(C: Consts, way: FS): string[] {
 /** rule_text(way) (10602): one way of a rule as the Tracker's file writes it */
 export function ruleText(C: Consts, way: FS): string {
   const codes = [...C.map<string>("CHECK_CODES")].filter(([item]) => way.has(item)).map(([, code]) => code);
-  // Two final rule words missing from the frozen CHECK_CODES table.
+  // Three final rule words missing from the frozen CHECK_CODES table.
   if (way.has("TBox_Shield_Deku")) codes.push("DS");
   if (way.has("Item_Bottle_Milk")) codes.push("ML");
+  if (way.has("Item_Arrow_Light")) codes.push("LA");
   const tokens = way.a.map((w) => tokenCount(w) ?? 0).sort((x, y) => x - y).filter((n) => n).map((n) => "T" + n);
   return [...codes, ...tokens, ...keyCodes(C, way)].join(",") || "-";
 }
@@ -78,6 +80,8 @@ export interface TrackerInput {
   took: string[];                      // the Gold Skulltulas taking part (able, with Gold Skulltulas on)
   pots: string[];                      // the pots taking part, in main's order
   pieces: string[];                    // every lying piece, container, the sun's and Ruto's place, in main's order
+  /** a check that cannot be had in this seed (made.place.noWayHas): it gets no row. Asked after the check's rule. */
+  noWay?: (h: string) => boolean;
   skullAsks: Made["skullAsks"];        // makeNeeds' skull_asks and heart_asks: main falls back to them (see README)
   heartAsks: Made["heartAsks"];
 }
@@ -114,6 +118,7 @@ export function trackerRules(C: Consts, x: TrackerInput): TrackerOutput {
     if (STORY.has(g.key as string)) bossWaits.set(giftHash(g.key as string), STORY.get(g.key as string)!);
   }
   for (const h of [...C.list<string>("AFTER_WATER"), C.str("SUN_ARROWS")]) bossWaits.set(h, ["WaterTemple"]);
+  for (const [h, temples] of LATER_MAP) bossWaits.set(h, [...temples]);
   if (bossRoom.size) {
     for (const [h, key] of x.gifts) {
       if (x.freeBridge && key === "fairy_ocarina") continue;
@@ -153,18 +158,28 @@ export function trackerRules(C: Consts, x: TrackerInput): TrackerOutput {
     if (!m.has(h)) throw new Error(`the Tracker's rules: ${what} ${h} has no rule (Python: KeyError)`);
     return m.get(h)!;
   };
-  for (const h of x.gives.keys()) if (!x.gifts.has(h) && !AGE_NEVER.has(h)) rows.chest.push([h, at(tneeds, h, "chest")]);
+  // (a check that cannot be had in this seed is left off the Tracker: the owner, 2026-12-23. Its rule is made first,
+  //  which is when a piece or pot that is no spot is found out)
+  const off = (h: string): boolean => x.noWay !== undefined && x.noWay(h);
+  for (const h of x.gives.keys()) if (!x.gifts.has(h) && !AGE_NEVER.has(h) && !off(h)) rows.chest.push([h, at(tneeds, h, "chest")]);
   for (const h of x.took) {
     const t = tneeds.get(h);
-    rows.skull.push([h, truthy(t) ? t : fit(trackedSoil(h, x.skullAsks(h)))]);
+    const row: [string, Rule | null] = [h, truthy(t) ? t : fit(trackedSoil(h, x.skullAsks(h)))];
+    if (!off(h)) rows.skull.push(row);
   }
   for (const h of x.pots) {
+    // (a pot free from the start, an empty rule, is free on the Tracker too, as the logic has it. Python's `tneeds[h] or
+    //  heart_asks(h)` gave it its area's ask, a Tracker later than the logic (Kokiri Sword for two Bottom of the Well
+    //  pots: seed_options_sweep --random --pots, seed 118); the area's ask only for a pot with no rule. Pot shuffle Off
+    //  has no pots, so no seed of the release line changes.)
     const t = tneeds.get(h);
-    rows.pot.push([h, truthy(t) ? t : x.heartAsks(h)]);
+    const row: [string, Rule | null] = [h, t != null ? t : x.heartAsks(h)];
+    if (!off(h)) rows.pot.push(row);
   }
   for (const h of x.pieces) {
     const n = x.needs.get(h);
-    rows.piece.push([h, tracked(h, truthy(n) ? n : x.heartAsks(h), x.bosses.get(h))]);
+    const row: [string, Rule | null] = [h, tracked(h, truthy(n) ? n : x.heartAsks(h), x.bosses.get(h))];
+    if (!off(h)) rows.piece.push(row);
   }
   const PLACES = C.map("GIFT_PLACES");
   for (const [h, key] of x.gifts) if (x.gives.has(h) && PLACES.has(key)) rows.gift.push([h, at(tneeds, h, "gift")]);

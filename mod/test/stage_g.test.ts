@@ -15,6 +15,8 @@ import { PARTS, PlanBuilder, declarations, fromParts, toParts, type Plan } from 
 import { FP } from "../src/fp.ts";
 import { TALON_LANGS, TALON_LINES, TALON_TEXT, talonArchives, talonDeclarations, talonLine, talonMoved, talonPatches, talonWants,
   withTalon } from "../src/talon.ts";
+import { countedAsDeclared } from "./served.ts";
+import { withLake } from "./fixcheck_lake.test.ts";
 
 const have = (h: Record<string, number>) => (item: string): number | null => h[item] ?? 0;
 const TAGS = "{tag:1.0:0300}{tag:0.3:0000}";
@@ -28,9 +30,8 @@ export default {
     const side = {op:"set",hash:"1",path:"Translate/2",value:5};
     const sink = {op:"set",hash:"2",path:"Translate/1",value:-500};
     const other = {op:"set",hash:"3",path:"Translate/1",value:8};
-    const typed = [{target,placements:[side,other]}];
-    const made = {cut:{rando_open_door:2,rando_master_sword:1},ops:2,
-      doors:{[target]:{song:[side],open:[side,sink]},[child]:{song:[],open:[sink]}}};
+    const { made, typed } = withLake({cut:{rando_open_door:2,rando_master_sword:1},ops:2,
+      doors:{[target]:{song:[side],open:[side,sink]},[child]:{song:[],open:[sink]}}}, [{target,placements:[side,other]}]);
     const missingChild = { ...made, doors: { [target]: made.doors[target] } };
     assert.ok(fixesMadeFor(missingChild,typed,made.cut), "Missing child Door must reject the build");
     for (const door of [0,1,2]) for (const sword of [0,1]) {
@@ -52,7 +53,7 @@ export default {
   },
 
   "Open gate requires the protected Impa send-off": (_game, assert) => {
-    const old = {cut:{},ops:0,fixes:["drawbridge"]};
+    const { made: old, typed } = withLake({cut:{},ops:0,fixes:["drawbridge"]}, [] as { target: string }[]);
     const sword = "Item_Sword_Kokiri";
     for (const guard of [0,1]) for (const shuffled of [0,1]) for (const moved of [false,true]) {
       const defaults = flowDefaults({rando_castle_guards:guard,rando_sword_shield:shuffled},
@@ -61,22 +62,23 @@ export default {
       assert.equal(defaults.find(row => row.id === "ReplaceKokiriSword")?.default, moved);
     }
     assert.ok(flowDefaults(null, []).every(row => !row.default));
-    assert.equal(fixesMadeFor(old, [], {rando_letter:1}), null);
-    assert.match(fixesMadeFor(old, [], {rando_letter:2}) ?? "", /Kakariko/);
-    assert.equal(fixesMadeFor({...old,fixes:["door_story"]}, [], {rando_letter:2}), null);
-    assert.match(fixesMadeFor(old, [], {rando_castle_guards:0}) ?? "", /castle guard/);
-    assert.match(fixesMadeFor(old, [], {rando_sword_shield:0}) ?? "", /sword chest/);
+    assert.equal(fixesMadeFor(old, typed, {rando_letter:1}), null);
+    assert.match(fixesMadeFor(old, typed, {rando_letter:2}) ?? "", /Kakariko/);
+    assert.equal(fixesMadeFor({...old,fixes:["door_story","quest_steps"]}, typed, {rando_letter:2}), null);
+    assert.match(fixesMadeFor(old, typed, {rando_castle_guards:0}) ?? "", /castle guard/);
+    assert.match(fixesMadeFor(old, typed, {rando_sword_shield:0}) ?? "", /sword chest/);
   },
 
   "fix data: refused for a seed with other settings than it was made for": (_game, assert) => {
-    const typed = [{ target: "Banc/Market/X.bcett.byml.zs", placements: [{}, {}] }, { target: "RSDB/T.rstbl.byml.zs", rows: [{}] }];
-    const made = (cut: Record<string, number> | undefined, ops = 3) => ({ fixes: [], assets: {}, ops, ...(cut ? { cut } : {}) });
+    const own = [{ target: "Banc/Market/X.bcett.byml.zs", placements: [{}, {}] }, { target: "RSDB/T.rstbl.byml.zs", rows: [{}] }];
+    const { typed, added } = withLake({ ops: 3 }, own);
+    const made = (cut: Record<string, number> | undefined, ops = 3) => withLake({ fixes: [], assets: {}, ops, ...(cut ? { cut } : {}) }, own).made;
     assert.equal(fixesMadeFor(made({ rando_open_door: 2, rando_quests: 0 }), typed, { rando_open_door: 2, rando_quests: 0 }), null);
     assert.equal(fixesMadeFor(null, typed, cutSettings()), null, "none made: the caller's own check says so");
     assert.match(fixesMadeFor(made({ rando_open_door: 1 }), typed, { rando_open_door: 2 }) ?? "", /made for other settings \(rando_open_door 1, now 2\)/,
       "a file made for Open Door of Time never serves a seed by the Song of Time");
     assert.match(fixesMadeFor(made(undefined), typed, cutSettings()) ?? "", /before they kept their settings/, "an older file");
-    assert.match(fixesMadeFor(made({ rando_open_door: 2 }, 5), typed, { rando_open_door: 2 }) ?? "", /3 ops.*\(5\)/, "the typed file of another run");
+    assert.match(fixesMadeFor(made({ rando_open_door: 2 }, 5), typed, { rando_open_door: 2 }) ?? "", new RegExp(`${3 + added} ops.*\\(${5 + added}\\)`), "the typed file of another run");
   },
 
   "sword: a press at the sword the game does not answer switches the age, with a seed in force (cut setting 2)": {
@@ -253,6 +255,7 @@ export default {
       for (let k = 0; k < PARTS; k++) game.setSetting(`plan${k}`, parts[k]);
       await game.frames(1);
       assert.equal(game.content?.error ?? null, null);
+      countedAsDeclared(game, assert);
       const outs = Object.entries(game.content?.outputs ?? {}).filter(([, o]) => typeof o !== "string") as [string, { file?: string; texts?: { label: string; text?: string }[] }][];
       const talon = outs.filter(([, o]) => o.file === TALON_TEXT && o.texts);
       log.info(`[measure] outputs: ${outs.map(([p]) => p).join(", ")}`);

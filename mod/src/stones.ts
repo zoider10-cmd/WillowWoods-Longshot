@@ -9,7 +9,7 @@
 import { read } from "longshot/content";
 import * as romfs from "longshot/romfs";
 import log from "longshot/log";
-import { HOUSE_FILE, HOUSE_LABELS, LANGUAGES, STONE_FILE, STONE_FLOW, STONE_TALK_ID, decodeTexts, encodeSteps, packSteps, textDeclarations, unpackTexts, type SeedWords, type WithTexts } from "./texts.ts";
+import { HOUSE_FILE, HOUSE_LABELS, LANGUAGES, STONE_FILE, STONE_FLOW, STONE_TALK_ID, decodeTexts, encodeSteps, houseLine, packSteps, textDeclarations, unpackTexts, type SeedWords, type WithTexts } from "./texts.ts";
 
 
 type Texts = Map<string, Map<string, string | null>>;
@@ -17,7 +17,12 @@ type Wait = () => Promise<void>;
 type Reader = (language: string, file: string, label: string) => Promise<string | null>;
 const gameRead: Reader = (language, file, label) => read.text(file, label, { language, tags: true });
 
-/** How many frames the entry waits for the texts' reads at most (about 8 s at 60 fps): past it, no hints. */
+/** How long the entry waits for the texts' reads with none of them answered, in frames of a sixtieth of a second (8 s):
+ *  past it, no hints. By the clock (withTexts: `way.now`): 480 frames are 2 s with the game's frame rate cap at 240. A
+ *  longer frame counts as one, so a slow PC waits no less and a stall of the game is not the reads' silence. Counted from
+ *  the last read that answered, not from the start: a slow disk or CPU (a Steam Deck's SD card) reads the 720 texts in
+ *  more time than this in all, and a seed made without its hints stays so for good, with other stones' words than another
+ *  player's of the same Seed ID. A read that never answers still ends the wait. */
 export const TEXTS_DEADLINE_FRAMES = 480;
 /** What the player is told when the seed is made without its hints */
 const NO_HINTS = "This seed has no hints: its items are all placed, but the Gossip Stones and the Skulltula House say the game's own lines.";
@@ -28,7 +33,7 @@ const NO_LANGUAGE = Symbol("no archive of the language");
 
 /** The longest stretch of the pool's work in one frame (wall clock): read.text of a file read once already answers at
  *  once, so the reads' continuations ran on in the frame. w2b6, seed 6161: 720 reads of 16 languages' files, a 50.2 ms
- *  frame, Longshot's fault (over 50 ms of CPU), the seed never made. Past this, the next job waits a frame. */
+ *  frame, over the 50 ms of CPU Longshot allows a mod, so the seed was never made. Past this, the next job waits a frame. */
 export const POOL_SLICE_MS = 8;
 /** Reads started in one frame at most: the game's clock stands still within a frame (w2b7: seed 6161's make faulted at
  *  50.2 ms with the 8 ms slice alone), so the time check never ends a frame there; the count does. */
@@ -63,13 +68,15 @@ export async function pool<T>(jobs: readonly (() => Promise<T>)[], wait: Wait, s
 }
 
 /** read.text of `labels` in every language the game has (one the game has no archive of is ArgumentError: left out). */
-async function readAll(file: string, labels: readonly string[], wait: Wait, reader: Reader, stop: { now: boolean }): Promise<Texts> {
+async function readAll(file: string, labels: readonly string[], wait: Wait, reader: Reader, stop: { now: boolean; done?: number }): Promise<Texts> {
   const pairs = LANGUAGES.flatMap((language) => labels.map((label) => [language, label] as const));
+  // (`done`: the reads answered, for withTexts' wait; a read refused for the reads waiting, asked again by pool, is none)
+  const answered = <T>(v: T): T => { stop.done = (stop.done ?? 0) + 1; return v; };
   const got = await pool(pairs.map(([language, label]) => async () => {
     try {
-      return await reader(language, file, label);
+      return answered(await reader(language, file, label));
     } catch (e) {
-      if (e instanceof Error && e.name === "ArgumentError") return NO_LANGUAGE;
+      if (e instanceof Error && e.name === "ArgumentError") return answered(NO_LANGUAGE);
       throw e;
     }
   }), wait, stop);
@@ -86,18 +93,24 @@ async function readAll(file: string, labels: readonly string[], wait: Wait, read
 /** How the entry makes the texts: its frame wait, whether a plan fits the restart settings and Longshot's declarations,
  *  its words on screen; `read` for the tests (read.text otherwise). */
 export interface TextsWay {
+  /** Pass the plan declared at startup (main.ts applied), never a seed made since then. */
+  readonly active?: object | null;
   readonly wait: Wait;
   /** whether the plan fits: may wait frames between its own steps (the entry: the declarations, a frame, the parts) */
   readonly fits: (plan: object) => boolean | Promise<boolean>;
   readonly tell: (text: string) => void;
+  /** where "made without its hints" is written (none: the log's error); the entry keeps a making's back until it is the
+   *  one used, as its notices (main.ts, linewords.ts keyLinesLast) */
+  readonly error?: (line: string) => void;
   readonly read?: Reader;
   /** each step of the work after the reads, named as it ends (the tests count them a frame) */
   readonly mark?: (step: string) => void;
-  /** the clock each step is timed by in the log (the entry: longshot/time's now; none: not timed) */
+  /** the clock the reads' deadline goes by, and each step is timed by in the log (the entry: longshot/time's now; none:
+   *  the deadline by the frames alone, the steps not timed) */
   readonly now?: () => number;
 }
 
-/** A step this long is logged as it ends (one longer would come near Longshot's fault); the others only summed. */
+/** A step this long is logged as it ends (one longer would come near Longshot's limit of 50 ms); the others only summed. */
 const STEP_SAID_MS = 5;
 
 /** Each step of `steps` in a frame of its own: a frame waited before each. With `way.now`, a step of STEP_SAID_MS or
@@ -126,25 +139,32 @@ async function stepped<T>(steps: Generator<string, T>, way: TextsWay, what: stri
 }
 
 /**
- * The plan with the seed's texts (start 1): read in the game, packed. No words (hints and house off): as it is. Reads not
- * done in TEXTS_DEADLINE_FRAMES, none read, or a plan that still does not fit after dropping the house list: the plan without them, and
+ * The plan with the seed's texts (start 1): read in the game, packed. No words (hints and house off): as it is. Reads
+ * standing still for TEXTS_DEADLINE_FRAMES, none read, or a plan that still does not fit after dropping the house list: the plan without them, and
  * the player told the seed has no hints (its items are all there; only the stones' and the house's words are the game's).
  */
 export async function withTexts<P extends object>(plan: P, words: SeedWords | undefined, way: TextsWay): Promise<P & WithTexts> {
   if (!words || (!words.stones.length && !words.house)) return plan;
   const t0 = Date.now();
   const without = (why: string): P => {
-    log.error(`texts: ${why}: the seed is made without its hints`);
+    (way.error ?? ((line: string) => log.error(line)))(`texts: ${why}: the seed is made without its hints`);
     way.tell(NO_HINTS);
     return plan;
   };
-  const reader = way.read ?? gameRead, stop = { now: false };
+  const reader = way.read ?? gameRead, stop = { now: false, done: 0 };
   const reads = (async () => [
     words.stones.length ? await readAll(STONE_FILE, words.stones.map(([l]) => l), way.wait, reader, stop) : new Map(),
     words.house ? await readAll(HOUSE_FILE, HOUSE_LABELS, way.wait, reader, stop) : new Map(),
   ] as const)();
   const late = (async () => {
-    for (let k = 0; k < TEXTS_DEADLINE_FRAMES && !stop.now; k++) await way.wait();
+    let quiet = 0, seen = stop.done, at = way.now?.() ?? 0;
+    while (quiet < TEXTS_DEADLINE_FRAMES && !stop.now) {
+      await way.wait();
+      const t = way.now?.();   // (no clock: each frame counts as one)
+      quiet += t === undefined ? 1 : Math.min(1, (t - at) * 60 / 1000);
+      at = t ?? 0;
+      if (stop.done !== seen) { seen = stop.done; quiet = 0; }   // (a read answered: the count starts again)
+    }
     return null;
   })();
   let got: readonly [Texts, Texts] | null;
@@ -155,9 +175,33 @@ export async function withTexts<P extends object>(plan: P, words: SeedWords | un
     return without(`the reads failed (${e instanceof Error ? e.message : String(e)})`);
   }
   stop.now = true;
-  if (!got) return without(`not read in ${TEXTS_DEADLINE_FRAMES} frames`);
+  if (!got) return without(`no text read for ${TEXTS_DEADLINE_FRAMES / 60} s or more (${stop.done} read before that)`);
   // (each step in a frame of its own, a language's stone tags or one house line a step: w2b8, the texts packed and
   //  encoded in one frame took Longshot's 50 ms)
+  // The live house lines can already end in the active seed's list. Recover the original only on an exact
+  // match, including the original's pages and tags. Keep any changed line or missing translation as read.
+  const active = (way.active as WithTexts | undefined | null)?.tx;
+  if (words.house && active?.H && active.B.length) {
+    let total = 0, replaced = 0;
+    const house = decodeTexts({ ...active, S: [], P: [], W: [] });
+    const suffix = houseLine("", house.H!);
+    if (suffix) for (const [, label, by] of unpackTexts(house)) {
+      for (const [lang, expected] of Object.entries(by)) {
+        total++;
+        const lines = got[1].get(lang);
+        const live = lines?.get(label);
+        // The reader spells a numeric page tag as {page}. Slice the plan line, whose tag lengths match the suffix.
+        if (lines && live != null && same(live, expected)) {
+          lines.set(label, expected.slice(0, -suffix.length));
+          replaced++;
+        }
+      }
+    }
+    const summary = `active house: ${replaced} of ${total} lines replaced, ${total - replaced} unmatched`;
+    log.info("texts: " + summary);
+    way.mark?.(summary);
+    await way.wait();
+  }
   const packed = await stepped(packSteps(words, got[0], got[1]), way, "packed");
   const tx = await stepped(encodeSteps(packed), way, "encoded");
   await way.wait();

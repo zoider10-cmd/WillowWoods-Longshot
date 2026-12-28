@@ -35,6 +35,8 @@ import time
 REMATCH = {"InsideTheDekuTree": "Rematch_Gohma", "DodongoCavern": "Rematch_Dodongo", "ForestTemple": "Rematch_PhantomGanon",
            "FireTemple": "Rematch_Volvagia", "WaterTemple": "Rematch_Morpha", "ShadowTemple": "Rematch_Bongobongo",
            "SpiritTemple": "Rematch_Twinrova"}
+# The blue warps' flow (src/doors.ts WARP_FLOW, bug 621: the mod's own, Python has none of it): read as a fact.
+WARP_FLOW = "Event/EventFlow/Dm_SY_BancChange_EscapeDungeon.bfevfl.zs"
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from diff_checks import FROZEN, archive, options   # noqa: E402
@@ -123,7 +125,7 @@ def facts(a, R, zs, out):
                 p["name"] = x[1]["Name"][1]
             places.append(p)
     os.makedirs(out, exist_ok=True)
-    for rel, name in ((R.BOSS_DOOR_FROM, "boss_from.bfevfl"), (R.JABU_FLOW, "jabu.bfevfl")):
+    for rel, name in ((R.BOSS_DOOR_FROM, "boss_from.bfevfl"), (R.JABU_FLOW, "jabu.bfevfl"), (WARP_FLOW, "warp.bfevfl")):
         with open(os.path.join(out, name), "wb") as f:
             f.write(read(rel))
     tab, _ = R.byml_parse(read(R.EVENT_TABLES[1]))
@@ -296,6 +298,8 @@ def rows_same(R, pyread, read, dr):
             if not analyzed:   # (the plan's row names the rematches' flow and the room's host entry: Python's its own flow)
                 want["FlowchartFileName"] = "Work/Event/EventFlow/DreamBossStage.evfc"
                 want["EntryPointName"] = REMATCH.get(room)
+            else:   # (bug 621: every moved room's own fight's event is a child event of its row; Python's only a late one)
+                want["ChildEventList"] = [R.BOSS_ROOMS[room][0]]
             if row != want:
                 diff = sorted(k for k in set(row) | set(want) if row.get(k) != want.get(k))
                 bad.append("%s: row %s differs in %s" % (rel, key, diff))

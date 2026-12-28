@@ -1,7 +1,8 @@
+// @way2-check suite=manual needs=dumps why="history: the port's proof against the frozen Python seed maker, which stopped being the reference at placement 65 (records: pipeline/tools/run_check.py)"
 import { NEW_PLACEMENT } from "../../mod/src/placement.ts";
 // The whole-seed check in Node:
 //
-//   node pipeline/test/node.ts <consts.json> <frozen tools/rando> <world.json> <record.json>...
+//   node --experimental-transform-types pipeline/test/node.ts <consts.json> <frozen tools/rando> <world.json> <record.json>...
 //
 // The records are pipeline/tools/export_seed.py's (run_check.py makes them); the tool's own tables are read from the
 // frozen tools/rando. Exit 1 on any difference.

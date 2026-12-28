@@ -1,4 +1,6 @@
 import { itemWords } from "./checks.ts";
+import { PLACED_STEP } from "./fixcheck.ts";
+import { BLUE, bagAmmo } from "./bagless.ts";
 import { progressiveWords } from "./progressivewords.ts";
 
 // Stage B: the Gold Skulltulas' drops and the Pieces of Heart lying in the world (rando_skulltulas, rando_heart_pieces),
@@ -33,6 +35,7 @@ export interface DropsFacts {
 //  Sword's pick-up: nothing to take back, the real item given after when Link lacks it)
 import { type KeysPlan, dungeonOf, SMALL_KEY, isNamed, namedItem, plainOf } from "./keys.ts";
 import { modWord } from "./race.ts";
+import { PIECE_WORDS, TRIFORCE_ITEM } from "./triforce.ts";
 import { MOD_ID } from "./fixed.ts";
 import { LAKE_BOTTLE, LAKE_SPOT } from "./lake.ts";
 
@@ -78,6 +81,8 @@ const REAL_ITEM: Readonly<Record<string, string>> = { Item_Sword_Master: "Weapon
 export interface StandIn { readonly from: string; readonly model: string; readonly gives: string; readonly words: string }
 export const STAND_INS: Readonly<Record<string, StandIn>> = {
   Item_Sword_Master: { from: "Item_Sword_Biggoron", model: "Weapon_Sword_Master", gives: "Weapon_Sword_Master", words: "Master Sword" },
+  // (Triforce Hunt's piece: an item of ours, so no pack of the game's to read; nothing granted for it, holders.ts)
+  [TRIFORCE_ITEM]: { from: "Item_Token_Gold", model: "Item_Token_Gold", gives: TRIFORCE_ITEM, words: PIECE_WORDS.name },
 };
 /** A pick-up's stand-in, or null (an item of its own: its pouch, model and pose). */
 export const standInOf = (item: string): StandIn | null => (Object.prototype.hasOwnProperty.call(STAND_INS, item) ? STAND_INS[item] : null);
@@ -174,9 +179,8 @@ export function lookItems(f: DropsFacts): [string, string][] {
 
 /** The gifts whose give runs the flow's heart step (Dm_SY_Get::CheckHeart) and whose game prize is a Piece of Heart: a
  *  seed item other than a piece there takes one piece back (tools/check_gift_hearts.py (src/swaps.ts puts them right) checks this list against the
- *  game's flows: every such gift of the shuffle must be in it). Out of the cut (GIFTS_OUT) but listed for when they
- *  come in: the frogs, the roof man, the dog lady, the lab dive, the Skull Kids' game, and the two Business Scrubs' hearts
- *  (scrubs are cut off; check_gift_hearts.py walks SCRUBS too). */
+ *  game's flows: every such gift of the shuffle must be in it). The frogs and the two
+ *  Business Scrubs' hearts take part only with their rows on (check_gift_hearts.py walks SCRUBS too). */
 export const PIECE_BACK_GIFTS: readonly string[] = ["bowling_heart", "skulltula_house_50", "fishing_child", "skull_kid_song", "archery_heart",
   "frogs", "frogs_game", "roof_man", "skull_kid_game", "dog_lady", "lab_dive", "scrub_heart_field", "scrub_heart_secret"];
 
@@ -200,6 +204,8 @@ export interface DropsPlan {
   readonly k: readonly (readonly [number, Readonly<Record<string, Sets>>, readonly string[]])[];
   /** looks: [base (BASES), the item (I)] */
   readonly l: readonly (readonly [number, number])[];
+  /** 1: a blue rupee's pick-up too for each Skulltula whose ammunition needs a bag (blueRupees), after all of the above */
+  readonly b?: 1;
   /** placements named by a look: [file (F), hash, look (l's index)] */
   readonly c: readonly (readonly [number, string, number])[];
   /** swaps: [hash, own (OWNS), the item (I), folder, place] */
@@ -230,12 +236,10 @@ export const lookGameName = (k: number, late = true): string => `${late ? "Zed" 
  *  before the progressive grant has selected the actual item. */
 export const bagPickup = (item: string): boolean => /^Item_(BombBag|BulletBag|Quiver)_(Small|Medium|Large)$/.test(item);
 
-export function skullFindLevel(item: string, before?: number, confirmed = 0): number | "proxy" | undefined {
+export function skullFindLevel(item: string, before?: number): number | "proxy" | undefined {
   // A scene proxy does not put its reward into the pouch. Native bags
-  // temporarily count as an upgrade. Retain the pre-pickup minimum, but
-  // discard samples older than a successful grant of this same family.
-  if (bagPickup(item)) return confirmed > 0 ? Math.max(before ?? 0, confirmed) : before;
-  return usesSkullScene(item) ? "proxy" : before;
+  // temporarily count as an upgrade: the level without it (progressive.ts levelAtPayment).
+  return !bagPickup(item) && usesSkullScene(item) ? "proxy" : before;
 }
 
 /** As in Way 1, keep the links but use ordinary pickup effects on shuffled drops. */
@@ -275,15 +279,54 @@ function pickupSources(dr: DropsPlan) {
   return { sources, indices };
 }
 
-export function dropDeclarations(dr: DropsPlan | undefined, items: readonly string[] = [], rings?: KeysPlan["r"]): number {
-  if (!dr) return 0;
-  const tree = dr.k.some(([i]) => usesSkullScene(items[i] ?? "", rings)) ? 1 : 0;
-  return pickupSources(dr).sources.length + dr.l.length + new Set(dr.s.map(([f]) => f)).size + dr.c.length + tree;
+/** The Skulltulas (by `sources`' numbers) that have a blue rupee's pick-up besides: arrows and bombs (bagless.ts). */
+const blueOf = (sources: readonly { template: number; source: string }[], dr: DropsPlan, items: readonly string[]): { source: string; ammo: string }[] =>
+  sources.flatMap(({ template, source }) => { const ammo = bagAmmo(items[dr.k[template][0]] ?? ""); return ammo && /^[0-9a-f]{16}$/.test(source) ? [{ source, ammo }] : []; });
+/** The part with those pick-ups asked for; the same object where no Skulltula needs one. */
+export function withBlueRupees(dr: DropsPlan, items: readonly string[]): DropsPlan {
+  return blueOf(pickupSources(dr).sources, dr, items).length ? { ...dr, b: 1 } : dr;
+}
+/** Each: [the Skulltula's id, its blue rupee's pick-up's number, the ammunition it stands for]. */
+export function blueRupees(plan: { I: readonly string[]; dp?: DropsPlan }): [string, number, string][] {
+  const dr = plan.dp;
+  if (!dr?.b) return [];
+  const { sources } = pickupSources(dr);
+  return blueOf(sources, dr, plan.I).map(({ source, ammo }, n) => [source, sources.length + n, ammo]);
+}
+/** The finished plan with those pick-ups, where they fit beside all it holds (its hints' texts too): `fits` by its
+ *  declarations, `pack` its stored parts (a throw: too big). Else the same plan: they are a picture and words only, and
+ *  without them the rupee is paid all the same (pickswap.ts). `asked`: how many the seed would have. */
+export async function blueRupeesIfRoom<P extends { I: readonly string[]; dp?: DropsPlan }>(plan: P, fits: (p: P) => boolean,
+    pack: (p: P) => Promise<string[]>): Promise<{ plan: P; parts: string[] | null; asked: number }> {
+  const dp = plan.dp && withBlueRupees(plan.dp, plan.I);
+  if (!dp || dp === plan.dp) return { plan, parts: null, asked: 0 };
+  const more = { ...plan, dp }, asked = blueRupees(more).length;
+  if (fits(more)) { try { return { plan: more, parts: await pack(more), asked }; } catch { /* (more than the settings store) */ } }
+  return { plan, parts: null, asked };
 }
 
+export function dropDeclarations(dr: DropsPlan | undefined, items: readonly string[] = [], rings?: KeysPlan["r"],
+    pots?: { readonly k: readonly (readonly [number, ...unknown[]])[] }): number {
+  // (the token's scene tree is declared once for the Skulltulas' pick-ups and the pots' together: declare_drops.ts; the
+  //  pots' own pick-ups are pots.ts potDeclarations')
+  const tree = [...(dr?.k ?? []), ...(pots?.k ?? [])].some(([i]) => usesSkullScene(items[i] ?? "", rings)) ? 1 : 0;
+  if (!dr) return tree;
+  const { sources } = pickupSources(dr), blue = dr.b ? blueOf(sources, dr, items).length : 0;
+  return sources.length + blue + dr.l.length + new Set(dr.s.map(([f]) => f)).size + dr.c.length + tree;
+}
+
+/** The prizes still dropped as a copy of the token, in the token's own scene: a dungeon item that names no dungeon (its
+ *  words would name none either). The token and the hearts are not: such a copy counts in the game by itself, and the
+ *  game saves at that moment, before the mod takes it back and grants the seed's item. After a death the token was there
+ *  twice (bug 602), and a Heart Container's copy raises most life whatever its pouch says (LOOK_FROM). The piece's scene
+ *  with an empty pouch (LOOK_POUCH) adds nothing: the grant alone does. */
+const TOKEN_SCENE: ReadonlySet<string> = new Set([PICKUP_BASE,
+  "Item_Dungeon_SmallKey", "Item_Dungeon_BossKey", "Item_Dungeon_Map", "Item_Dungeon_Compass"]);
+
 export function usesSkullScene(item: string, rings?: KeysPlan["r"]): boolean {
-  // The token scene ignores custom captions. Keep grant timing separate.
-  return progressiveWords(item) !== undefined || skullKeyCount(item, rings) > 0;
+  // The token scene ignores custom captions (bug 307: "You got a Gold Skulltula token!" over a Boomerang). Every
+  // other prize takes the piece's scene with its own words. Keep grant timing separate.
+  return progressiveWords(item) !== undefined || skullKeyCount(item, rings) > 0 || (!!item && !TOKEN_SCENE.has(item));
 }
 
 // Content runs separately from play. Resolve the ring from this plan before
@@ -348,15 +391,17 @@ export function scaleSets(k: number): [string, number][] {
 
 // ---- the entry's part: the plan's `dr`, from the worker's facts and what the game serves ----
 
-/** A served map file's placements: hash -> position in its Actors. */
-export function actorIndex(b: { root: unknown; dict(n: never): Map<string, unknown>; array(n: never): unknown[]; value(n: never): unknown }): Map<string, number> {
+/** A served map file's placements: hash -> position in its Actors. Read over frames, `step()` awaited every PLACED_STEP
+ *  placements (fixcheck.ts placementsSliced says why, bug 791). */
+export async function actorIndex(b: { root: unknown; dict(n: never): Map<string, unknown>; array(n: never): unknown[]; value(n: never): unknown }, step: () => Promise<void>): Promise<Map<string, number>> {
   const out = new Map<string, number>();
   const actors = b.dict(b.root as never).get("Actors");
   if (!actors) return out;
-  b.array(actors as never).forEach((a, i) => {
+  for (const [i, a] of b.array(actors as never).entries()) {
     const h = b.dict(a as never).get("Hash");
     if (h) out.set(String(b.value(h as never)), i);
-  });
+    if ((i + 1) % PLACED_STEP === 0) await step();
+  }
   return out;
 }
 
@@ -441,9 +486,9 @@ export function pickupLabel(item: string): string {
 export function rangedPrize(item: string) {
   switch (item) {
     case "Item_Range_SlingShot": case "Weapon_Range_SlingShot":
-      return { name: "Fairy Slingshot", detail: "Use Deku Seeds to hit distant targets.", slingshot: true };
+      return { name: "Fairy Slingshot", detail: "Shoots Deku Seeds at things far away.", slingshot: true };
     case "Item_Range_Bow": case "Weapon_Range_Bow":
-      return { name: "Fairy Bow", detail: "Use arrows to hit distant targets." };
+      return { name: "Fairy Bow", detail: "Shoots arrows at things far away." };
     case "Item_Hookshot": case "Weapon_Range_Hookshot":
       return { name: "Hookshot", detail: "Aim at a wooden surface to pull yourself toward it." };
     case "Item_Longshot": case "Weapon_Range_Longshot":
@@ -464,10 +509,10 @@ export function dropsByName(plan: { F: readonly string[]; I: readonly string[]; 
   const { sources, indices } = pickupSources(dr);
   return {
     skulls: dr.s.map(([f, at, p, dyn], n) => ({ file: plan.F[f], at, item: plan.I[dr.k[p][0]], pick: indices[n], dyn })),
-    pickups: sources.map(({ template, source }, n) => {
+    pickups: [...sources.map(({ template, source }, n) => {
       const [i, components, add] = dr.k[template];
       return { id: pickupId(n), source, item: plan.I[i], components, add };
-    }),
+    }), ...blueRupees(plan).map(([source, n]) => ({ id: pickupId(n), source, item: BLUE, components: {}, add: [] }))],
     looks: dr.l.map(([b, i], n) => ({ id: lookId(n), base: BASES[b], item: plan.I[i] })),
     named: dr.c.map(([f, id, look]) => ({ file: plan.F[f], id, look })),
     swaps: dr.w.map(([id, own, i, folder, at]) => ({ id, own: OWNS[own], gives: plan.I[i], folder, at })),

@@ -6,11 +6,13 @@ import { NEW_PLACEMENT } from "../../mod/src/placement.ts";
 // marks, the stones' places, Ocarina Atlas's ways) are read at run time, never shipped.
 
 import { cmpStr, Either, FS, PyMap, type Rule } from "../../logic/src/py.ts";
-import { checkAges, type Spot } from "../../logic/src/needs.ts";
+import { checkAges, giftHash, type Spot } from "../../logic/src/needs.ts";
+import { LATER_MAP, ONE_AGE } from "../../logic/src/twomaps.ts";
 import type { Consts } from "./consts.ts";
-import { giftPlace, spaced, type Pos, type Part } from "./hints.ts";
+import { giftPlace, partAway, spaced, type Pos, type Part } from "./hints.ts";
 import { ruleText } from "./tracker.ts";
 import { stampOf, type StampArgs } from "../../streams/stamp.ts";
+import { wayFor, wayOf, type WayFacts } from "./ways.ts";
 import { dist, f1, hashXor, hex8, hypot, murmur3, padRight, posRepr, round1 } from "./pyfmt.ts";
 
 export const withCRLF = (text: string): string => text.replace(/\n/g, "\r\n");
@@ -39,9 +41,9 @@ export function checkName(C: Consts, kind: string, item: string, about: About, p
   if (pos.length !== 3 || typeof pos === "string") return name;
   const p3 = pos as Pos;
   let inside: [number, string] | null = null;
-  for (const [p, reach, words] of parts) {
-    const d = hypot(p3[0] - p[0], p3[2] - p[2]);
-    if (d < reach && (inside === null || d < inside[0] || (d === inside[0] && cmpStr(words, inside[1]) < 0))) inside = [d, words];
+  for (const part of parts) {
+    const d = partAway(part, p3), words = part[2];
+    if (d !== null && (inside === null || d < inside[0] || (d === inside[0] && cmpStr(words, inside[1]) < 0))) inside = [d, words];
   }
   if (inside) return name + ", " + (AREA.get(inside[1]) ?? spaced(inside[1]));
   let near: [number, string] | null = null;
@@ -196,21 +198,26 @@ export interface SeedFacts {
   maps: PyMap<string[]>;                                   // a check's hash -> the map files that have it
   userAges: PyMap<Array<string | null>>;                   // a check's lines of the check rules' file: each one's ages
   about: PyMap<About>; exits: Map<string, Exit[]>; subAreas: Map<string, Part[]>;
-  magicChest: string | null; triforceWas: PyMap<string>;
+  magicChest: string | null; triforceWas: PyMap<string>; wasThere: PyMap<string>;
   skulls: PyMap<[string, Pos, boolean]>; able: string[]; drops: PyMap<string>;
   pots: PyMap<[string, Pos]>; pieces: PyMap<[string, Pos]>; bosses: PyMap<string>; suns: Set<string>; rutos: Set<string>;
   skullDrops: PyMap<string>; heartDrops: PyMap<string>; potDrops: PyMap<string>; owners: PyMap<string>;
   shelves: PyMap<[string, Pos, string]>;                   // a shelf's hash -> [its shop's first area, place, ages]
   holeMarks: Map<string, Array<[string, Pos]>>;
+  bossPlaces?: Map<string, { pos: Pos; maps: Set<string> }>;   // Dungeon rewards shuffled: where each boss's Heart Container stands
   shelfFlag: PyMap<string> | null; newGameFlag: string | null; ringCounts: PyMap<number>;
   behind: PyMap<string>; fights: PyMap<string>;
+  bridge?: Bridge;                                         // Ganon's bridge: checkAfter
   hints: Array<[string, string]>;                          // the stones' (label, line): chooseHints and hintText
   stones: Array<[string, string, Pos]>;                    // (a stone's name, its folder, its place): stone_places
   skullTierList: string[]; needs: PyMap<Rule | null>;
   tneeds: PyMap<Rule | null>;                              // trackerRules' tneeds
   rows: Record<"skull" | "pot" | "piece", PyMap<Rule | null>>;   // trackerRules' rules for those kinds, by hash
+  /** a check that cannot be had in this seed (made.place.noWayHas): no line in checks.txt, as it has no Tracker row */
+  noWay?: (h: string) => boolean;
   soil: Set<string>;
-  atlas: Record<string, { name: string; way: string; night?: unknown }>;
+  atlas: Record<string, { id?: string; name: string; way: string; night?: unknown }>;
+  wayFacts?: WayFacts;                                     // the settings its ways are held to; none: the texts as they are
 }
 
 /** The page's gift ids are shared by the tracker, dungeon owners and the mod's completion markers. */
@@ -231,28 +238,32 @@ export function checksText(C: Consts, s: SeedFacts): string {
   const named = (kind: string, h: string, area: string, pos: Pos | string, item = ""): string =>
     checkName(C, kind, item, s.about.get(h) ?? {}, pos, s.exits.get(area) ?? [], s.subAreas.get(area) ?? []);
   const giftKey = pageGiftIds(C, s);
+  // (a check that cannot be had in this seed is left off the Tracker: the owner, 2026-12-23. The spoiler keeps it.)
+  const off = (h: string): boolean => s.noWay !== undefined && s.noWay(h);
   const chests: CheckIn[] = [];
   for (const [h, item] of s.gives) {
-    if (s.gifts.has(h) || AGE_NEVER.has(h)) continue;
+    if (s.gifts.has(h) || AGE_NEVER.has(h) || off(h)) continue;
     const sp = s.spots.get(h)!, pos = sp[5] as Pos;
     const about = s.about.get(h) ?? {};
     const stand = CHEST_GO.get(h) ?? (pos.length === 3 && about.turned !== undefined ? chestFront(C, pos, about.turned) : null);
     chests.push({ area: sp[0], pos, ages: userAges(CHEST_AGES.get(h) || checkAges(s.maps.get(h)!), h), need: s.tneeds.get(h)!,
-      more: [named("Chest", h, sp[0], pos, h === s.magicChest ? C.str("MAGIC_JUNK") : s.triforceWas.get(h) ?? sp[1]), h, item, stand] });
+      more: [named("Chest", h, sp[0], pos, h === s.magicChest ? C.str("MAGIC_JUNK") : s.wasThere.get(h) ?? s.triforceWas.get(h) ?? sp[1]), h, item, stand] });
   }
   const took = s.settings.skulltulas ? s.able : [];
-  const skulls: CheckIn[] = took.map((h) => {
+  const skulls: CheckIn[] = took.filter((h) => !off(h)).map((h) => {
     const [area, pos] = s.skulls.get(h)!;
-    return { area, pos, ages: userAges(AGES_FIXED.get(h) ?? checkAges(s.maps.get(h)!), h), need: s.rows.skull.get(h)!,
+    return { area, pos, ages: userAges(AGES_FIXED.get(h) ?? ONE_AGE.get(h) ?? checkAges(s.maps.get(h)!), h), need: s.rows.skull.get(h)!,
       more: [named("Gold Skulltula", h, area, pos), h, s.skullDrops.get(h) || s.drops.get(h) || C.str("TOKEN"), SKULL_GO.get(h) ?? null] };
   });
   for (const [h, [area, pos]] of s.pots) {
-    skulls.push({ area, pos, ages: userAges(checkAges(s.maps.get(h)!), h), need: s.rows.pot.get(h)!,
+    if (off(h)) continue;
+    skulls.push({ area, pos, ages: userAges(ONE_AGE.get(h) ?? checkAges(s.maps.get(h)!), h), need: s.rows.pot.get(h)!,
       more: ["Pot", h, s.potDrops.get(h) ?? C.str("POT_OWN")] });
   }
   const pieceOwn = (h: string): string =>
     s.bosses.has(h) ? C.str("CONTAINER") : s.suns.has(h) ? C.str("SUN_ITEM") : s.rutos.has(h) ? C.str("RUTO") : C.str("HEART");
   for (const [h, [area, pos]] of s.pieces) {
+    if (off(h)) continue;
     const name = s.bosses.has(h) ? "Heart Container, " + HEARTS.get(s.bosses.get(h)!)![1] : s.suns.has(h) ? C.str("SUN_NAME")
       : s.rutos.has(h) ? C.str("RUTO_NAME") : named("Piece of Heart", h, area, pos);
     skulls.push({ area, pos, ages: userAges(checkAges(s.maps.get(h)!), h), need: s.rows.piece.get(h)!,
@@ -273,10 +284,34 @@ export function checksText(C: Consts, s: SeedFacts): string {
   return checkLines(C, chests, skulls, gifts, holes).join("\n") + "\n";
 }
 
+/** boss_rewards.txt, ours alone (the owner, 2026-12-26): with Dungeon rewards shuffled a row for each of the eight endings,
+ *  written as checks.txt's, in the boss's own dungeon where his Heart Container stands; then "after|<id>|<temples>" for one
+ *  that waits for the story, as check_after.txt has the others. Not in checks.txt, which every other reader takes for the
+ *  game's places and gifts. Null (no file) in any other seed. `checks`: checks.txt. */
+export function bossRewardsText(C: Consts, s: SeedFacts, checks: string, start: string[], behind: Map<string, string>): string | null {
+  if (!s.bossPlaces) return null;
+  const rows: CheckIn[] = [];
+  for (const [folder, [key]] of C.map<[string, string]>("BOSS_HEARTS")) {
+    const h = giftHash(key), at = s.bossPlaces.get(folder), need = s.tneeds.get(h);
+    if (!at || !need || !s.gives.has(h) || !s.gifts.has(h) || s.noWay?.(h)) continue;
+    rows.push({ area: folder, pos: at.pos, ages: checkAges(at.maps), need, more: [s.gifts.get(h)![2], h, s.gives.get(h)!, null, h] });
+  }
+  if (!rows.length) return null;
+  const lines = checkRows(C, [], [], rows, new Map()).map(checkLine), mine = new Set(rows.map((r) => r.more[1]));
+  const after = checkAfter(C, [...checks.split("\n"), ...lines], start, behind, s.bridge).filter(([h]) => mine.has(h));
+  return [...lines, ...after.map(([h, temples]) => `after|${h}|${temples.join(",")}`)].join("\n") + "\n";
+}
+
 // ---- check_after.txt, check_ways.txt ----
 
-/** check_after(lines, start, behind) (9691): [(hash, temples)] */
-export function checkAfter(C: Consts, lines: string[], start: string[], behind: Map<string, string>): Array<[string, string[]]> {
+/** Ganon's bridge of the seed's settings (pipeline/src/front.ts): 0 the game's own, 1 open, 2 after `medallions` */
+export interface Bridge { mode: number; medallions: number }
+
+/** check_after(lines, start, behind) (9691): [(hash, temples)]. With `bridge` the checks inside Ganon's Castle wait for
+ *  it too (bug 653; the maker's rules ask no more than the Boss Keys of it, bug 953): the game's own comes behind Zelda's Light
+ *  Arrows, so it waits for what they wait for; one by medallions is said "M<n>", which the page asks as an item
+ *  (mod/src/checks.ts); an open one is no wait. */
+export function checkAfter(C: Consts, lines: string[], start: string[], behind: Map<string, string>, bridge?: Bridge): Array<[string, string[]]> {
   const STORY = C.map<string[]>("STORY_GIFTS"), TEMPLES = C.list<string>("STORY_TEMPLES"), NAME = C.num("CHECK_NAME");
   const names = new Map<string, string[]>();
   for (const g of [...C.list<Record<string, string>>("SONGS"), ...C.list<Record<string, string>>("GIFTS")]) {
@@ -285,6 +320,7 @@ export function checkAfter(C: Consts, lines: string[], start: string[], behind: 
   const rows = lines.filter((l) => !l.startsWith("#") && l.split("|").length >= 6).map((l) => l.split("|"));
   const hashes = new Map<string, string[]>();
   for (const h of [...C.list<string>("AFTER_WATER"), C.str("SUN_ARROWS")]) hashes.set(h, C.list<string>("STORY_HASH_TEMPLES"));
+  for (const [h, temples] of LATER_MAP) hashes.set(h, [...temples]);
   const waits = new Map<number, Set<string>>();
   rows.forEach((r, i) => {
     const hash = r.length > 6 ? r[6] : "-";
@@ -302,22 +338,31 @@ export function checkAfter(C: Consts, lines: string[], start: string[], behind: 
       }
     });
   }
+  const medals = bridge?.mode === 2 ? [`M${bridge.medallions}`] : [];
+  if (bridge && bridge.mode !== 1) {
+    rows.forEach((r, i) => {
+      if (r[2] === "InsideGanonCastle") waits.set(i, new Set([...(waits.get(i) ?? []), ...(medals.length ? medals : STORY.get("light_arrows")!)]));
+    });
+  }
   return [...waits.keys()].sort((a, b) => a - b).filter((i) => rows[i].length > 6 && rows[i][6] !== "-")
-    .map((i) => [rows[i][6], TEMPLES.filter((t) => waits.get(i)!.has(t))]);
+    .map((i) => [rows[i][6], [...TEMPLES, ...medals].filter((t) => waits.get(i)!.has(t))]);
 }
 
 export const checkAfterText = (after: Array<[string, string[]]>): string => after.map(([h, t]) => `${h}|${t.join(",")}\n`).join("");
 
 /** check_ways(checks) (9640): directions for the checks Ocarina Atlas describes */
-export function checkWaysText(checksText_: string, ways: SeedFacts["atlas"]): string {
+export function checkWaysText(checksText_: string, ways: SeedFacts["atlas"], facts?: WayFacts): string {
   const out: string[] = [], seen = new Set<string>();
   for (const line of checksText_.split("\n").filter((l, i, all) => i < all.length - 1 || l !== "")) {
     const parts = line.split("|");
-    if (line.startsWith("#") || parts.length < 7 || seen.has(parts[6]) || !(parts[6] in ways)) continue;
+    if (line.startsWith("#") || parts.length < 7 || seen.has(parts[6])) continue;
+    const theirs = parts[6] in ways ? ways[parts[6]] : undefined, w0 = facts ? wayOf(parts[6], theirs) : theirs;
+    if (!w0) continue;
     seen.add(parts[6]);
-    const w = ways[parts[6]];
+    const w = facts ? wayFor(w0, facts) : w0;   // (as this seed's settings have it: ways.ts)
+    if (!w) continue;
     let words = `${w.name.replace(/\.+$/, "")}. ${w.way}`;
-    if (w.night && !w.way.toLowerCase().includes("night")) words += " It comes out at night only.";
+    if (w.night && !facts?.day && !w.way.toLowerCase().includes("night")) words += " It comes out at night only.";
     out.push(`${parts[6]}|${words.replace(/\|/g, "/").replace(/\r/g, " ").replace(/\n/g, " ")}\n`);
   }
   return out.join("");
@@ -345,10 +390,12 @@ export function trackerText(C: Consts, s: SeedFacts): string {
     for (const x of xs) m.set(x, (m.get(x) ?? 0) + 1);
     return m;
   };
-  const chests = counter([...s.gives.keys()].filter((h) => !s.gifts.has(h)).map((h) => s.spots.get(h)![0]));
-  const skulls = counter((s.settings.skulltulas ? s.able : []).map((h) => s.skulls.get(h)![0]));
+  // (a check that cannot be had in this seed is not counted, as it has no row in checks.txt)
+  const on = (h: string): boolean => !(s.noWay !== undefined && s.noWay(h));
+  const chests = counter([...s.gives.keys()].filter((h) => !s.gifts.has(h) && on(h)).map((h) => s.spots.get(h)![0]));
+  const skulls = counter((s.settings.skulltulas ? s.able : []).filter(on).map((h) => s.skulls.get(h)![0]));
   const gifts = counter([...s.gifts.values()].map((g) => g[1]));
-  const hearts = counter([...[...s.pieces.values()].map((p) => p[0]), ...[...s.pots.values()].map((p) => p[0])]);
+  const hearts = counter([...[...s.pieces].filter(([h]) => on(h)).map(([, p]) => p[0]), ...[...s.pots].filter(([h]) => on(h)).map(([, p]) => p[0])]);
   const what = (c: number, k: number, g: number, h = 0): string => {
     const parts = [...(c ? [`${c} chest${c === 1 ? "" : "s"}`] : []), ...(k ? [`${k} Gold Skulltula${k === 1 ? "" : "s"}`] : []),
       ...(h ? [`${h} heart${h === 1 ? "" : "s"}`] : []), ...(g ? [`${g} gift${g === 1 ? "" : "s"}`] : [])];
@@ -528,10 +575,12 @@ export function seedTextFiles(C: Consts, s: SeedFacts, sphereLines: string[] | n
   const startNames = startLines(C, s.settings.start ?? []).map((l) => l.split(/\s+/)[0]);
   const entrances = entrancesText(C, s);
   const behind = new Map<string, string>(entrances ? [...s.behind] : []);
+  const rewards = bossRewardsText(C, s, checks, startNames, behind);
   return {
     "checks.txt": checks,
-    "check_after.txt": checkAfterText(checkAfter(C, checks.split("\n").filter((l, i, all) => i < all.length - 1 || l !== ""), startNames, behind)),
-    "check_ways.txt": checkWaysText(checks, s.atlas),
+    ...(rewards ? { "boss_rewards.txt": rewards } : {}),
+    "check_after.txt": checkAfterText(checkAfter(C, checks.split("\n").filter((l, i, all) => i < all.length - 1 || l !== ""), startNames, behind, s.bridge)),
+    "check_ways.txt": checkWaysText(checks, s.atlas, s.wayFacts),
     "rando_hints.txt": hintsFileText(s.hints, s.stones),
     "dungeon_items.txt": dungeonItemsText(C, s),
     "dungeon_shelves.txt": dungeonShelvesText(C, s),

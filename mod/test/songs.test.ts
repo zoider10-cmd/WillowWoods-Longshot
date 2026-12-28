@@ -1,9 +1,13 @@
 import type { Tests } from "longshot/testing";
-import { cutSettings } from "../src/fixed.ts";
-import { LESSONS } from "../src/lessonEvents.ts";
-import { giftHash, giftRules } from "../src/gifts.ts";
+import { GIFTS_OUT, REWARD_KEYS, cutSettings } from "../src/fixed.ts";
+import { LESSONS, SHARED_GIFTS } from "../src/lessonEvents.ts";
+import { GIFTS, GIFT_BY_KEY, giftHash, giftRules, giftsFor } from "../src/gifts.ts";
 import { PlanBuilder, declarations, fromParts, toParts, partsOfText } from "../src/plan.ts";
+import * as songs from "../src/songs.ts";
 import { songChecks, songPatches, songPlan } from "../src/songs.ts";
+
+// Gift scenes (owner 2026-12-20): every gift a seed can shuffle, each with its own made-up prize
+const SHUFFLED = GIFTS.filter(g => !(g.key in GIFTS_OUT));
 
 const fairy = "Item_Ocarina_Fairy";
 const held = "Item_M8065adcf_HeldOcarinaFairy";
@@ -17,6 +21,151 @@ function acceptsActor(key: string, event: string, got: string) {
 }
 
 export default {
+  "Stage D frogs: each prize renames only its own handovers, and a heart keeps the game's": (_game, assert) => {
+    const frogFlow = "Event/EventFlow/MiniGame_FrogTenors.bfevfl.zs", heart = "Obj_Heart_Piece";
+    const ops = (plan: Record<string, string>) => songPatches(plan).flatMap(p => "flow" in p && p.target === frogFlow ? p.flow : []);
+    // Off (today): no frog key given, nothing in the plan for them, their flow untouched.
+    assert.deepEqual(ops(songPlan(new Map(), null)), []);
+    const both = new Map([["frogs", "Item_Boomerang"], ["frogs_game", "TBox_Rupee_Purple"]]);
+    const plan = songPlan(new Map([...both].map(([k, v]) => [giftHash(k), v] as const)), null);
+    assert.equal(plan.frogs, "Item_Boomerang");
+    assert.equal(plan.frogs_game, "TBox_Rupee_Purple");
+    const all = ops(plan);
+    assert.deepEqual(all.map(o => [o.event, o.set.ActorName]).sort(),
+      [["Event161", "TBox_Rupee_Purple"], ["Event384", "Item_Boomerang"], ["Event75", "TBox_Rupee_Purple"]]);
+    assert.deepEqual(giftRules("ZoraRiver", both, plan), { rules: [], conflicts: [] });
+    // A Piece of Heart drawn for one frog: the game's own handover, no rule, no clash with the other's rename.
+    const one = new Map([["frogs", heart], ["frogs_game", "Item_HeavyBoot"]]);
+    const plan2 = songPlan(new Map([...one].map(([k, v]) => [giftHash(k), v] as const)), null);
+    assert.equal(plan2.frogs, undefined);
+    assert.deepEqual(ops(plan2).map(o => o.event).sort(), ["Event161", "Event75"]);
+    assert.deepEqual(giftRules("ZoraRiver", one, plan2), { rules: [], conflicts: [] });
+    },
+  "The roof man, the dog lady, the lab dive and the Skull Kids' game: each renames only its own one handover, never its neighbour's": (_game, assert) => {
+    const heart = "Obj_Heart_Piece";
+    // each: its map folder, the neighbour there with the same prize, and its own flow
+    const four = [["roof_man", "KakarikoVillage", "skulltula_house_50", "Npc_Hylia_001_Adult"], ["dog_lady", "Market", "bowling_heart", "SubEvent_FindRichard"],
+      ["lab_dive", "HyruleField", "fishing_child", "Npc_Hylia_045_Child"], ["skull_kid_game", "LostWood", "skull_kid_song", "Npc_SkullKid_Child_02"]] as const;
+    const inPool = giftsFor(cutSettings()).map(g => g.key);
+    for (const [key, folder, neighbour, flow] of four) {
+      assert.ok(inPool.includes(key) && !(key in GIFTS_OUT), key + " is in the shuffle");
+      const targets = SHARED_GIFTS.find(g => g.key === key)?.targets ?? [];
+      assert.deepEqual(targets.map(t => [t[0], t[4]]), [[flow, "give"]], key + ": one handover, in its own flow");
+      const other = SHARED_GIFTS.find(g => g.key === neighbour)!.targets.map(t => t[0] + "/" + t[1]);
+      assert.ok(!other.includes(targets[0]![0] + "/" + targets[0]![1]), key);
+      // both with an item of their own, one of them keeping the heart, and the two swapped with the neighbour's
+      for (const [mine, its] of [["Item_Boomerang", "TBox_Rupee_Purple"], [heart, "Item_Boomerang"], ["Item_Boomerang", heart], [heart, heart]]) {
+        const items = new Map([[key, mine], [neighbour, its]] as [string, string][]);
+        const plan = songPlan(new Map([...items].map(([k, v]) => [giftHash(k), v] as const)), null);
+        const ops = songPatches(plan).flatMap(p => "flow" in p ? p.flow.map(o => [p.target, o.event, Object.values(o.set)]) : []);
+        const want = (row: string, item: string) => item === heart ? [] : SHARED_GIFTS.find(g => g.key === row)!.targets
+          .map(t => [`Event/EventFlow/${t[0]}.bfevfl.zs`, t[1], [item]]);
+        const sort = (list: unknown[]) => list.map(o => JSON.stringify(o)).sort();
+        assert.deepEqual(sort(ops), sort([...want(key, mine), ...want(neighbour, its)]), `${key} ${mine}, ${neighbour} ${its}`);
+        assert.deepEqual(giftRules(folder, items, plan), { rules: [], conflicts: [] }, key + ": no rule by map, which could not tell them apart");
+      }
+      // an item another gift of the map has a rule for: that gift is renamed at its own handover too, so nothing is given twice
+      for (const g of SHARED_GIFTS) if (g.area === folder && g.key !== key && g.item !== heart && !g.key.startsWith("scrub_") && GIFT_BY_KEY.has(g.key)) {
+        const items = new Map([[key, g.item as string], [g.key as string, "Item_Boomerang"]]);
+        const plan = songPlan(new Map([...items].map(([k, v]) => [giftHash(k), v] as const)), null);
+        assert.equal(plan[g.key], "Item_Boomerang", `${key} gives ${g.key}'s old item`);
+        assert.deepEqual(giftRules(folder, items, plan).rules, [], `${key}, ${g.key}`);
+      }
+    }
+  },
+  "Stage D rewards: each ending renames only its own handover (and the awakenings' twins); an ending keeping its own is untouched": (_game, assert) => {
+    const rows = REWARD_KEYS.map(k => SHARED_GIFTS.find(g => g.key === k));
+    if (rows.some(r => !r)) { assert.ok(true, "prepared data made before the rewards' rows (skipped)"); return; }
+    const own = new Map(rows.map(r => [r!.key as string, r!.item as string]));
+    const flowsOf = (key: string) => new Set(rows.find(r => r!.key === key)!.targets.map(t => `Event/EventFlow/${t[0]}.bfevfl.zs`));
+    const opsAt = (plan: Record<string, string>) => songPatches(plan).flatMap(p => "flow" in p ? p.flow.map(o => [p.target, o.event, o.set.ActorName] as const) : []);
+    // Off (today): no ending's key given, nothing planned.
+    assert.deepEqual(opsAt(songPlan(new Map(), null)), []);
+    // Every ending keeps its own (a shuffle may draw that): no op at all.
+    const same = songPlan(new Map(REWARD_KEYS.map(k => [giftHash(k), own.get(k)!] as const)), null);
+    assert.ok(REWARD_KEYS.every(k => same[k] === undefined)); assert.deepEqual(opsAt(same), []);
+    // A rotation: each ending gives the next one's item, by its own call in its own files only.
+    const items = REWARD_KEYS.map(k => own.get(k)!);
+    const gives = new Map(REWARD_KEYS.map((k, i) => [giftHash(k), items[(i + 1) % 8]] as const));
+    const plan = songPlan(gives, null);
+    const ops = opsAt(plan);
+    REWARD_KEYS.forEach((k, i) => {
+      assert.equal(plan[k], items[(i + 1) % 8]);
+      const mine = ops.filter(([target]) => flowsOf(k).has(target));
+      assert.equal(mine.length, ["reward_deku", "reward_dodongo", "reward_jabu"].includes(k) ? 1 : 2, k);
+      assert.ok(mine.every(([, , item]) => item === items[(i + 1) % 8]), k);
+    });
+    assert.equal(ops.length, 3 + 5 * 2);
+    // No reward rule by map: the endings are not characters' gifts.
+    for (const area of ["KokiriForest", "DeathMountainTrail", "ZoraFountain", "ForestTemple"])
+      assert.deepEqual(giftRules(area, new Map(REWARD_KEYS.map((k, i) => [k, items[(i + 1) % 8]] as const)), plan).rules, []);
+  },
+  "a Triforce Piece at a gift, a fountain or a lesson: its scene hands over one green rupee, never our piece (bug 612: no grant came for the piece in the game)": (_game, assert) => {
+    const items = new Map(SHUFFLED.map(g => [g.key, "Item_TriforcePiece"] as const));
+    const plan = { ...songPlan(new Map([...items].map(([key, item]) => [giftHash(key), item])), null), fairy_nayru: "Item_TriforcePiece" };
+    const values = songPatches(plan, new Map([["Item_TriforcePiece", "Item_M00000000_TriPiece"]]))
+      .flatMap(p => "flow" in p ? p.flow.flatMap(o => Object.values(o.set)) : []);
+    assert.ok(values.includes("TBox_Rupee_Green"), "the green rupee is handed over");
+    assert.deepEqual(values.filter(v => typeof v === "string" && /TriPiece|TriforcePiece/.test(v)), [], "no scene names the piece");
+  },
+  "Gift scenes: each shuffled gift's own handover call names the seed's item, and no reward rule is left": (_game, assert) => {
+    assert.equal(SHUFFLED.length, 31, "GIFTS less GIFTS_OUT");
+    const prize = (key: string) => "Item_TestGift_" + key;
+    const items = new Map(SHUFFLED.map(g => [g.key, prize(g.key)] as const));
+    const plan = songPlan(new Map([...items].map(([key, item]) => [giftHash(key), item])), null);
+    const ops = songPatches(plan).flatMap(p => "flow" in p ? p.flow.map(o => [p.target, o] as const) : []);
+    const seen = new Map<string, string>();
+    for (const g of SHUFFLED) {
+      assert.equal(plan[g.key], prize(g.key), `${g.key}: not handed over by its own scene`);
+      const row = SHARED_GIFTS.find(r => r.key === g.key);
+      assert.ok(row && row.targets.length, `${g.key}: no handover call in the prepared events`);
+      for (const [flow, event, param] of row!.targets) {
+        const target = `Event/EventFlow/${flow}.bfevfl.zs`;
+        const op = ops.find(([t, o]) => t === target && o.event === event);
+        assert.equal(op?.[1].set[param], prize(g.key), `${g.key}: ${flow} ${event} ${param}`);
+        assert.equal(seen.get(target + event), undefined, `${g.key}: ${flow} ${event} also ${seen.get(target + event)}'s`);
+        seen.set(target + event, g.key);
+      }
+    }
+    for (const area of new Set(SHUFFLED.map(g => g.area))) {
+      assert.deepEqual(giftRules(area, items, plan), { rules: [], conflicts: [] }, area);
+    }
+  },
+  "Gift scenes with Stage D frogs and rewards shuffled: every gift, both frogs and every ending renamed in its own calls only": (_game, assert) => {
+    const frogFlow = "Event/EventFlow/MiniGame_FrogTenors.bfevfl.zs";
+    const rewards = REWARD_KEYS.map(k => SHARED_GIFTS.find(g => g.key === k));
+    const keys = [...SHUFFLED.map(g => g.key), "frogs", "frogs_game", ...(rewards.every(r => r) ? REWARD_KEYS : [])];
+    const prize = (key: string) => "Item_TestGift_" + key;
+    const plan = songPlan(new Map(keys.map(key => [giftHash(key), prize(key)] as const)), null);
+    const ops = songPatches(plan).flatMap(p => "flow" in p ? p.flow.map(o => [p.target, o.event, o.set.ActorName ?? Object.values(o.set)[0]] as const) : []);
+    for (const key of keys) assert.equal(plan[key], prize(key), key);
+    // The frogs' flow: only the frogs' three handovers, each its own prize (no shared gift's rename lands there).
+    assert.deepEqual(ops.filter(([t]) => t === frogFlow).map(([, e, item]) => [e, item]).sort(),
+      [["Event161", prize("frogs_game")], ["Event384", prize("frogs")], ["Event75", prize("frogs_game")]]);
+    // One rename per call: no two keys claim the same handover.
+    const at = ops.map(([t, e]) => t + "#" + e);
+    assert.equal(new Set(at).size, at.length);
+    assert.deepEqual(giftRules("ZoraRiver", new Map(keys.map(k => [k, prize(k)] as const)), plan), { rules: [], conflicts: [] });
+    // A heart drawn for a frog (the game's own) leaves that frog alone beside the other gifts' renames.
+    const heart = songPlan(new Map([...keys.map(key => [giftHash(key), prize(key)] as const), [giftHash("frogs"), "Obj_Heart_Piece"]]), null);
+    assert.equal(heart.frogs, undefined);
+    assert.equal(heart.frogs_game, prize("frogs_game"));
+  },
+  "Gift scenes: a gift keeping the game's own item is left alone, a two-size gift is still renamed": (_game, assert) => {
+    for (const [key, item] of [["zelda_letter", "Item_ZeldaLetter"], ["darunia", "Item_Gauntlet_Goron"], ["bowling_heart", "Obj_Heart_Piece"]]) {
+      assert.deepEqual(songPlan(new Map([[giftHash(key), item]]), null), {}, key);
+    }
+    const plan = songPlan(new Map([[giftHash("rolling_goron"), "Item_BombBag_Medium"]]), null);
+    assert.equal(plan.rolling_goron, "Item_BombBag_Medium", "the game's other size must not be given");
+  },
+  "Gift scenes: prepared events from before this change stop the seed, not a wrong item": (_game, assert) => {
+    // (read through the module: a base without the check fails here alone, not the whole file)
+    const giftEventsMissing = songs.giftEventsMissing;
+    const gives = new Map([[giftHash("darunia"), "Item_Hookshot"], [giftHash("rolling_goron"), "Item_Gauntlet_Goron"]]);
+    assert.deepEqual(giftEventsMissing(gives, SHARED_GIFTS.filter(r => r.key !== "darunia")), ["darunia"]);
+    assert.deepEqual(giftEventsMissing(gives, SHARED_GIFTS), []);
+    assert.deepEqual(giftEventsMissing(new Map([[giftHash("darunia"), "Item_Gauntlet_Goron"]]), []), [], "own item: nothing to rename");
+  },
   "Scrubs change seven sales for four checks and preserve normal prices": (_game, assert) => {
     const keys = ["scrub_heart_field", "scrub_heart_secret", "scrub_sticks", "scrub_nuts"];
     const items = ["Item_Boomerang", "Item_Bottle", "Item_StickBag_Large", "Obj_Heart_Piece"];
@@ -221,7 +370,8 @@ export default {
     builder.songs = songPlan(gives);
     const loaded = fromParts(toParts(builder.build()))!;
     const patches = songPatches(loaded.songs, new Map([["Item_Ocarina_Fairy", "HeldFairy"]]));
-    assert.equal(declarations(loaded) - declarations(old), patches.length + 12, "each song uses the harp model");
+    // (and the harp's model, named once for the twelve: a modelOf() is a declaration of Longshot's, src/gamemodels.ts)
+    assert.equal(declarations(loaded) - declarations(old), patches.length + 12 + 1, "each song uses the harp model, named once");
     const ops = patches.flatMap(p => "flow" in p ? p.flow : []);
     assert.equal(ops.filter(o => o.set.ActorName === "HeldFairy").length, 1);
     assert.equal(ops.filter(o => Object.values(o.set).includes("Item_Melody_ZeldaLullaby")).length, 3);

@@ -16,6 +16,9 @@ export const ENTRANCE_NO_CHILD = ["GerudoTrainingGround"];
 export const ENTRANCE_ADULT_PASS = ["InsideTheDekuTree", "BottomOfTheWell"];
 export const JABU = "InsideJabuJabuBelly";
 export const SPIRIT = "SpiritTemple";
+export const WELL = "BottomOfTheWell";
+/** the dungeons whose bosses give the three stones */
+export const STONE_DUNGEONS = ["InsideTheDekuTree", "DodongoCavern", JABU];
 export const ADULT_SHUT: Record<string, "deku_shut" | "well_shut"> = { InsideTheDekuTree: "deku_shut", BottomOfTheWell: "well_shut" };
 
 
@@ -92,13 +95,14 @@ export function entranceShuffle(seed: number | bigint, pool: readonly string[], 
 
 /** entrance_mixed(seed, doors, ageless_tunics, nocturne_item, free, adult_doors, finished): up to 1,000,000 shuffles */
 export function entranceMixed(seed: number | bigint, doors: readonly string[], agelessTunics = false, nocturneItem = true, free = false,
-                              adultDoors: boolean | readonly string[] = false, finished: readonly string[] | null = null): Change {
+                              adultDoors: boolean | readonly string[] = false, finished: readonly string[] | null = null,
+                              also: ((door: string, dungeon: string) => boolean) | null = null): Change {
   const rng = new PyRandom("entrances-mixed:" + pyD(seed));
   for (let t = 0; t < 1000000; t++) {
     const order = doors.slice();
     rng.shuffle(order);
     const behind = zip(doors, order);
-    if (free || ([...behind].every(([a, b]) => entranceFits(a, b, agelessTunics, adultDoors, finished)) &&
+    if (free || ([...behind].every(([a, b]) => entranceFits(a, b, agelessTunics, adultDoors, finished) && (also === null || also(a, b))) &&
                  (nocturneItem || !isIn(ENTRANCE_NOCTURNE_WAITS, behind.get("ShadowTemple"))))) return behind;
   }
   throw new Error("no change of the doors fits");
@@ -132,6 +136,16 @@ export function bossShuffle(seed: number | bigint, child = true, nocturneItem = 
  *  table, {"DodongoCavern"} for adult_finished before ADULT_DODONGO_FROM; the logic port's). */
 export interface DoorSettings {
   keepStonesChild?: boolean;
+  /** (bug 295) the Well's door waits for the three stones: the Song of Storms that drains the well is adult Link's
+   *  lesson (songs not shuffled) and adult Link waits for the stones (the Door of Time closed). No stone's dungeon is
+   *  then drawn behind the Well's door: it would wait for itself. */
+  wellAdult?: boolean;
+  /** (bug 731) King Zora keeps his Zora Tunic himself (quest rewards not shuffled) and nobody starts with it. An adult
+   *  finds him in red ice, which Blue Fire from the Ice Cavern melts, or the end of the Water Temple. Behind the Water
+   *  Temple's door the Cavern lies under the water that asks his own tunic, and behind the Shadow Temple's too while the
+   *  Nocturne is no item: Sheik teaches it once that temple is done. No item can cure that, so the Cavern is never drawn
+   *  there. */
+  tunicWaits?: boolean;
   draw: number | bigint;
   placement: number;
   entrances: number;            // 0-3 legacy groups, 4 explicitly mixed
@@ -156,6 +170,12 @@ export function dungeonEntrances(s: DoorSettings): { behind: Change; mixed: bool
   const mixed = s.entranceMix && ((ageless & 2) !== 0 || s.noLogic);
   const stonesFirst = !s.noLogic && (!s.doorRules || s.keepStonesChild);
   const adultDoors = ENTRANCE_ADULT_PASS.filter((d) => !(d === "InsideTheDekuTree" ? s.dekuShut : s.wellShut));
+  // (bug 295) With the Well's door waiting for the three stones, no stone's dungeon behind it.
+  const wellFits = s.wellAdult && !s.noLogic ? (door: string, dungeon: string) => !(door === WELL && STONE_DUNGEONS.includes(dungeon)) : null;
+  const iceFits = s.tunicWaits
+    ? (door: string, dungeon: string) => !(dungeon === "IceCavern" && (door === "WaterTemple" || (door === "ShadowTemple" && !s.nocturneFree))) : null;
+  const both = (f: ((door: string, d: string) => boolean) | null) =>
+    wellFits === null ? f : f === null ? wellFits : (door: string, d: string) => f(door, d) && wellFits(door, d);
   const childPool = (items: boolean, shut = false): string[] => s.noLogic
     ? (ENTRANCE_CHILD as readonly string[]).concat([JABU, SPIRIT])
     : entranceChildPool(s.doorRules || shut, s.openForest, items, true, adultDoors, !(shut && !s.doorRules));
@@ -166,18 +186,18 @@ export function dungeonEntrances(s: DoorSettings): { behind: Change; mixed: bool
     if (stonesFirst) {
       // Without cross-age items the cavern is the only cross-age route.
       // It has to stay child-reachable until the three stones are collected.
-      behind = entranceShuffle(s.draw, ENTRANCE_ADULT, s.nocturneFree, "-mixed-adult");
+      behind = entranceShuffle(s.draw, ENTRANCE_ADULT, s.nocturneFree, "-mixed-adult", iceFits);
       const children = childPool(false, true).filter(d => d !== SPIRIT);
       for (const [door, target] of entranceShuffle(s.draw, children, s.nocturneFree, "-mixed-child",
-        (door, dungeon) => entranceChildFits(door, dungeon, adultDoors))) behind.set(door, target);
+        both((door, dungeon) => entranceChildFits(door, dungeon, adultDoors)))) behind.set(door, target);
       return { behind, mixed: true, adultDoors };
     }
     if (!s.doorRules || !s.adultFinished.includes(cavern))
       throw new Error("Mixed requires an adult route through Dodongo's Cavern and the Door of Time");
-    const both = [...ENTRANCE_ADULT, cavern];
-    behind = entranceShuffle(s.draw, both, s.nocturneFree, "-mixed-adult");
+    const adults = [...ENTRANCE_ADULT, cavern];
+    behind = entranceShuffle(s.draw, adults, s.nocturneFree, "-mixed-adult", iceFits);
     const children = childPool(false, true).filter(d => d !== cavern && d !== SPIRIT);
-    for (const [door, target] of entranceShuffle(s.draw, children, s.nocturneFree, "-mixed-child"))
+    for (const [door, target] of entranceShuffle(s.draw, children, s.nocturneFree, "-mixed-child", both(null)))
       behind.set(door, target);
     return { behind, mixed: true, adultDoors };
   }
@@ -186,18 +206,20 @@ export function dungeonEntrances(s: DoorSettings): { behind: Change; mixed: bool
     const finished = [...new Set([...s.childTemples, ...s.adultFinished])];
     // Tree and Jabu already reject adult entrances in entranceFits.
     behind = entranceMixed(s.draw, doors, (ageless & 4) !== 0, s.nocturneFree, s.noLogic, adultDoors,
-      stonesFirst ? finished!.filter(d => d !== "DodongoCavern") : finished);
+      stonesFirst ? finished!.filter(d => d !== "DodongoCavern") : finished,
+      iceFits === null ? wellFits : (door, d) => iceFits(door, d) && (wellFits === null || wellFits(door, d)));
   }
   const pools: Record<number, ("adult" | "child")[]> = { 1: ["adult"], 2: ["child"], 3: ["adult", "child"] };
   for (const which of mixed ? [] : (pools[s.entrances] ?? [])) {
     const group = which === "adult" ? ENTRANCE_ADULT.slice() as string[] : childPool((ageless & 2) !== 0, true);
     if (!group.length) continue;
     let keptFrom: ((door: string, d: string) => boolean) | null =
-      which === "adult" || s.noLogic || (ageless & 2) || !adultDoors.length ? null : (door, d) => entranceChildFits(door, d, adultDoors);
+      which === "adult" ? iceFits : s.noLogic || (ageless & 2) || !adultDoors.length ? null : (door, d) => entranceChildFits(door, d, adultDoors);
     if (group.includes(SPIRIT) && !s.noLogic) {
       const also = keptFrom;
       keptFrom = (door, d) => entranceSpiritFits(door, d, adultDoors) && (also === null || also(door, d));
     }
+    if (which === "child") keptFrom = both(keptFrom);
     for (const [k, v] of entranceShuffle(s.draw, group, s.nocturneFree, which === "adult" ? "" : "-child", keptFrom)) behind.set(k, v);
   }
   return { behind, mixed, adultDoors };

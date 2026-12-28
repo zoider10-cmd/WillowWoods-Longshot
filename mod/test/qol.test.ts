@@ -77,6 +77,15 @@ export default {
       // the new event's flow is served whole, and read back by its length and hash as the patched files are
       assert.ok(made!.assets["Event/EventFlow/WillowEponaOwn.bfevfl.zs"]);
       assert.ok(made!.assets["Event/EventFlow/Dm_SY_Ocarina_EponaSong.bfevfl.zs"]);
+      // (bug 798: the lengths and hashes of the song's flow as it was made before it asked about Ingo's paid ride, then his race)
+      for (const old of [[15184, 2028739008], [15264, 1611868387]]) assert.notDeepEqual(made!.assets["Event/EventFlow/Dm_SY_Ocarina_EponaSong.bfevfl.zs"], old,
+        "the song's patch here gives Epona on Ingo's paid ride or in his race (bug 798): take the new mod/data/fixes.json and its mod/romfs patch");
+      // (bug 820: those of the Zora story's flow as it was made before the letter's step was asked for only going forward)
+      assert.notDeepEqual(made!.assets["Event/EventFlow/Get_StoneOfWater.bfevfl.zs"], [266152, 535336490],
+        "the Zora story's patch here lets a late letter put the quest back (bug 820): take the new mod/data/fixes.json and its mod/romfs patch");
+      // (bug 975: the last Sages' flow, the Prelude's scene and the first pull asking whether both were met; made anew, it is another)
+      assert.deepEqual(made!.assets["Event/EventFlow/AllSage.bfevfl.zs"], [78320, 647401417],
+        "the last Sages' patch here is not the one that keeps the quest where it is (bug 975): take the new mod/data/fixes.json and its mod/romfs patch");
       const rows = typed!.filter((t) => t.rows);
       const setting = rows.find((t) => t.target.startsWith("RSDB/EventSetting."));
       const analyzed = rows.find((t) => t.target.startsWith("RSDB/GameAnalyzedEventInfo."));

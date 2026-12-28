@@ -22,6 +22,26 @@
 //    map change to the boss's room). Neither: the game's own rematch, untouched.
 //    The map change's params are the rematches' own (like Python's), less the two float arrays a flow patch cannot give
 //    (NextPosition, NextStartRot, both [0, 0, 0] in the game's): NEEDS TRYING IN THE GAME.
+//  - **A boss room whose own boss is beaten still leads on** (bug 621; this mod's own, Python has none of it). A room's
+//    request is an actor its room's logic file drives, and that file takes it away by the state of the room's OWN boss
+//    (read in the game's files, 2026-12-23: the Deku Tree's by Get_StoneOfForest_IsAfter_DefeatBoss_Exp, Dodongo's
+//    Cavern's by DodongoCavern_BossGroundChange, the Forest Temple's by SageOfForest_IsAfter_Step07_Exp, the Fire
+//    Temple's by its entry scene played, the Shadow Temple's past the step BeforeBossRoom, the Spirit Temple's by
+//    SageOfSpirit_IsAfter_Step09_Exp; the Water Temple's is never taken away). A mod can patch no logic file and place
+//    no request the logic would drive, so with the request gone nothing of the above is asked: the swap being a ring, one
+//    boss of every ring was out of reach. What a cleared room keeps is its blue warp, a request of the same kind that
+//    nothing takes away, and all seven play one flow (WARP_FLOW, each its own entry: WARPS). So before each moved room's
+//    warp's first event, a check of the mod's flag BossWarps going to the same three steps as "walked in" (the flag set,
+//    the entry scene's played flag, the map change to the boss's room). The entry keeps BossWarps set only in a moved
+//    room's dungeon whose own warp's first ride is over (WARPS' question: its reward's scenes are done, so the game's
+//    own warp would only put Link outside) and whose boss behind is not beaten (BOSS_WON): a room's own warp right after
+//    its fight, and every warp of a seed without Boss shuffle, are the game's own.
+//  - **No room leads on to a finished boss**: BossRooms is set only while the boss behind the room is not beaten.
+//    Beaten, but his own warp never ridden (Link left his room another way: the stone's or medallion's scenes are that
+//    warp's), the room still leads to his ROOM, with no fight booted (BossBack by its request, BossWarpBack by its own
+//    warp), until that ride is done. Then a request still there (the room's own boss never fought) asks under BossOwn
+//    and plays the room's own fight's event, as the game's request did; and one whose own boss is beaten too (the
+//    Water Temple's, which the game never takes away) ends at once under BossQuiet.
 //
 // Pure: the entry, the content module, the tests and tools/diff_doors.ts.
 
@@ -91,6 +111,41 @@ export const HOSTS: Readonly<Record<string, string>> = {
 };
 /** The mod's flag the entry keeps set while Link is in a dungeon whose boss room leads elsewhere (see the top). */
 export const BOSS_ROOMS_FLAG = "BossRooms";
+/** The mod's flag the entry keeps set while Link is in a moved room's dungeon and the boss behind the room is beaten:
+ *  the room's request plays the room's own fight (see the top). */
+export const BOSS_OWN_FLAG = "BossOwn";
+/** The mod's flag the entry keeps set while a moved room's own blue warp leads on to the boss behind the room. */
+export const BOSS_WARPS_FLAG = "BossWarps";
+/** The mod's flags for a boss behind a room who is beaten but whose own warp was never ridden (Link left his room
+ *  another way, so his reward's scenes are still to come): the room's request (BossBack) and the room's own blue warp
+ *  (BossWarpBack) take Link to his room with no fight booted. */
+export const BOSS_BACK_FLAG = "BossBack";
+export const BOSS_WARP_BACK_FLAG = "BossWarpBack";
+/** The mod's flag for a request still there in a moved room with nothing to lead to and the room's own boss beaten
+ *  (the game never takes the Water Temple's away): it ends at once. */
+export const BOSS_QUIET_FLAG = "BossQuiet";
+/** The flow of every boss room's blue warp (the game has no twin of it). */
+export const WARP_FLOW = "Event/EventFlow/Dm_SY_BancChange_EscapeDungeon.bfevfl.zs";
+/** Each boss room's blue warp: its entry in WARP_FLOW (the event tables' EntryPointName of the event its warp's request
+ *  asks), and the game's question that says its first ride's scenes are over (the one that entry itself asks, to play
+ *  the reward's scenes or only put Link outside). Read in the game's files, 2026-12-23. */
+export const WARPS: Readonly<Record<string, readonly [string, string]>> = {
+  InsideTheDekuTree: ["BossArea_WarpIn", "Get_StoneOfForest_IsCompleted_Exp"],
+  DodongoCavern: ["Get_StoneOfFire_EscapeDungeon", "Get_StoneOfFire_IsAfter_EscapeDungeon_Exp"],
+  ForestTemple: ["ForestTemple_SageOfForest_EscapeFromTemple", "SageOfForest_IsCompleted_Exp"],
+  FireTemple: ["SageOfFire_ClearEvent", "SageOfFire_IsCompleted_Exp"],
+  WaterTemple: ["SageOfWater_ClearEvent", "SageOfWater_IsCompleted_Exp"],
+  ShadowTemple: ["ShadowTemple_BossArea_WarpIn", "SageOfShadow_IsCompleted_Exp"],
+  SpiritTemple: ["SageOfSpirit_Clear", "SageOfSpirit_IsCompleted_Exp"],
+};
+/** What says a dungeon's boss is beaten: the flag or question its room's logic file makes its Heart Container by (a
+ *  name ending in _Exp is one of the game's questions, flags.evaluate's; another a stored switch). Read 2026-12-23. */
+export const BOSS_WON: Readonly<Record<string, string>> = {
+  InsideTheDekuTree: "Gohma_DefeatBoss", DodongoCavern: "DodongoCavern_BossGroundChange",
+  ForestTemple: "SageOfForest_IsAfter_Step08_Exp", FireTemple: "FireTemple_BossGroundChange",
+  WaterTemple: "SageOfWater_IsAfter_Step07_2_Exp", ShadowTemple: "SageOfShadow_IsAfter_DefeatBoss_Exp",
+  SpiritTemple: "SageOfSpirit_IsAfter_Step09_01_Exp",
+};
 
 export const mapFile = (stem: string): string => `Banc/${stem}_Static.bcett.byml.zs`;   // (entrance_file)
 export const outFile = (dungeon: string): string => mapFile(`${dungeon}/${dungeon}`);   // (entrance_out_file)
@@ -229,6 +284,7 @@ export function movedRooms(fights: ReadonlyMap<string, string>, k: DoorConsts): 
   }
   const moved = [...fights].filter(([d, b]) => d !== b).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
   for (const [d] of moved) if (!HOSTS[d]) throw new Error(`no rematch stands in for ${d}'s room`);
+  for (const [d] of moved) if (!WARPS[d] || !BOSS_WON[d]) throw new Error(`${d}'s room's warp, or what says its boss is beaten, is not known`);
   return moved;
 }
 
@@ -245,14 +301,19 @@ export function pickRequest(places: readonly { id: string; actor: string; file: 
  *  SubFlowList (`_templateHasSubFlows`, whether it has one, no longer changes the rows): Python empties it, its own flow
  *  having no subflow, but these rows play the whole rematches' flow, whose subflows' files the event needs. Emptied, the
  *  room's request played a one-frame scene over and over and never reached its checks (the game, w2d7-w2d10); kept,
- *  Link was sent on to the boss behind the room (w2d11). */
-export function bossRows(moved: readonly (readonly [string, string])[], k: BossConsts, _templateHasSubFlows: boolean): [string, unknown[]][] {
+ *  Link was sent on to the boss behind the room (w2d11). Its ChildEventList is the room's own fight's event (Python's:
+ *  only where that event is late), which the row's event may go on to (bossOps). */
+export function bossRows(moved: readonly (readonly [string, string])[], k: BossConsts, _templateHasSubFlows: boolean, ownFight = true): [string, unknown[]][] {
   const names = moved.map(([d]) => d);
   return [
     [k.tables[0], names.map((d) => ({ op: "add", key: bossEvent(k, d), from: k.template, set: { EntryPointName: HOSTS[d] } }))],
     [k.tables[1], names.map((d) => {
+      // (the room's own fight's event: played by "sent here" where it is late, and by every room once the boss behind
+      //  it is beaten, BossOwn; a late event is the room's own fight's)
+      //  (`ownFight` false: a plan made before bug 621's fix, whose rows are as it made them: the late event only)
+      const own = ownFight ? k.rooms[d]?.[0] ?? k.late[d] : k.late[d];
       const set: Record<string, unknown> = {};
-      if (k.late[d]) set.ChildEventList = [k.late[d]];
+      if (own) set.ChildEventList = [own];
       return { op: "add", key: bossEvent(k, d), from: k.template, ...(Object.keys(set).length ? { set } : {}) };
     })],
   ];
@@ -265,43 +326,99 @@ export function bossFlowFacts(flow: Flow, moved: readonly (readonly [string, str
   if (!like?.params) throw new Error("the rematches' flow has no map change of the GameSystemActor");
   if (like.odd.length) throw new Error(`the rematches' map change's params ${like.odd.join(", ")} are of a kind not copied here`);
   if (!flow.events.some((e) => e.actor === "GameDataActor" && e.does === "EventQueryIsGameDataBool")) throw new Error("the rematches' flow has no GameDataActor that asks a flag");
-  const firsts: Record<string, string> = {};
-  for (const [d] of moved) {
-    let first = flow.entries.get(HOSTS[d]);
-    if (!first) throw new Error(`the rematches' flow has no entry ${HOSTS[d]}`);
-    // (the served flow, with the seed in force's checks of this mod before it: their clear side, to the game's own)
-    for (let n = 0; n < 8 && own(first); n++) first = flow.byName.get(first)?.cases.get(1) ?? first;
-    if (own(first)) throw new Error(`${HOSTS[d]}'s first event is past this mod's own`);
-    const from = linksTo(flow, first);
-    if (from.length !== 1) throw new Error(`${HOSTS[d]}'s first event ${first} is reached from ${from.join(", ")}`);
-    firsts[d] = first;
-  }
-  return { like: { ...like.params }, firsts };
+  return { like: { ...like.params }, firsts: entryFirsts(flow, moved, (d) => HOSTS[d], own, "the rematches' flow") };
 }
 
-/** boss_door_flow as a flow patch on the rematches' flow (see the top): per moved room, numbered as Python's. */
-export function bossOps(moved: readonly (readonly [string, string])[], k: BossConsts, flag: string, like: Readonly<Record<string, ParamValue>>, firsts: Readonly<Record<string, string>>, roomsFlag: string): unknown[] {
+/** Each moved room's entry's first event in `flow` (the entry `entry` names for the room), reached by that entry alone. */
+function entryFirsts(flow: Flow, moved: readonly (readonly [string, string])[], entry: (room: string) => string, own: (name: string) => boolean, what: string): Record<string, string> {
+  const firsts: Record<string, string> = {};
+  for (const [d] of moved) {
+    let first = flow.entries.get(entry(d));
+    if (!first) throw new Error(`${what} has no entry ${entry(d)}`);
+    // (the served flow, with the seed in force's checks of this mod before it: their clear side, to the game's own)
+    for (let n = 0; n < 8 && own(first); n++) first = flow.byName.get(first)?.cases.get(1) ?? first;
+    if (own(first)) throw new Error(`${entry(d)}'s first event is past this mod's own`);
+    const from = linksTo(flow, first);
+    if (from.length !== 1) throw new Error(`${entry(d)}'s first event ${first} is reached from ${from.join(", ")}`);
+    firsts[d] = first;
+  }
+  return firsts;
+}
+
+/** Each moved room's blue warp's first event in WARP_FLOW (reached by its entry alone), and that the flow has what the
+ *  checks use: a map change of the GameSystemActor and a GameDataActor that asks a flag (a flow patch adds no actor). */
+export function warpFlowFacts(flow: Flow, moved: readonly (readonly [string, string])[], own: (name: string) => boolean = () => false): Record<string, string> {
+  if (!flow.events.some((e) => e.kind === 0 && e.actor === "GameSystemActor" && e.does === "EventReserveBancChange")) throw new Error("the warps' flow has no map change of the GameSystemActor");
+  if (!flow.events.some((e) => e.actor === "GameDataActor" && e.does === "EventQueryIsGameDataBool")) throw new Error("the warps' flow has no GameDataActor that asks a flag");
+  return entryFirsts(flow, moved, (d) => WARPS[d][0], own, "the warps' flow");
+}
+
+/** boss_door_flow as a flow patch on the rematches' flow (see the top): per moved room, numbered as Python's. `fixed`
+ *  false: a plan made before bug 621's fix, its checks as that version made them (the first two alone). */
+export function bossOps(moved: readonly (readonly [string, string])[], k: BossConsts, flag: string, like: Readonly<Record<string, ParamValue>>, firsts: Readonly<Record<string, string>>, roomsFlag: string, fixed = true): unknown[] {
   const ops: unknown[] = [];
-  const put = (id: string, name: string, value: boolean, next?: string): unknown => ({
-    op: "action", id, actor: "GameDataActor", action: "EventTriggerSetGameDataBool", params: { Value: value, Index: -1, GameDataName: name }, ...(next ? { next } : {}),
-  });
   moved.forEach(([door, boss], n) => {
-    const [fight, start, seen] = k.rooms[boss];
-    const { params } = plainParams(like);
-    Object.assign(params, { NextBanc: boss, NextStartPos: start, BootEventName: k.late[boss] ? k.arrive : fight });
-    ops.push({ op: "action", id: `B${n}Go`, actor: "GameSystemActor", action: "EventReserveBancChange", params });
-    let go = `B${n}Go`;
-    if (seen) { ops.push(put(`B${n}Seen`, seen, true, go)); go = `B${n}Seen`; }
-    ops.push(put(`B${n}Sent`, flag, true, go));                           // (walked in: off to the boss's room)
+    ops.push(...sendOps(`B${n}`, boss, k, flag, like, true));              // (walked in: off to the boss's room)
+    const play = (id: string, event: string): unknown => ({ op: "action", id, actor: "EventSystemActor", action: "EventTransition",
+      params: { IsWaitEnd: true, SpecialEventActionType: 1, FadeInTypeEventEnd: 2, EventName: event } });
     let late: string | undefined;
     if (k.late[door]) {                                                    // (sent here: the room's fight's event)
-      ops.push({ op: "action", id: `B${n}Fight`, actor: "EventSystemActor", action: "EventTransition",
-        params: { IsWaitEnd: true, SpecialEventActionType: 1, FadeInTypeEventEnd: 2, EventName: k.late[door] } });
+      ops.push(play(`B${n}Fight`, k.late[door]));
       late = `B${n}Fight`;
     }
-    ops.push(put(`B${n}Here`, flag, false, late));                         // (just sent here: the fight is this room's)
+    ops.push(putOp(`B${n}Here`, flag, false, late));                       // (just sent here: the fight is this room's)
+    let own = late;
+    if (fixed) {
+      // (the boss behind beaten and his warp not ridden: off to his room with no fight booted)
+      ops.push(...sendOps(`B${n}Back`, boss, k, flag, like, false));
+      // (the boss behind finished: the room's own fight's event, as the game's request asked it)
+      const mine = k.rooms[door]?.[0];
+      if (!mine) throw new Error(`no fight's event of ${door}'s own room`);
+      if (!own || k.late[door] !== mine) { ops.push(play(`B${n}Own`, mine)); own = `B${n}Own`; }
+      // (nothing to lead to and the room's own boss beaten: the request ends, the flag as it must be out of a fight)
+      ops.push(putOp(`B${n}Quiet`, flag, false));
+    }
     ops.push({ op: "branch", id: `B${n}IfHere`, before: firsts[door], flag, then: `B${n}Here` });
     ops.push({ op: "branch", id: `B${n}IfWalk`, before: firsts[door], flag: `:${roomsFlag}`, then: `B${n}Sent` });
+    if (fixed) {
+      ops.push({ op: "branch", id: `B${n}IfBack`, before: firsts[door], flag: `:${BOSS_BACK_FLAG}`, then: `B${n}BackSent` });
+      ops.push({ op: "branch", id: `B${n}IfOwn`, before: firsts[door], flag: `:${BOSS_OWN_FLAG}`, then: own });
+      ops.push({ op: "branch", id: `B${n}IfQuiet`, before: firsts[door], flag: `:${BOSS_QUIET_FLAG}`, then: `B${n}Quiet` });
+    }
+  });
+  return ops;
+}
+
+const putOp = (id: string, name: string, value: boolean, next?: string): unknown => ({
+  op: "action", id, actor: "GameDataActor", action: "EventTriggerSetGameDataBool", params: { Value: value, Index: -1, GameDataName: name }, ...(next ? { next } : {}),
+});
+
+/** Off to `boss`'s room, as three steps named `<id>Sent`, `<id>Seen` (where the boss's dungeon has an entry scene) and
+ *  `<id>Go`: the boss doors' flag set, the entry scene's played flag, the map change. `fight`: it boots the fight (the
+ *  plain arrival where the fight's event is late, the room's request then playing it); else the plain arrival alone,
+ *  for a boss already beaten whose warp is still to ride. */
+function sendOps(id: string, boss: string, k: BossConsts, flag: string, like: Readonly<Record<string, ParamValue>>, fight: boolean): unknown[] {
+  const [event, start, seen] = k.rooms[boss];
+  const { params } = plainParams(like);
+  Object.assign(params, { NextBanc: boss, NextStartPos: start, BootEventName: !fight || k.late[boss] ? k.arrive : event });
+  const ops: unknown[] = [{ op: "action", id: `${id}Go`, actor: "GameSystemActor", action: "EventReserveBancChange", params }];
+  let go = `${id}Go`;
+  if (seen) { ops.push(putOp(`${id}Seen`, seen, true, go)); go = `${id}Seen`; }
+  ops.push(putOp(`${id}Sent`, flag, true, go));
+  return ops;
+}
+
+/** The blue warps' checks as a flow patch on WARP_FLOW (see the top): per moved room, numbered as bossOps numbers them,
+ *  before its warp's first event: BossWarps set, off to the boss behind the room and his fight; BossWarpBack, off to
+ *  his room with no fight; both clear, the game's own warp. */
+export function warpOps(moved: readonly (readonly [string, string])[], k: BossConsts, flag: string, like: Readonly<Record<string, ParamValue>>, firsts: Readonly<Record<string, string>>): unknown[] {
+  const ops: unknown[] = [];
+  moved.forEach(([door, boss], n) => {
+    if (!firsts[door]) throw new Error(`no first event of ${door}'s room's warp`);
+    ops.push(...sendOps(`P${n}`, boss, k, flag, like, true));
+    ops.push(...sendOps(`P${n}Back`, boss, k, flag, like, false));
+    ops.push({ op: "branch", id: `P${n}If`, before: firsts[door], flag: `:${BOSS_WARPS_FLAG}`, then: `P${n}Sent` });
+    ops.push({ op: "branch", id: `P${n}IfBack`, before: firsts[door], flag: `:${BOSS_WARP_BACK_FLAG}`, then: `P${n}BackSent` });
   });
   return ops;
 }
@@ -330,8 +447,9 @@ export interface DoorsPlan {
   /** the boss doors' flag (Python's boss_flag) */
   readonly bf: string | null;
   /** the bosses' consts, the analyzed template row's SubFlowList, the rematches' map change's params (once), each moved
-   *  room's host's first event (as bm); null: no boss room moved */
-  readonly b: { readonly k: BossConsts; readonly sub: boolean; readonly like: Readonly<Record<string, string | number | boolean>>; readonly first: readonly string[]; readonly tw?: 1 } | null;
+   *  room's host's first event (as bm); `wf`: each moved room's blue warp's first event in WARP_FLOW (as bm; a plan
+   *  made before bug 621's fix has none: its warps are the game's own); null: no boss room moved */
+  readonly b: { readonly k: BossConsts; readonly sub: boolean; readonly like: Readonly<Record<string, string | number | boolean>>; readonly first: readonly string[]; readonly tw?: 1; readonly wf?: readonly string[] } | null;
   /** Jabu-Jabu's swallow: [flow, ops] */
   readonly j: readonly [string, readonly unknown[]] | null;
 }
@@ -348,6 +466,8 @@ export interface DoorsFull {
   readonly w: readonly (readonly [string, readonly unknown[]])[];
   readonly o: readonly (readonly [string, readonly unknown[]])[];
   readonly bf: string | null;
+  /** the mod's flags declared for the boss rooms, each with its value at a load (none: no boss room moved) */
+  readonly fl: readonly (readonly [string, boolean])[];
 }
 
 /** The plan's part made whole (the rows and the boss rooms' flow ops made again from what it keeps). */
@@ -368,21 +488,42 @@ export function expandDoors(dr: DoorsPlan): DoorsFull {
   let r: [string, string, string][] = [], w: [string, unknown[]][] = [];
   if (dr.b) {
     const b = dr.b;
+    // (a plan made before bug 621's fix has no `wf`: everything of it is made whole as that version made it)
+    const fixed = !!b.wf;
     r = dr.bm.map(([room], n) => [outFile(room), dr.r[n], bossEvent(b.k, room)]);
-    w = bossRows(dr.bm, b.k, b.sub);
+    w = bossRows(dr.bm, b.k, b.sub, fixed);
     const firsts = Object.fromEntries(dr.bm.map(([room], n) => [room, b.first[n]]));
-    const ops = bossOps(dr.bm, b.k, dr.bf!, b.like, firsts, BOSS_ROOMS_FLAG);
+    const ops = bossOps(dr.bm, b.k, dr.bf!, b.like, firsts, BOSS_ROOMS_FLAG, fixed);
     o.push([b.k.doorFrom, ops]);
     if (b.tw) o.push([twinOf(b.k.doorFrom), ops]);   // (the twin, the file the game plays: the same checks)
+    if (b.wf) {
+      const wf = b.wf;
+      o.push([WARP_FLOW, warpOps(dr.bm, b.k, dr.bf!, b.like, Object.fromEntries(dr.bm.map(([room], n) => [room, wf[n]])))]);
+    }
   }
-  return { dm: dr.dm, bm: dr.bm, p, r, w, o, bf: dr.bf };
+  return { dm: dr.dm, bm: dr.bm, p, r, w, o, bf: dr.bf, fl: bossFlags(dr) };
 }
 
+/** The boss rooms' flags of a plan: the three, or BossRooms alone for a plan made before bug 621's fix. */
+export function bossFlags(dr: Pick<DoorsPlan, "b" | "bm">): readonly (readonly [string, boolean])[] {
+  if (!dr.b || !dr.bm.length) return [];
+  return dr.b.wf ? BOSS_FLAGS : BOSS_FLAGS.filter(([id]) => id === BOSS_ROOMS_FLAG);
+}
+
+/** The mod's flags the content module declares for the boss rooms, and each one's value at a load (BossRooms set: the
+ *  entry puts it out where it does not hold; the other two only ever set by the entry). */
+export const BOSS_FLAGS: readonly (readonly [string, boolean])[] = [[BOSS_ROOMS_FLAG, true], [BOSS_OWN_FLAG, false], [BOSS_WARPS_FLAG, false],
+  [BOSS_BACK_FLAG, false], [BOSS_WARP_BACK_FLAG, false], [BOSS_QUIET_FLAG, false]];
+
+/** Whether a plan with boss rooms moved was made before bug 621's fix (it has no warps' first events): such a seed has
+ *  a boss out of reach and is not played (the entry holds it as a seed of another version of the mod). */
+export const madeBeforeWarps = (dr: Pick<DoorsPlan, "b" | "bm"> | undefined): boolean => !!dr?.b && dr.bm.length > 0 && !dr.b.wf;
+
 /** How many declarations the content module makes for it: a placements patch a file, a change a request, a patch a table
- *  and a flow, and the BossRooms flag. */
+ *  and a flow (the rematches', its twin, the warps'), and the boss rooms' three flags. */
 export function doorDeclarations(dr: DoorsPlan | undefined): number {
   if (!dr) return 0;
-  return new Set(dr.p.map(([f]) => f)).size + dr.r.length + (dr.b ? 2 + 1 + 1 + (dr.b.tw ? 1 : 0) : 0) + (dr.j ? 1 : 0);
+  return new Set(dr.p.map(([f]) => f)).size + dr.r.length + (dr.b ? 2 + 1 + bossFlags(dr).length + (dr.b.tw ? 1 : 0) + (dr.b.wf ? 1 : 0) : 0) + (dr.j ? 1 : 0);
 }
 
 /** The placements patches: one a file, each door's Dynamic set whole by its hash. */
@@ -409,6 +550,68 @@ export function sentHere(fromMap: string | null, map: string | null, flag: boole
   return d ? d[1] : null;
 }
 
+/** What the entry keeps the boss rooms' flags at (see the top). */
+export interface RoomFlags { rooms: boolean; back: boolean; own: boolean; quiet: boolean; warps: boolean; warpBack: boolean }
+const NO_FLAGS: RoomFlags = { rooms: false, back: false, own: false, quiet: false, warps: false, warpBack: false };
+
+/** The boss rooms' flags in `map`. `is`: a game's flag or question by its name, null when it cannot be told now.
+ *  Outside every moved room's dungeon, all put out. In one, by the boss BEHIND the room: not known beaten, the room
+ *  leads to his fight (`rooms` its request; `warps` its own blue warp, only when he is known not beaten); beaten and
+ *  his own warp's first ride known not over (Link left his room another way: his reward's scenes are still to come),
+ *  it leads to his room with no fight (`back`, `warpBack`); otherwise he is finished and the room is its own
+ *  (`own`: its request plays its own fight). And by the room's OWN boss: once he is beaten, the room's own blue warp
+ *  leads on only when its first ride is known over (its own reward's scenes are never skipped), and a request still
+ *  there does nothing (`quiet`) unless that ride is over and there is a boss to lead to. */
+export function roomFlags(map: string | null, moved: readonly (readonly [string, string])[], is: (name: string) => boolean | null, fixed = true): RoomFlags {
+  const at = moved.find(([room]) => inDungeon(map, room));
+  if (!at) return NO_FLAGS;
+  if (!fixed) return { ...NO_FLAGS, rooms: true };   // (a plan made before bug 621's fix: BossRooms alone, as then)
+  const [room, boss] = at;
+  const won = is(BOSS_WON[boss]);
+  const to: "fight" | "back" | "done" = won !== true ? "fight" : is(WARPS[boss][1]) === false ? "back" : "done";
+  const mineWon = is(BOSS_WON[room]), mineRode = is(WARPS[room][1]) === true;
+  const out = { ...NO_FLAGS };
+  // the room's request (there while the game keeps it: see the top)
+  if (mineWon === true && (!mineRode || to === "done")) out.quiet = true;
+  else if (to === "fight") out.rooms = true;
+  else if (to === "back") out.back = true;
+  else out.own = true;
+  // the room's own blue warp (there once its own boss is beaten)
+  if (mineRode && to === "fight" && won === false) out.warps = true;
+  if (mineRode && to === "back") out.warpBack = true;
+  return out;
+}
+
+/** The bosses' names, as the checks' rows and the hints write them (data/tables.json), by their dungeon. */
+export const BOSS_NAMES: Readonly<Record<string, string>> = {
+  InsideTheDekuTree: "Gohma", DodongoCavern: "King Dodongo", ForestTemple: "Phantom Ganon", FireTemple: "Volvagia",
+  WaterTemple: "Morpha", ShadowTemple: "Bongo Bongo", SpiritTemple: "Twinrova",
+};
+/** What the player is told in a cleared boss room whose blue warp leads on (the owner's words, approved 2026-12-23
+ *  12:00: "This warp leads to another boss: {name}."). `boss`: the dungeon of the boss it leads to. */
+export const warpLeadsWords = (boss: string): string => `This warp leads to another boss: ${BOSS_NAMES[boss] ?? boss}.`;
+/** Whether the room's own blue warp leads on now: the only time the notice is shown (never where the warp does what
+ *  the game's own does). */
+export const warpLeadsOn = (now: Pick<RoomFlags, "warps" | "warpBack">): boolean => now.warps || now.warpBack;
+
+/** The boss Link is still sent to at a session's first look: the boss doors' flag is set in the save only while he
+ *  stays in the dungeon he was sent to (the entry puts it out after any other load), so set and in a moved boss's
+ *  dungeon, he was sent there before the game was closed. (The flag is one of the shelves' pool's, which the save
+ *  keeps: read in the seed maker, not looked up in a save file.) */
+export function sentAtStart(map: string | null, flag: boolean, moved: readonly (readonly [string, string])[]): string | null {
+  if (!flag) return null;
+  return moved.find(([, boss]) => inDungeon(map, boss))?.[1] ?? null;
+}
+
+/** The game's flags and questions roomFlags asks in `map` that the game does not answer now (none outside a moved
+ *  room's dungeon): each is said once in the log, as nothing is done on it. */
+export function untold(map: string | null, moved: readonly (readonly [string, string])[], is: (name: string) => boolean | null): string[] {
+  const at = moved.find(([room]) => inDungeon(map, room));
+  if (!at) return [];
+  const [room, boss] = at;
+  return [...new Set([BOSS_WON[boss], WARPS[boss][1], BOSS_WON[room], WARPS[room][1]])].filter((name) => is(name) === null);
+}
+
 /** Gohma's room's shut-in flag, set when Link is sent there (bosses.ts SHUT_IN, bug 228). */
 export const SHUT_IN: Readonly<Record<string, string>> = { InsideTheDekuTree: "InsideTheDekuTree_BossArea_ShutIn" };
 
@@ -423,6 +626,8 @@ export interface DoorFacts {
   readonly bossFlow: Flow | null;
   /** the rematches' flow's twin (twinOf) as served; null or left out: the game has none */
   readonly bossTwin?: Flow | null;
+  /** the blue warps' flow (WARP_FLOW) as served, when a boss room moved */
+  readonly warpFlow?: Flow | null;
   readonly jabuFlow: Flow | null;
   readonly templateHasSubFlows: boolean;
 }
@@ -435,14 +640,14 @@ export const twinOf = (flowFile: string): string => flowFile.replace(/\.bfevfl\.
 
 /** The maps the entry reads for a seed (read.placements' names, with the actor kept), and the flows it loads (the
  *  rematches' twin when the game has it). */
-export function factsToRead(ds: DoorsSeed): { maps: [string, string][]; bossFlow: string | null; bossTwin: string | null; jabuFlow: string | null } {
+export function factsToRead(ds: DoorsSeed): { maps: [string, string][]; bossFlow: string | null; bossTwin: string | null; warpFlow: string | null; jabuFlow: string | null } {
   const k = ds.k, behind = new Map(ds.behind.map(([a, b]) => [a, b] as [string, string]));
   const moving = [...behind].some(([a, b]) => a !== b);
   const maps = new Map<string, [string, string]>();
   if (moving) for (const [map] of doorsToRead(behind, k)) maps.set(`${map}|${k.actor}`, [map, k.actor]);
   const moved = movedRooms(new Map(ds.fights.map(([a, b]) => [a, b] as [string, string])), k);
   for (const [room] of moved) maps.set(`${room}|${k.request}`, [room, k.request]);
-  return { maps: [...maps.values()], bossFlow: moved.length ? k.doorFrom : null, bossTwin: moved.length ? twinOf(k.doorFrom) : null, jabuFlow: (behind.get(k.jabu) ?? k.jabu) !== k.jabu ? k.jabuFlow : null };
+  return { maps: [...maps.values()], bossFlow: moved.length ? k.doorFrom : null, bossTwin: moved.length ? twinOf(k.doorFrom) : null, warpFlow: moved.length ? WARP_FLOW : null, jabuFlow: (behind.get(k.jabu) ?? k.jabu) !== k.jabu ? k.jabuFlow : null };
 }
 
 /** The plan's doors and bosses from the seed's and what was read (null: nothing moved). `alwaysOn`: the branch flag that is
@@ -503,7 +708,9 @@ export function doorsPlan(ds: DoorsSeed, f: DoorFacts, alwaysOn: string, own: (n
       late: Object.fromEntries(Object.entries(k.late).filter(([d]) => bosses.has(d) || rooms.has(d))),
       arrive: k.arrive, tables: k.tables, template: k.template, doorName: k.doorName, doorFrom: k.doorFrom,
     };
-    b = { k: bk, sub: f.templateHasSubFlows, like: plainParams(like).params, first: moved.map(([room]) => firsts[room]), ...(f.bossTwin ? { tw: 1 as const } : {}) };
+    if (!f.warpFlow) throw new Error("the blue warps' flow was not read");
+    const warps = warpFlowFacts(f.warpFlow, moved, own);
+    b = { k: bk, sub: f.templateHasSubFlows, like: plainParams(like).params, first: moved.map(([room]) => firsts[room]), ...(f.bossTwin ? { tw: 1 as const } : {}), wf: moved.map(([room]) => warps[room]) };
   }
   return { dm, bm: moved, f: files, dk: k.dest, ok: keys, v: values, d: dests, p, r, bf, b, j };
 }

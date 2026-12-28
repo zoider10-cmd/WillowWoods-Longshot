@@ -1,3 +1,4 @@
+// @way2-check suite=library needs=none why="the text files' check files.test.ts runs"
 // The differential check of the text files: one dump of tools/export_files.py (the Python seed maker's whole run in a
 // private %TEMP% folder: its values before finish_seed, and the files it wrote, byte for byte) against files.ts. The
 // Tracker's rules are made by trackerRules from place()'s needs, the spheres' lines by spoiler.ts, the stamp by
@@ -66,7 +67,7 @@ export function checkFiles(constsRaw: Record<string, unknown>, dump: Any): Files
     about: new PyMap([...m<PyMap<unknown>>(I.about)].map(([h, x]) => [h, Object.fromEntries(x)])),
     exits: new PyMap((I.exits.m as Array<[string, Any]>).map(([k, v]) => [k, v && v.s ? v.s.map(d) : d(v)])),   // (a set of tuples in Python)
     subAreas: m(I.subAreas), magicChest: d(I.magicChest),
-    triforceWas: m(I.triforceWas), skulls: m(I.skulls), able, drops: m(I.drops), pots: m(I.pots), pieces: m(I.pieces),
+    triforceWas: m(I.triforceWas), wasThere: m(I.wasThere ?? []), skulls: m(I.skulls), able, drops: m(I.drops), pots: m(I.pots), pieces: m(I.pieces),
     bosses: m(I.bosses), suns: set(I.suns), rutos: set(I.rutos), skullDrops: m(I.skullDrops), heartDrops: m(I.heartDrops),
     potDrops: m(I.potDrops), owners: m(I.owners), shelves, holeMarks: m(I.holeMarks), shelfFlag: I.shelfFlag ? m(I.shelfFlag) : null,
     newGameFlag: d(I.newGameFlag), ringCounts: m(I.ringCounts), behind: m(I.behind), fights: m(I.fights),

@@ -1,3 +1,4 @@
+// @way2-check suite=library needs=none why="the check node.ts and streams.test.ts share"
 // The differential check of streams/: every case of a fixture (Python's own outputs: make_fixture.py on made-up inputs,
 // real_capture.py on seeds made in a private %TEMP% copy) made again by the TS and compared. Runs in Longshot's
 // QuickJS (streams.test.ts, `mod test`) and in Node (node.ts).

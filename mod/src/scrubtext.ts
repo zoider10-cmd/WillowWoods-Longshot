@@ -21,7 +21,7 @@ function scrubLine(tagged: string): string {
   const at = tagged.indexOf("It's", tags.length);
   if (at < 0) throw new Error("no price");
   const sep = tagged[at - 1] === "\n" ? "\n" : " ";
-  return tags + "I've got something special for you." + sep + tagged.slice(at);
+  return tags + "Psst! Fresh stock, priced to sell!" + sep + tagged.slice(at);
 }
 
 export async function withScrubText<P extends object>(plan: P, gifts: ReadonlyMap<string, string>,

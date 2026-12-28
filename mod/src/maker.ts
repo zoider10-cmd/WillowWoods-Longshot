@@ -35,6 +35,7 @@ export interface SeedRequest {
 import type { RaceInfo } from "./race.ts";
 import type { DoorsSeed } from "./doors.ts";
 import type { DropsFacts } from "./drops.ts";
+import type { PotsFacts } from "./pots.ts";
 import type { KeysPlan } from "./keys.ts";
 
 export interface SeedResult {
@@ -42,6 +43,9 @@ export interface SeedResult {
   readonly maker: string;
   /** spot hash -> item, for every spot the seed changed or kept (a spot left out keeps its item) */
   readonly gives: readonly (readonly [string, string])[];
+  /** Exclude checks (the Excluded checks switches, fixed.ts EXCLUDE_ROWS): the spots' ids that took effect
+   *  (each holds only rupees or ammo the logic does not count on), and each id left out with its reason */
+  readonly excluded?: { readonly took: readonly string[]; readonly ignored: readonly (readonly [string, string])[] };
   /** what the maker wants said (an arrangement's tries, a stand-in's warning) */
   readonly notes: readonly string[];
   /** the real maker's: the chests it changed or kept, [file, id, item, own item, the actor it becomes?] (from its world,
@@ -54,6 +58,9 @@ export interface SeedResult {
    *  given at the first trip through time, pedestal.ts) */
   readonly pedestal?: string;
   readonly lessonSafe?: readonly string[];
+  /** the real maker's (stage D, Great Fairy prices): each fountain's flow and its price, only those that differ from the
+   *  game's (none: the field left out) */
+  readonly fairyPrices?: readonly (readonly [string, number])[];
   /** the real maker's: the starting items, [name, its ammo or null, the ammo's count] */
   readonly start?: readonly (readonly [string, string | null, number])[];
   /** the real maker's: Dampe's race when its prize chest takes part (Shuffle Dampe's Hookshot), from its consts */
@@ -68,6 +75,8 @@ export interface SeedResult {
   readonly shops?: SeedShops;
   /** the real maker's: the Gold Skulltulas' drops, the lying pieces' looks and swaps (stage B, drops.ts) */
   readonly drops?: DropsFacts;
+  /** the real maker's, with Pot shuffle on: each pot's drop and the pick-ups' kinds (pots.ts); none when Off */
+  readonly pots?: PotsFacts;
   /** the real maker's: the dungeon items Anywhere by Longshot's name, each spot's, and the key rings (keys.ts) */
   readonly keys?: KeysPlan;
 }

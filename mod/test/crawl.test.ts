@@ -51,7 +51,7 @@ export default {
       ENDS.forEach((p, i) => game.setActor(`anchor${i}`, { file: ANCHOR, position: p }));
       link(game, ELSEWHERE, "Wait");
       await game.frames(2);
-      startCrawl(holder);
+      startCrawl(() => true, holder);
       await game.frames(3);
       assert.equal(rate, 1, "standing: his own speed");
 
@@ -99,6 +99,25 @@ export default {
       await game.frames(3);
       assert.equal(rate, 1, "no anchors (another map): his own speed");
       assert.equal(sets, 3, "held once a crawl, not every frame");
+    },
+  },
+
+  "crawl: turned on and off during a game: at once, and let go in the middle of a crawl": {
+    fake: true, run: async (game, assert) => {
+      let rate = 1, on = false;
+      const holder = { set: (r: number) => { rate = r; return true; }, clear: () => { rate = 1; return true; } };
+      game.enterMap("KokiriForest_Child");
+      ENDS.forEach((p, i) => game.setActor(`anchor${i}`, { file: ANCHOR, position: p }));
+      link(game, HALF_WAY, "CrouchLockOnMove");
+      await game.frames(2);
+      startCrawl(() => on, holder);
+      await game.frames(3);
+      assert.equal(rate, 1, "off: his own speed");
+      on = true; await game.frames(3);
+      assert.equal(rate, FASTER, "on, in the middle of a crawl");
+      on = false; await game.frames(3);
+      assert.equal(rate, 1, "off again: let go");
+      assert.deepEqual(game.faults, []);
     },
   },
 } satisfies Tests;

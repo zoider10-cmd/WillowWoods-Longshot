@@ -10,7 +10,7 @@ import { flags, state, update } from "longshot/game";
 import { pad } from "longshot/input";
 import player, { setAge, setPosition } from "longshot/player";
 import log from "longshot/log";
-import { save } from "longshot/storage";
+import { seedLoaded, seedUpdate } from "./seedplay.ts";
 /** Seconds in play on the map after a map change before Link is put (the willow-woods mod's goto.ts SETTLE_TRAVEL). */
 export const SETTLE_TRAVEL = 5;
 
@@ -47,28 +47,33 @@ export function ageMap(map: string | null, age: string): boolean {
   return !!map && map.includes(age === "adult" ? "_Adult" : "_Child");
 }
 
+/** Whether a map is the age's Market, where the switch takes him. */
+const ageMarket = (map: string | null, age: string): boolean => ageMap(map, age) && !!map?.startsWith("Market");
+
 /** Link's way back to the sword after the switch. Its clocks count seconds: `waited` toward the minute's limit, `settled`
  * in play on the age's Market map. Out of play once loaded (the pause menu, a text box, a scene) neither moves. */
-export interface PutBack { age: string; loaded: boolean; waited: number; settled: number; next: number }
+export interface PutBack { age: string; loaded: boolean; waited: number; settled: number; next: number;
+  /** he was in play in the age's Market: another map after it is one he went to by himself */
+  there?: boolean }
 export const PUT_BACK_MOST = 60;     // (seconds of loading and play to get him there)
 
 export function putBackFor(age: string): PutBack { return { age, loaded: false, waited: 0, settled: 0, next: 0 }; }
 
 /** One frame of the way back: "wait", "put" (settled in long enough: put him at the sword), "give up", or "drop": a
- * save file was read (`slotLoaded`, save.loaded with a slot: maybe another save, where Link is not to be moved; the age
+ * he has gone on by himself (`left`, SwordPull.left), a save file was read (`slotLoaded`, save.loaded with a slot: maybe another save, where Link is not to be moved; the age
  * switch itself is a map change and reads none) or the game reads "title". Longshot reads "title" only once Link has
  * not been updated for 90 s (game-core state.rs IN_MAP_NS), "paused" before: so a quick quit is caught by the save
  * read, and a pause or scene over 90 s drops the way back too (nothing out of play holds it longer). A frame out of
  * play once the map has loaded (a pause after the trip) holds both clocks where they are; until 2026-12-11 it set the
  * settle clock back to 0 while the minute ran on, so a pause or two ran out the minute ("Link not put back at the sword
  * in a minute", 10 of the 2026-12-08..10 runs). */
-export function putBackStep(pb: PutBack, dt: number, st: { mode: string; loading: boolean; map: string | null; slotLoaded?: boolean }): "wait" | "put" | "give up" | "drop" {
-  if (st.slotLoaded || st.mode === "title") return "drop";
+export function putBackStep(pb: PutBack, dt: number, st: { mode: string; loading: boolean; map: string | null; slotLoaded?: boolean; left?: boolean }): "wait" | "put" | "give up" | "drop" {
+  if (st.slotLoaded || st.left || st.mode === "title") return "drop";
   if (st.loading) pb.loaded = true;
   if (pb.loaded && !st.loading && st.mode !== "play") return "wait";
   pb.waited += dt;
   if (pb.waited > PUT_BACK_MOST) return "give up";
-  const settledIn = pb.loaded && st.mode === "play" && !st.loading && ageMap(st.map, pb.age) && !!st.map?.startsWith("Market");
+  const settledIn = pb.loaded && st.mode === "play" && !st.loading && ageMarket(st.map, pb.age);
   if (!settledIn) { pb.settled = 0; return "wait"; }
   pb.settled += dt;
   // (the map's own arrival puts him at the Market's gate after the load: seen 2026-12-07, a put at once was undone.
@@ -86,6 +91,8 @@ export interface SwordGame {
   state(): { mode: string; loading: boolean; map: string | null; age?: string | null };
   travel?: Travel;
   storyStep?(): string | null;
+  /** whether a Return home or a Go there is on its way (goto.ts; left out: no) */
+  going?(): boolean;
 }
 
 /** The sword pull: its listeners, its frame and what it waits on. One is made by startSwordPull; a test makes its own
@@ -105,6 +112,15 @@ export class SwordPull {
     onSaveLoaded((e) => this.loads.onLoaded(e));
   }
 
+  /** Whether he has gone on by himself since the switch: in play in another map after the age's Market (bug 792), or a
+   *  Return home asked, an adult's being to the Temple itself (bug 797). */
+  private left(pb: PutBack, st: ReturnType<SwordGame["state"]>): boolean {
+    if (this.game.going?.()) return true;
+    if (!pb.loaded || st.mode !== "play" || st.loading || !st.map) return false;
+    if (ageMarket(st.map, pb.age)) pb.there = true;
+    return !!pb.there && !ageMarket(st.map, pb.age);
+  }
+
   step(f: { dt: number }): void {
     this.now += f.dt;
     let st;
@@ -112,10 +128,10 @@ export class SwordPull {
     const loadedNow = this.loads.take();   // (taken each frame, so a load seen with no way back pending is not kept for the next)
     const putBack = this.putBack;
     if (putBack) {   // (after the switch: once the other age's map has settled in play, Link put at the sword)
-      const way = putBackStep(putBack, f.dt, { mode: st.mode, loading: st.loading, map: st.map, slotLoaded: loadedNow });
+      const way = putBackStep(putBack, f.dt, { mode: st.mode, loading: st.loading, map: st.map, slotLoaded: loadedNow, left: this.left(putBack, st) });
       if (way === "give up") { log.warn("sword: Link not put back at the sword in a minute"); this.putBack = null; return; }
       if (way === "drop") {
-        log.info("sword: the way back to the sword dropped: a save loaded, or the game went to the title"); this.putBack = null; return;
+        log.info("sword: the way back to the sword dropped: Link went on by himself, a save loaded, or the game went to the title"); this.putBack = null; return;
       }
       if (way === "wait") return;
       const p = where();
@@ -184,8 +200,8 @@ export class SwordPull {
   }
 }
 
-/** Starts watching the sword (every seed: when the game answers the press itself, nothing is done). */
-export function startSwordPull(closed: boolean): void {
+/** Starts watching the sword (every seed: when the game answers the press itself, nothing is done). `going`: SwordGame's. */
+export function startSwordPull(closed: boolean, going: () => boolean): void {
   let travel: Travel | undefined;
   try {
     if (has("player.travelThroughTime" as never)) {
@@ -197,8 +213,8 @@ export function startSwordPull(closed: boolean): void {
   const storyStep = closed ? () => flags.enumValue("Step_DoorOfTime") : undefined;
   if (storyStep) {
     let wait = 0, moved = false;
-    save.loaded.on(() => { moved = false; wait = 0; });
-    update.on(({ dt }) => {
+    seedLoaded.on(() => { moved = false; wait = 0; });
+    seedUpdate.on(({ dt }) => {
       try {
         const st = state();
         if (st.loading || st.map !== "Market_Adult" || st.age !== "adult") { moved = false; wait = 0; return; }
@@ -209,6 +225,6 @@ export function startSwordPull(closed: boolean): void {
       } catch { /* The actor or flags may disappear on a transition. */ }
     });
   }
-  new SwordPull({ state, travel, storyStep }).listen((fn) => update.on(fn), (fn) => save.loaded.on(fn));
+  new SwordPull({ state, travel, storyStep, going }).listen((fn) => seedUpdate.on(fn), (fn) => seedLoaded.on(fn));
   log.info(`sword: a press the game does not answer uses ${travel ? "the time-travel scene" : "Longshot's age switch"}`);
 }

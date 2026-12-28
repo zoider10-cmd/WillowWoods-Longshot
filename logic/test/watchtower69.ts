@@ -1,3 +1,4 @@
+// @way2-check suite=rules needs=data seconds=3 why="the watchtower check's rule in the accepted fill"
 // Exercise the maker before F6 translates the accepted fill into tracker rows.
 import assert from "node:assert/strict";
 import { observe69 } from "./observe69.ts";

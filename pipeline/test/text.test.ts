@@ -1,3 +1,4 @@
+// @way2-check suite=rules needs=none seconds=1 why="the options text is read as Python reads it (22 cases at the edges of strip, int and splitlines)"
 // The front's text reading against Python's own answers (pipeline/test/text_cases.json, pipeline/tools/text_cases.py):
 // settings(), start_option(), start_codes() and user_rules_parse() on texts at the edges of Python's str.strip(), int()
 // and splitlines() (a BOM inside the file, non-ASCII digits, numbers past 2^53).

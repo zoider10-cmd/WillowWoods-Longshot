@@ -1,5 +1,6 @@
-// The differential check in Node 22.6+ (type stripping): node --experimental-strip-types rng/test/node.ts
-// (Node 23.6+ needs no flag.) Exit 1 on any difference.
+// @way2-check suite=rules needs=none seconds=1 why="the random generator gives CPython's own values for every fixture case"
+// The differential check in Node.js 22.7 or newer: node --experimental-transform-types rng/test/node.ts
+// Exit 1 on any difference.
 
 import { readFileSync } from "node:fs";
 import { checkAll, bench, type Fixture } from "./check.ts";

@@ -1,0 +1,16 @@
+# The names reviewed for a patch's stored bytes (the owner's yes of 12-20): game identifiers a fix adds to a story
+# flow whose own copy lacks them, so the patch must store each whole (as the flow stores a text). One name a line,
+# `@` then the game path of each patch that may store it (in full, no wildcard), then `# why`. scan_shipped.py allows
+# such a name only there, only whole as that flow's text, and only where the game holds it as a string (a line may end
+# `also-in: voice-filenames`, `also-in: sound-filenames` or both before its `#`: that name alone may also match inside
+# the game's voice file names or sound archives' track names, the owner's yes per name); make_fixes.py
+# (through strict_wire.py and strict_patch.py) stores each whole. A name for our own text (no `@`) does not go here.
+EventExecuteProgressChallengeStep @ Event/EventFlow/DefaultBootEvent.bfevfl.zs Event/EventFlow/Dm_SY_Ocarina_EponaSong.bfevfl.zs  # ChallengeSystemActor's action: a quest step both fixes advance
+IsIgnoreChallengeProgressUI @ Event/EventFlow/DefaultBootEvent.bfevfl.zs Event/EventFlow/Dm_SY_Ocarina_EponaSong.bfevfl.zs  # that action's param: no quest banner shown
+EventQueryIsGameDataBoolExp @ Event/EventFlow/DefaultBootEvent.bfevfl.zs  # GameDataActor's query: the start's story guard (door_story) asks a quest step flag
+HavePlayedEvent.Dm_DeathMtTrail_0025 @ Event/EventFlow/DefaultBootEvent.bfevfl.zs also-in: voice-filenames sound-filenames  # a flag the start's story guard (door_story) checks: that scene already seen. also-in (owner's yes 12-20 ~09:20 voice, ~10:40 sound; this name only): the game holds its piece Dm_DeathMtTrail_00 also inside voice file names (Voice/Resource/*.bars.zs) and a sound effect's track name (Sound/Resource/Npc_Biggoron.bars.zs), where binary bytes before the name hide it as a string
+HavePlayedEvent.Dm_HrlCastle_0020 @ Event/EventFlow/DefaultBootEvent.bfevfl.zs  # a flag the start's story guard (door_story) checks: that scene already seen
+HavePlayedEvent.Dm_MelodyGet_Zelda @ Event/EventFlow/DefaultBootEvent.bfevfl.zs  # a flag the start's story guard (door_story) checks: that scene already seen
+HavePlayedEvent.Get_StoneOfFire_Complete @ Event/EventFlow/DefaultBootEvent.bfevfl.zs  # a flag the start's story guard (door_story) checks: that scene already seen
+Get_StoneOfFire_IsCompleted_Exp @ Event/EventFlow/DefaultBootEvent.bfevfl.zs  # a quest flag the start's story guard (door_story) checks: Get_StoneOfFire done (owner's yes 12-20 ~08:35)
+Get_Epona @ Event/EventFlow/Dm_SY_Ocarina_EponaSong.bfevfl.zs  # the quest step the song's fix completes (the ranch escape's)

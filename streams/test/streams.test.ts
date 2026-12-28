@@ -1,3 +1,4 @@
+// @way2-check suite=manual needs=longshot why="runs in Longshot's own engine: streams/test/run_quickjs.py makes the throwaway mod"
 // The differential check in Longshot's own engine (QuickJS), as `mod test` runs it. run_quickjs.py puts this file in a
 // throwaway mod beside rng/, streams/ and the fixtures (each as a module) and runs it there.
 

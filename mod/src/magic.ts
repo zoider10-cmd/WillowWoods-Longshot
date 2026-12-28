@@ -3,12 +3,13 @@ import player from "longshot/player";
 import { isDone, tracked } from "./checkspage.tsx";
 import { meterChange, meterCount } from "./meter.ts";
 import type { Plan } from "./plan.ts";
+import { seedUpdate } from "./seedplay.ts";
 
 export function startMagic(start: Plan["si"]): void {
   let frame = 0;
   let seen: ReturnType<typeof tracked.all> | undefined;
   let gifts: ReturnType<typeof tracked.all> = [];
-  update.on(() => {
+  seedUpdate.on(() => {
     if (++frame % 20) return;
     const s = state();
     if (s.loading || s.mode !== "play") return;

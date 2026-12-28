@@ -8,10 +8,11 @@
 
 import { flags, state, update } from "longshot/game";
 import player from "longshot/player";
-import { save } from "longshot/storage";
+import { keepRecord, recordOf, saveLoaded } from "./saveseed.ts";
 import log from "longshot/log";
 
 import { HEARD_FLAG } from "./texts.ts";
+import { seedUpdate } from "./seedplay.ts";
 export { HEARD_FLAG };
 /** How near Link a stone must be to be the one heard, metres (host/hos_main.c OOT_STONE_NEAR). */
 export const NEAR = 8;
@@ -52,6 +53,14 @@ export function heardOf<H extends { words: string }>(hints: readonly H[], stones
   return hints.filter((h) => said.has(h.words));
 }
 
+/** heardOf, each hint with the stone Link heard it from in place of the first that says it (bug 1222): of two heard, the
+ *  one heard first (`heard` is in the order they were heard, the save's record too). */
+export function heardFrom<H extends { words: string; stone: string; folder: string }>(hints: readonly H[], stones: readonly Stone[], heard: ReadonlySet<string>): H[] {
+  const from = new Map<string, Stone>();
+  for (const name of heard) for (const s of stones) if (s.name === name && !from.has(s.words)) from.set(s.words, s);
+  return heardOf(hints, stones, heard).map((h) => { const s = from.get(h.words); return s ? { ...h, stone: s.name, folder: s.folder } : h; });
+}
+
 let stones: readonly Stone[] = [];
 const heard = new Set<string>();
 let version = 0;
@@ -65,7 +74,7 @@ export const heardVersion = (): number => version;
 function load(): void {
   heard.clear();
   try {
-    const v = save.get(KEY);
+    const v = recordOf(KEY);
     if (Array.isArray(v)) for (const n of v) if (typeof n === "string") heard.add(n);
   } catch (e) { log.warn(`hints: the slot's stones heard not read: ${e instanceof Error ? e.message : String(e)}`); }
   version++;
@@ -89,7 +98,7 @@ function step(): void {
     else if (!heard.has(s.name)) {
       heard.add(s.name);
       version++;
-      try { save.set(KEY, [...heard]); } catch (e) { log.warn(`hints: the stones heard not kept: ${e instanceof Error ? e.message : String(e)}`); }
+      try { keepRecord(KEY, [...heard]); } catch (e) { log.warn(`hints: the stones heard not kept: ${e instanceof Error ? e.message : String(e)}`); }
       log.info(`hints: Gossip Stone ${s.name} heard`);
       onChange();
     }
@@ -106,8 +115,8 @@ export function startHeard(text: string | null | undefined, changed: () => void)
   if (!started) {
     started = true;
     try {
-      save.loaded.on(load);
-      update.on(step);
+      saveLoaded.on(load);
+      seedUpdate.on(step);
     } catch (e) {
       // (a test's own copy of the page, with no storage: no stone is heard there)
       log.warn(`hints: the stones heard not followed: ${e instanceof Error ? e.message : String(e)}`);
@@ -116,7 +125,7 @@ export function startHeard(text: string | null | undefined, changed: () => void)
   load();
 }
 
-/** Of the seed's hints, those a stone heard says (this seed's stones, this slot's heard). */
-export function heardNow<H extends { words: string }>(hints: readonly H[]): H[] {
-  return heardOf(hints, stones, heard);
+/** Of the seed's hints, those a stone heard says (this seed's stones, this slot's heard), each with that stone. */
+export function heardNow<H extends { words: string; stone: string; folder: string }>(hints: readonly H[]): H[] {
+  return heardFrom(hints, stones, heard);
 }

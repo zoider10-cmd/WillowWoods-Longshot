@@ -1,3 +1,4 @@
+// @way2-check suite=rules needs=none seconds=1 why="bug 304: hint wording for dungeon items, letters and the lake; also in mod/test/rules66.test.ts"
 // Bug 304. Run with node --experimental-transform-types hints/test/wording304.ts.
 import { strict as assert } from "node:assert";
 import { PyMap } from "../../logic/src/py.ts";

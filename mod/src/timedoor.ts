@@ -12,6 +12,7 @@ import { flags, state, update } from "longshot/game";
 import { held } from "longshot/items";
 import { despawn, list } from "longshot/actors";
 import log from "longshot/log";
+import { seedUpdate } from "./seedplay.ts";
 
 export const DOOR_ACTOR = "Obj_TimeTemple_Door_A_01";
 /** OPEN_DOOR's flags (rando_seed.py 202): the ones a new game with Open Door of Time starts with. */
@@ -68,6 +69,6 @@ let started = false;
 export function startTimeDoor(): void {
   if (started) return;
   started = true;
-  update.on(step);
+  seedUpdate.on(step);
   log.info("time door: it opens once Link holds the Song of Time and an ocarina");
 }

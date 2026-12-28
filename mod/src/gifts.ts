@@ -3,10 +3,13 @@
 // made the gift's new item), the item it puts into the pool, and the Banc folder it is in. Item and folder names are
 // the game's names, as the willow-woods mod already carries them; no placement id.
 //
-// At play the entry gives each gift its seed's item with rules.rewards by `gives` + `map` (rules.md, Rewards): a gift
-// of an event flow is given by the game's system actor, so no `giver` matches it (verified-game-files-plan.md 2). The
-// scene still shows and names the old item (the owner's yes, 2026-12-11).
+// At play each gift's own scene gives its seed's item: the seed renames the item in the gift's handover call (songs.ts
+// addPrizeEvents, Longshot 4.2's flow op params), so Link holds up the seed's item and the "You got" window names it (the
+// owner, 2026-12-20, in place of 12-11's "the scene shows the old item"). The giver's prop and spoken lines stay the
+// game's. A plan saved before that still gives its gifts with rules.rewards by `gives` + `map` (giftRules, below; rules.md,
+// Rewards): a gift of an event flow is given by the game's system actor, so no `giver` matches it.
 
+import { UNSAID, keepsWords } from "./families.ts";
 import { excludedGifts } from "./fixed.ts";
 
 export interface Gift {
@@ -107,6 +110,15 @@ const CRC = (() => {
   return t;
 })();
 
+/** A gift's rule as rules.rewards takes it (giftRules' `gives`, and what it gives now). Its own item, or that by its other
+ *  spelling, given again after all (Darunia's Bracelet for the seed's gauntlets, with none held) keeps the game's own
+ *  words, where the mod has some of its own for that name (tierwords.ts, bug 1249). */
+export function giftReward(r: { readonly gives: string; readonly item: string }, map: string):
+    { where: { gives: string; map: string }; give: { item: string; text?: "keep" } } {
+  const own = UNSAID.includes(r.item) && (r.item === r.gives || keepsWords(r.gives, r.item));
+  return { where: { gives: r.gives, map }, give: { item: r.item, ...(own ? { text: "keep" as const } : {}) } };
+}
+
 /**
  * The reward rules for the gifts of one Banc folder: for each gift there, each of its olds given as its seed's item.
  * Two gifts of the same old item in one folder cannot be told apart by rules.rewards (no entry point: verified plan 2):
@@ -126,7 +138,8 @@ export function giftRules(folder: string, items: ReadonlyMap<string, string>, di
     for (const old of gift.olds) {
       const first = taken.get(old);
       if (first !== undefined) {
-        conflicts.push(`${gift.key} (${old}, as ${first}'s)`);
+        // (two that both keep the game's item need no rule: no clash)
+        if (item !== old || items.get(first) !== old) conflicts.push(`${gift.key} (${old}, as ${first}'s)`);
         continue;
       }
       taken.set(old, gift.key);

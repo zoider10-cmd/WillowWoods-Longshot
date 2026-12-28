@@ -1,3 +1,4 @@
+// @way2-check suite=manual needs=longshot why="runs in Longshot's own engine: place/test/run_quickjs.py makes the throwaway mod"
 // The check in Longshot's own engine (QuickJS), as `mod test` runs it: run_quickjs.py puts this file in a throwaway mod
 // beside rng/, logic/src/, place/src/, check.ts and one seed's fixture (slim.ts's, as a module) and runs it there.
 // The seed is checked twice (the first run warms the engine), and both runs' times are logged.

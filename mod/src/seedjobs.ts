@@ -22,26 +22,34 @@ export function setFrameWait(wait: () => Promise<unknown>): void {
   nextFrame = async () => { await wait(); };
 }
 
-let last: Promise<void> = Promise.resolve();
-let alive = 0, most = 0, started = 0, waiting = 0;
+let held = false, alive = 0, most = 0, started = 0;
+/** The jobs waiting for the lock, as they were asked */
+const queue: { rank: () => number; go: () => void }[] = [];
+function next(): void {
+  if (held || !queue.length) return;
+  // (a rank that throws, or is no number, is the lowest: its entry must not keep every later job from the lock)
+  const ranks = queue.map((q) => { try { const r = q.rank(); return r === r ? r : -Infinity; } catch { return -Infinity; } });
+  held = true;
+  queue.splice(ranks.indexOf(Math.max(...ranks)), 1)[0].go();
+}
 
 /** What the lock has seen in this runtime: workers alive now (stopped but not yet given their frames count), the most at
  *  once, jobs started, jobs waiting for the lock. */
 export function seedJobs(): { alive: number; most: number; started: number; waiting: number } {
-  return { alive, most, started, waiting };
+  return { alive, most, started, waiting: queue.length };
 }
 
 /**
- * Runs `job` with a fresh worker of `file`, after every seed job asked before it. The worker is stopped as soon as the
- * job settles (its answer is the caller's at once); the next job waits FREE_FRAMES frames more for its memory.
+ * Runs `job` with a fresh worker of `file`, after the one under way and every seed job asked before it. The worker is
+ * stopped as soon as the job settles (its answer is the caller's at once); the next job waits FREE_FRAMES frames more for
+ * its memory. `rank`: of the jobs waiting the highest is next, asked as the lock comes free, the first asked of two alike:
+ * a seed's before every picture's, the picture on show's before the others' (mapload.ts; bug 1216).
  */
-export function seedJob<T>(file: string, job: (worker: Worker) => Promise<T>): Promise<T> {
-  let release!: () => void;
-  const before = last;
-  last = new Promise<void>((resolve) => { release = resolve; });
-  waiting++;
-  return before.then(async () => {
-    waiting--;
+export function seedJob<T>(file: string, job: (worker: Worker) => Promise<T>, rank: () => number = () => 2): Promise<T> {
+  const release = (): void => { held = false; next(); };
+  const turn = new Promise<void>((go) => { queue.push({ rank, go }); });
+  next();
+  return turn.then(async () => {
     let w: Worker;
     try { w = startWorker(file); } catch (e) { release(); throw e; }
     alive++;
@@ -62,9 +70,21 @@ export function seedJob<T>(file: string, job: (worker: Worker) => Promise<T>): P
   });
 }
 
+/** `fn` after `seconds` in which frames ran, and two frames more: the game standing still (bug 689) is no slow worker, and
+ *  Longshot calls a frame's timers before it hands over an answer that waits. */
+export function patient(seconds: number, fn: () => void, t: Pick<typeof time, "after" | "every"> = time): { off(): void } {
+  let left = seconds;
+  let sub: { off(): void } = t.every(1, () => {   // (one late by many seconds is called once)
+    if (--left > 0) return;
+    sub.off();
+    sub = t.after(0, () => { sub = t.after(0, fn); });
+  });
+  return { off: () => sub.off() };
+}
+
 /** One message to the worker and its answer (its fault as { error }). */
 export function ask(w: Worker, value: unknown,
-    schedule: (seconds: number, fn: () => void) => { off(): void } = time.after): Promise<Record<string, unknown>> {
+    schedule: (seconds: number, fn: () => void) => { off(): void } = patient): Promise<Record<string, unknown>> {
   return new Promise<Record<string, unknown>>((resolve) => {
     const subs: { off(): void }[] = [];
     const finish = (answer: Record<string, unknown>) => {

@@ -3,6 +3,7 @@ import { PAGE_KEY } from "../src/checkspage.tsx";
 import { MOD_ID, cutSettings, settingsStamp } from "../src/fixed.ts";
 import { FP } from "../src/fp.ts";
 import { PlanBuilder, toParts } from "../src/plan.ts";
+import { seedIdentity } from "../src/saveseed.ts";
 import { bottleState, SHOW_LETTER } from "../src/bottles.ts";
 
 export default {
@@ -94,13 +95,21 @@ export default {
       game.gfx.setRenderer({ menuOpen: true });
       await game.frames(3);
       game.ui.activate(game.ui.find({ focusKey: "area:Test Town" }));
+      // (a slot's committed gifts: the plain list the fixture put there, or, once the game saved it under this seed, the
+      //  record naming the seed, saveseed.ts: then it must name this seed)
+      const giftsOf = (slot: number): unknown => {
+        const g = game.storedData("save", slot)?.gifts as unknown;
+        if (g === undefined || g === null || Array.isArray(g)) return g;
+        assert.equal((g as { seed?: unknown }).seed, seedIdentity(seed, st), `slot ${slot}: the record names this seed`);
+        return (g as { v?: unknown }).v;
+      };
       let step = 0;
       const check = async (slot: number, expected: string[]) => {
         step++;
         const before = game.saveSlot;
         await game.frames(10);
         assert.equal(game.saveSlot, slot, `load ${step}, slot ${slot}, immediate ${before}, after ${game.saveSlot}, mode ${game.state().mode}`);
-        assert.deepEqual(game.storedData("save", slot)?.gifts ?? [], expected);
+        assert.deepEqual(giftsOf(slot) ?? [], expected);
         assert.match(game.ui.text(), new RegExp(`Checks done ${expected.length} of 2`));
         for (const id of [first, second]) {
           const row = game.ui.find({ focusKey: `check:${id}` });
@@ -124,8 +133,8 @@ export default {
       game.deleteSlot(1);
       game.loadSlot(1);
       await check(1, []);
-      assert.deepEqual(game.storedData("save", 0)?.gifts, [first]);
-      assert.deepEqual(game.storedData("save", 2)?.gifts, [second]);
+      assert.deepEqual(giftsOf(0), [first]);
+      assert.deepEqual(giftsOf(2), [second]);
     },
   },
 } satisfies Tests;

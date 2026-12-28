@@ -18,7 +18,7 @@ const tables = JSON.parse(readFileSync(join(HERE, "..", "data", "tables.json"), 
 const [factsDir, ...folders] = process.argv.slice(2);
 const facts = JSON.parse(readFileSync(join(factsDir, "facts.json"), "utf-8"));
 const flow = (n: string) => { const b = readFileSync(join(factsDir, n)); return readFlow(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); };
-const bossFlow = flow("boss_from.bfevfl"), jabuFlow = flow("jabu.bfevfl");
+const bossFlow = flow("boss_from.bfevfl"), jabuFlow = flow("jabu.bfevfl"), warpFlow = flow("warp.bfevfl");
 
 for (const folder of folders) {
   const ini = readFileSync(join(folder, "hookshot_options.ini"), "utf-8");
@@ -27,7 +27,7 @@ for (const folder of folders) {
     const out = makeSeed(ini, world, tables, { crlf: true });
     if (out.outcome !== "made") throw new Error(`makeSeed: ${out.outcome} ${out.message ?? ""}`);
     const ds = doorsSeed(out, tables.consts);
-    const part = doorsPlan(ds, { places: facts.places, bossFlow, jabuFlow, templateHasSubFlows: facts.templateHasSubFlows }, ":RaceOn");
+    const part = doorsPlan(ds, { places: facts.places, bossFlow, warpFlow, jabuFlow, templateHasSubFlows: facts.templateHasSubFlows }, ":RaceOn");
     const dr = part ? expandDoors(part) : null, size = part ? JSON.stringify(part).length : 0;
     writeFileSync(join(folder, "ts-doors.json"), JSON.stringify({ dr, size, start: doorStartFlags(ds) }));
     console.log(`${folder}: ${dr ? `${dr.dm.length} doors, ${dr.bm.length} boss rooms, ${dr.p.length} placements, the plan's part ${size} bytes (made whole ${JSON.stringify(dr).length})` : "nothing moved"} in ${Math.round(performance.now() - t0)} ms`);

@@ -1,9 +1,10 @@
+// @way2-check suite=manual needs=dumps why="history: the port's proof against the frozen Python seed maker, which stopped being the reference at placement 65 (place/test/probe.py prints Python's side)"
 // Draw-path probe: place() on one dump's recorded arguments with other generators (PyRandom("probe:<n>")), to reach
 // the branches the seeds rarely take (the `even` items' other spot or none, the fussy spots' shared fill, an error).
 // Prints, for each n that takes one, a digest of gives and the generator's state after; probe.py prints Python's for
 // the same n, and the two lists must be the same.
 //
-//   node place/test/probe.ts <consts.json> <dump.json> <from> <to>
+//   node --experimental-transform-types place/test/probe.ts <consts.json> <dump.json> <from> <to>
 
 import { readFileSync } from "node:fs";
 import { decode, FS, PyMap, type Rule } from "../../logic/src/py.ts";

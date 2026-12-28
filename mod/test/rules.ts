@@ -10,8 +10,9 @@ import type { PlacementRules } from "../src/pipe.ts";
 import split65 from "../data/rules65.json" with { type: "json" };
 
 /** The variants read: the cut's settings' (cutSettings(): the forest and the Deku Tree open, Zelda's gate, the door by
- *  the Song of Time). */
-export const TEST_VARIANTS = ["open,zelda,s"];
+ *  the Song of Time), and the table of an adult with the Master Sword found, which the adult's own rules are joined with
+ *  (logic/src/needs.ts). */
+export const TEST_VARIANTS = ["open,zelda,s", "open,zelda,1,ms"];
 
 const read = new Map<string, unknown>();
 

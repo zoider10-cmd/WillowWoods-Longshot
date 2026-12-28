@@ -1,3 +1,4 @@
+// @way2-check suite=manual needs=args why="a seed made over several calls is the seed of one call; takes a data folder, an options file and seeds: run it after a change to the worker's deadline or resume"
 // makeSeed cut over calls (Way 2's worker: 10 s a message) gives the seed of one call: each seed made once whole, then
 // again with place()'s deadline a few ms after each call starts, going on from each "slow" outcome's resume until made.
 //

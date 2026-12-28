@@ -57,7 +57,7 @@ export default {
     assert.equal(nextOf(hook, holding("Item_Longshot")), "Item_Longshot");   // (whole: nothing more to give)
     assert.equal(nextOf(str, holding("Armor_Child_Gauntlet_Goron")), "Item_Gauntlet_Silver");   // (the pouch's spelling)
     assert.equal(nextOf(str, holding("Item_Gauntlet_Silver")), "Item_Gauntlet_Gold");
-    // (a bigger bag takes the smaller one's place in the pouch: the Medium alone held is level 2)
+    // (the Medium alone held is level 2, though the game holds each bag beside the smaller ones)
     assert.equal(level(bag, holding("Item_BombBag_Medium")), 2);
     assert.equal(nextOf(bag, holding("Item_BombBag_Medium")), "Item_BombBag_Large");
     assert.equal(giveFor("Item_Longshot", holding()), "Item_Hookshot");

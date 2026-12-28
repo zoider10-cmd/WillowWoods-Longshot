@@ -21,8 +21,24 @@ export const FAMILIES: readonly (readonly (readonly string[])[])[] = [
 
 /** The families whose first tier is a weapon of its own and whose others only carry its ammunition (the Bow and the
  *  quivers, the Slingshot and the bullet bags): a quiver held with no Bow is no step of the family, so the Bow comes
- *  first whatever is held (a bigger bag of the other families takes the smaller one's place in the pouch instead). */
+ *  first whatever is held. (The other families' tiers stand side by side in the pouch as the mod grants them: Bomb Bags,
+ *  Small 1 and Medium 1, seen 2026-12-17.) */
 export const WEAPON_FIRST: ReadonlySet<number> = new Set([1, 2]);
+
+/** The tiers' names the game has no "You got" words for, in any language: it gives no first bag of sticks or nuts itself, and
+ *  the others' words are their second spelling's. The mod declares words for them (tierwords.ts, bug 1249). */
+export const UNSAID: readonly string[] = ["Item_StickBag_Small", "Item_NutBag_Small", "Item_Range_Bow", "Item_Range_SlingShot",
+  "Item_Gauntlet_Goron", "Item_Gauntlet_Silver", "Item_Gauntlet_Gold"];
+/** Whether an event's give of `name` made `give` keeps the words the game has for `name`: the same thing by its other
+ *  spelling, whose own words are the game's, in the player's language. */
+export const keepsWords = (name: string, give: string): boolean =>
+  name !== give && UNSAID.includes(give) && familyOf(name) === familyOf(give) && tierOf(name) === tierOf(give);
+
+/** Something of a family the game gave: its tier, the name it was told by, and the game's frame it was given in. */
+export interface Give { tier: number; name: string; at: number }
+/** One give told twice: an item's add may add its other name inside it, in the very same frame. The same name again, another
+ *  tier or another moment is another give (what was held back is told all in one frame, seedplay.ts). */
+export const toldTwice = (a: Give | undefined, b: Give): boolean => !!a && a.at === b.at && a.tier === b.tier && a.name !== b.name;
 
 /** The family a name is of (its index, either spelling), or -1. */
 export function familyOf(name: string): number {

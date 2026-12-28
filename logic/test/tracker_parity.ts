@@ -1,3 +1,4 @@
+// @way2-check suite=rules needs=data seconds=8 why="the Tracker's in-logic answer against the seed maker's own sweep, step by step"
 // node --experimental-transform-types logic/test/tracker_parity.ts
 import { pathToFileURL } from "node:url";
 import assert from "node:assert/strict";
@@ -6,7 +7,7 @@ import { guardSettings } from "./guard_settings.ts";
 import { observe69 } from "./observe69.ts";
 import { collect } from "../src/sweep.ts";
 import { countedAs, tokenCount } from "../src/rules.ts";
-import { FS, waysOf } from "../src/py.ts";
+import { FS, waysOf, type Rule } from "../src/py.ts";
 import { Consts } from "../../hints/src/consts.ts";
 import { ruleText, ruleLine } from "../../hints/src/tracker.ts";
 import { cutSettings, NEW_PLACEMENT } from "../../mod/src/fixed.ts";
@@ -27,7 +28,18 @@ for (const [folder, rule, held] of [
 }
 
 let tiers = 0, late = 0, early = 0, checks = 0, rounds = 0;
-export function replay(seed: number, settings = cutSettings(), placement = NEW_PLACEMENT, observed = observe69(seed, settings, placement)) {
+/** One step of the replay, for a caller's own comparison (tools/tracker_keys_check.mjs): what the seed maker's sweep
+ *  holds at this step (`owns`, `reachable`), the Tracker's reading of the same items (`tracker`: the keys by the
+ *  maker's key words), and each tracked check's hash with the maker's own rule. */
+export interface Step {
+  owns(word: string): boolean;
+  reachable(rule: NonNullable<Rule | null>): boolean;
+  tracker: Have;
+  rules: ReadonlyMap<string, Rule | null>;
+  consts: Consts;
+}
+export function replay(seed: number, settings = cutSettings(), placement = NEW_PLACEMENT, observed = observe69(seed, settings, placement),
+                       each?: (step: Step) => void) {
   const { made, w, raw, tr, sweep, out } = observed;
   const C = new Consts(raw);
   const codes = new Map<string, string>();
@@ -53,6 +65,7 @@ export function replay(seed: number, settings = cutSettings(), placement = NEW_P
   assert.deepEqual(trace.spheres, out.decisions!.spheres);
   const { vocab } = world;
   const have = new Uint8Array(vocab.size);
+  const all = new Map(rows.map(([id, rule]) => [id, made.needs.get(id) ?? rule] as const));
   const pending = rows.flatMap(([id, rule]) => {
     if (!rule) return [];
     const folder = made.place.spots.get(id)?.[0] ?? id.split("|")[1];
@@ -108,6 +121,7 @@ export function replay(seed: number, settings = cutSettings(), placement = NEW_P
       keys: (d, boss) => keys.get((boss ? "B" : "K") + KEY_DUNGEONS.indexOf(d)) ?? { got: 0, all: 0 },
     };
     const exactTracker: Have = { ...tracker, count: i => i === TOKEN_ITEM ? tokens : Number(strict.has(i)) };
+    each?.({ owns, reachable, tracker, rules: all, consts: C });
     for (let i = pending.length - 1; i >= 0; i--) {
       const row = pending[i];
       checks++;

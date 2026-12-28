@@ -7,14 +7,16 @@
 import type { FakeGame, Tests, UiTreeNode } from "longshot/testing";
 import log from "longshot/log";
 import { measure } from "longshot/ui";
-import { byArea, holdsOf, readChecks, type Check } from "../src/checks.ts";
+import { byArea, hintsFor, holdsOf, readChecks, readHints, type Check, numberedShelves } from "../src/checks.ts";
 import { areaCounts, kindOf, needsText, totals, trackState } from "../src/trackview.ts";
 import { LOGIC, SONG_GIFTS, commonWords, inLogic, wordName, type Have } from "../src/rules.ts";
 import tables from "../data/tables.json" with { type: "json" };
 import { TITLE_WORDS, TRACKER_TITLE, TAB_TITLES } from "../src/tracker.tsx";
 import { placeOf } from "../src/goto.ts";
+import { HEARD_FLAG, readStones } from "../src/heard.ts";
 import { madeSeed } from "./checks.test.ts";
 import { refWorld as world } from "./worldref.ts";
+import { pastCheck, rowsOpen } from "./main.test.ts";
 
 const settle = async (game: FakeGame, n = 10): Promise<void> => { await game.frames(n); };
 const open = (game: FakeGame): boolean => game.ui.windows().some((x) => x.title === TRACKER_TITLE && x.open);
@@ -76,12 +78,14 @@ async function seeded(game: FakeGame): Promise<Check[]> {
   await game.waitFor(() => game.logs.some((l) => /^checks: \d+ checks in /.test(l.text)), 600);
   const cs = readChecks(kept.files);
   await settle(game, cs.length / 8 + 40);
+  await pastCheck(game);
   return cs;
 }
 
 export default {
   "sweep: the seed's data: no check twice, each in one area, the areas' counts sum to the whole, the checks Go there has no place for": {
     fake: true, timeout: 120000, run: async (game, assert) => {
+      rowsOpen(game);
       if (!world) { log.info("[skip] no local data on this PC (tools/make_local.ts)"); return; }
       for (const seed of [11, 31]) {
         const kept = await madeSeed(game, seed);
@@ -117,11 +121,13 @@ export default {
 
   "sweep: every placement of the seed's spoiler on the tracker exactly once (chests, gifts, song lessons, shop shelves, Gold Skulltulas, lying hearts), and the counts by group": {
     fake: true, timeout: 180000, run: async (game, assert) => {
+      rowsOpen(game);
       if (!world) { log.info("[skip] no local data on this PC (tools/make_local.ts)"); return; }
       for (const seed of [11, 31]) {
         const kept = await madeSeed(game, seed);
         const cs = readChecks(kept.files);
-        const places = spoilerPlaces(String(kept.files["spoiler.txt"] ?? ""));
+        // (its shelves numbered as the page shows them: the tracker's names and the spoiler shown name one shelf alike, bug 1085)
+        const places = spoilerPlaces(String(numberedShelves(kept.files["spoiler.txt"], kept.files["checks.txt"]) ?? ""));
         const used = new Map<Check, string>();
         const unmatched: string[] = [];
         const near = (a: readonly number[], b: readonly number[]): boolean => a.length === 3 && b.length === 3 && a.every((v, i) => Math.abs(v - b[i]) < 0.06);
@@ -140,6 +146,12 @@ export default {
         pass((c, pl) => pl.name === null && c.folder === pl.folder && near(c.face, pl.at!) && holds.get(c.id) === pl.gives);
         pass((c, pl) => pl.name === null && c.folder === pl.folder && near(c.face, pl.at!));
         pass((c, pl) => pl.name === null && c.folder === pl.folder && near(c.at, pl.at!));
+        // (Kokiri Forest's chest by the way out to the field is scenery nobody can reach, bug 829: the spoiler says what lies
+        //  in it, the tracker does not list it. Taken out here, or the forest's last chest is no longer the one left)
+        const scenery = left.filter((pl) => pl.kind === "chest" && pl.folder === "KokiriForest" && near(pl.at!, [-132.2, 123.9, -16]));
+        assert.equal(scenery.length, 1, `seed ${seed}: the chest that is scenery is on the spoiler, matched by no check`);
+        assert.ok(!cs.some((c) => c.id === "3c5bb811b4cf54dd"), `seed ${seed}: the chest that is scenery is not on the tracker`);
+        left.splice(left.indexOf(scenery[0]), 1);
         const byLeft: string[] = [];
         pass((c, pl) => {
           if (pl.name !== null || c.folder !== pl.folder || kindOf(c) !== (pl.kind === "chest" ? "chest" : kindOf(c))) return false;
@@ -189,6 +201,7 @@ export default {
 
   "sweep: the Needs words: with nothing held each check's names every item all its ways ask for; Darunia, the Great Fairies and the Skull Kid ask for their songs and an ocarina; the Skulltula house its tokens; what is held said apart": {
     fake: true, timeout: 120000, run: async (game, assert) => {
+      rowsOpen(game);
       if (!world) { log.info("[skip] no local data on this PC (tools/make_local.ts)"); return; }
       game.setSetting("openForest", true); // Existing open-forest tracker expectations below.
       // the songs a giver must hear: the seed maker's own table
@@ -207,6 +220,8 @@ export default {
       assert.deepEqual(Object.fromEntries(SG.map(([k, v]) => [k, { name: named.get(k)?.[0], folder: named.get(k)?.[1], songs: v.s.map(code).sort() }])),
         Object.fromEntries(Object.entries(SONG_GIFTS).map(([k, v]) => [k, { name: v.name, folder: v.folder, songs: [...v.songs].sort() }])), "rules.ts SONG_GIFTS is the maker's");
       const none: Have = { count: () => 0, keys: () => ({ got: 0, all: 1 }) };
+      // (one key in all, as `none` counts them, is said as one: the owner's words, 2026-12-26)
+      const said = (w: string): string => wordName(w).replace(/small keys$/, "small key (0 of 1)");
       for (const seed of [11, 31]) {
         const cs = readChecks((await madeSeed(game, seed)).files);
         const lacking: string[] = [];
@@ -214,7 +229,15 @@ export default {
           const l = inLogic(c.rule, c.after, none, new Set());
           if (l.state !== "out") continue;
           const words = needsText(l);
-          for (const w of commonWords(c.rule)) if (!words.includes(wordName(w))) lacking.push(`${c.name}: "${words}" lacks ${wordName(w)}`);
+          // (an item whose own later step is named stands in that name, and is not named beside it where every way asks for
+          //  both: bug 1106)
+          const later = (w: string): string[] => Object.keys(LOGIC).filter((x) => LOGIC[w] && x !== w && LOGIC[x].items.length < LOGIC[w].items.length && LOGIC[x].items.every((i) => LOGIC[w].items.includes(i)));
+          const common = commonWords(c.rule);
+          for (const w of common) {
+            const over = later(w).filter((x) => common.includes(x));
+            if (!words.includes(said(w)) && !later(w).some((x) => words.includes(said(x)))) lacking.push(`${c.name}: "${words}" lacks ${said(w)}`);
+            if (over.length && words.includes(said(w))) lacking.push(`${c.name}: "${words}" names ${wordName(w)} beside ${wordName(over[0])}`);
+          }
         }
         log.info(`[measure] seed ${seed}: ${cs.length} checks, Needs lacking a common item: ${lacking.length} ${lacking.slice(0, 5).join("; ")}`);
         assert.deepEqual(lacking, [], `seed ${seed}: every Needs names its rule's common items`);
@@ -497,6 +520,95 @@ export default {
     },
   },
 
+  "sweep: the chosen check's lines, on the Checks and the Map tab: its Way whole and on no other thing, and no area's hint at a boss whose room Shuffle bosses may have moved (bugs 720, 721)": {
+    fake: true, timeout: 240000, run: async (game, assert) => {
+      if (!world) { log.info("[skip] no local data on this PC (tools/make_local.ts)"); return; }
+      rowsOpen(game);
+      game.setSetting("shuffleBosses", true);
+      game.setSetting("seedHints", true);
+      const { files } = await madeSeed(game, 11), cs = readChecks(files);
+      game.fresh();
+      game.enterMap("KokiriForest_Child");
+      await game.waitFor(() => game.logs.some((l) => /^checks: \d+ checks in /.test(l.text)), 600);
+      await settle(game, cs.length / 8 + 40);
+      await pastCheck(game);
+      assert.match(String(files["rando_stamp.txt"]), / bosses 1 /, "a seed with bosses shuffled");
+      // every stone heard, so every area a hint names has its line
+      const stones = readStones(files["rando_hints.txt"]);
+      for (const x of stones) {
+        game.enterMap(`${x.folder}_Child`).setPlayer({ position: { x: x.at[0] + 1, y: x.at[1], z: x.at[2] } });
+        await settle(game, 3);
+        game.setFlag(HEARD_FLAG, 1);
+        await settle(game, 4);
+      }
+      game.enterMap("KokiriForest_Child");
+      await settle(game, 5);
+      game.input.tapKey("F6");
+      await settle(game, 10);
+      assert.ok(open(game));
+      await toTab(game, 0);   // (the window opens on the tab shown last)
+      game.ui.activate(game.ui.find({ focusKey: "show:all" }));
+      await settle(game, 5);
+      const hearts = cs.filter((c) => c.name.startsWith("Heart Container, ") && !c.name.endsWith("Barinade"));
+      assert.equal(hearts.length, 7);
+      const longest = cs.filter((c) => c.way).sort((a, b) => b.way!.length - a.way!.length).slice(0, 8), hints = readHints(files["rando_hints.txt"]);
+      assert.ok(hearts.some((c) => hintsFor(hints, c.area).length), "a boss in whose own dungeon a hint is");
+      // (and the lines in the owner's words, with their longer names)
+      const given = cs.filter((c) => /^Skulltula on the soft soil|second race with his ghost|Boss Key's chest, drop|Gohma drops|and kill the Skulltula\.$|too short\) and sword/.test(c.way ?? "") && !hearts.includes(c));
+      assert.equal(given.filter((c) => c.way!.startsWith("Skulltula on the soft soil")).length, 10, "the ten soft soils by their names");
+      let least = Infinity;
+      const cut: string[] = [], over: string[] = [], told: string[] = [];
+      const line = measure("Way", { fontSize: 19 }).height;
+      for (const [tab, areasKey, listKey] of [[0, "areas", "checks"], [1, "map:areas", "map:checks"]] as const) {
+        await toTab(game, tab);
+        for (const c of [...new Set([...longest, ...hearts, ...given])]) {
+          const areas = (): UiTreeNode => game.ui.find({ focusKey: areasKey });
+          const shown = (): UiTreeNode[] => { const r = winRoot(game); return r ? walk(r, null).map(([n]) => n) : []; };
+          // (the area by its name over the list, beside its counts; then the check by the name on its Warp button)
+          const titled = (): boolean => { const r = winRoot(game); return !!r && walk(r, null).some(([n, up]) => n.text === c.area && !!up?.children?.some((o) => / not yet$/.test(o.text ?? ""))); };
+          for (let i = 0; i < byArea(cs).length && !titled(); i++) {
+            game.ui.change(game.ui.find({ focusKey: areasKey }), i);
+            await settle(game, 3);
+          }
+          assert.ok(titled(), `${TAB_TITLES[tab]}: ${c.area} chosen`);
+          const picked = (): boolean => { const w = game.ui.query({ focusKey: "warp" }) as unknown as { props?: { label?: string } } | null; return !!w?.props?.label?.startsWith(`Warp here (cheat): ${c.name}`); };
+          for (let i = 0; i < cs.filter((x) => x.area === c.area).length + 8 && !picked(); i++) {
+            try { game.ui.change(game.ui.find({ focusKey: listKey }), i); } catch { break; }   // (past the list's end)
+            await settle(game, 6);
+          }
+          assert.ok(picked(), `${TAB_TITLES[tab]}: ${c.area}: ${c.name} chosen`);
+          await settle(game, 4);
+          const all = walk(winRoot(game)!, null), way = all.find(([n]) => n.text?.startsWith("Way: ")), rule = all.find(([n]) => n.text?.startsWith("Warp here (cheat) moves"));
+          assert.equal(!!way, !!c.way, c.name);
+          if (way) {
+            const at = game.ui.layout(way[0].id), needs = Math.ceil(measure(way[0].text!, { fontSize: 19 }).width / at.width);
+            if (at.height < (needs - 0.5) * line) cut.push(`${TAB_TITLES[tab]}: ${c.name}: ${needs} lines, room for ${Math.round(at.height / line)}`);
+          }
+          const box = game.ui.layout(rule![1]!.id), list = game.ui.layout(game.ui.find({ focusKey: listKey }).id);
+          if (way) {   // (nothing of it out of the box it stands in, nor under the list; the list keeps rows to choose from)
+            const at = game.ui.layout(way[0].id), up = game.ui.layout(way[1]!.id);
+            if (at.y + at.height > up.y + up.height + 1.5 || at.x + at.width > up.x + up.width + 1.5) over.push(`${TAB_TITLES[tab]}: ${c.name}: its way out of its box`);
+            if (at.y < list.y + list.height - 1.5) over.push(`${TAB_TITLES[tab]}: ${c.name}: the list over its way`);
+          }
+          least = Math.min(least, list.height);
+          if (list.height < 160) over.push(`${TAB_TITLES[tab]}: ${c.name}: ${Math.round(list.height)} px left for the list`);
+          for (const [n] of all) {
+            if (n.kind !== "Canvas" && n.kind !== "List") continue;
+            let a; try { a = game.ui.layout(n.id); } catch { continue; }
+            if (a.height > 40 && a.height < 700 && a.x + a.width > box.x && a.x < box.x + box.width && a.y < box.y && a.y + a.height > box.y + 1.5) over.push(`${TAB_TITLES[tab]}: ${c.name}: a ${n.kind} ${Math.round(a.y + a.height - box.y)} px over the check's lines`);
+          }
+          const inner = game.ui.layout(rule![0].id);
+          if (inner.y + inner.height > box.y + box.height + 1.5) over.push(`${TAB_TITLES[tab]}: ${c.name}: its last line out of its box`);
+          const w = game.ui.window(TRACKER_TITLE)!;
+          if (box.y + box.height > w.y + w.height) over.push(`${TAB_TITLES[tab]}: ${c.name}: out of the window`);
+          if (hearts.includes(c) && all.some(([n]) => n.text?.startsWith("Hint: "))) told.push(`${TAB_TITLES[tab]}: ${c.name}: ${all.find(([n]) => n.text?.startsWith("Hint: "))![0].text}`);
+        }
+      }
+      log.info(`[measure] ways cut ${cut.length}, things over the lines ${over.length}: ${over.slice(0, 6).join("; ")}; the list ${Math.round(least)} px at the least; hints at moved bosses ${told.length}; ${given.length} lines in the owner's words`);
+      assert.deepEqual([cut, over, told], [[], [], []]);
+    },
+  },
+
   "sweep: opened and shut fast, the tabs and the areas switched fast: the script's time a frame": {
     fake: true, timeout: 120000, run: async (game, assert) => {
       if (!world) { log.info("[skip] no local data on this PC (tools/make_local.ts)"); return; }
@@ -529,8 +641,13 @@ export default {
       await settle(game, 10);
       assert.deepEqual(faultsSince(game, f0), [], "no fault");
       // (Longshot warns a mod over 5 ms of script a frame; three faults of 5 ms CPU a minute stop it)
+      // ("[clock] " starts the message of an assertion on this PC's clock: tools/clock_tests.json, the gate's one rerun;
+      //  cpuScale is measured anew at each read: read once, and the one the limit uses is the one said)
+      const s = game.cpuScale;
+      for (const [name, ms] of [["open/shut", a], ["tabs", b], ["areas", c], ["map areas", d]] as const)
+        log.info(`[clock] ${name}: ${ms.toFixed(2)} ms in a frame (limit ${(12 * s).toFixed(2)}, cpuScale ${s.toFixed(2)}, optimized ${game.optimized})`);
       if (game.optimized) for (const [name, ms] of [["open/shut", a], ["tabs", b], ["areas", c], ["map areas", d]] as const)
-        assert.ok(ms < 12 * game.cpuScale, `${name}: ${ms.toFixed(2)} ms in a frame`);
+        assert.ok(ms < 12 * s, `[clock] ${name}: ${ms.toFixed(2)} ms in a frame (limit ${(12 * s).toFixed(2)}, cpuScale ${s.toFixed(2)})`);
     },
   },
 } satisfies Tests;

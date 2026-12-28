@@ -33,11 +33,12 @@ function at(row: Row, path: string): unknown {
   return n;
 }
 
-/** each op of a rows patch held by the rows `get` answers (null: no such row): [held, of all, what is not] */
+/** each op of a rows patch held by the rows `get` answers (null: no such row): [held, of all, what is not]. A read that
+ *  fails says nothing of the row: thrown on. */
 export async function rowsHeld(get: (key: string) => Promise<Row>, ops: readonly RowOp[]): Promise<{ held: number; all: number; wrong: string[] }> {
   const rows = new Map<string, Row>();
   const row = async (key: string) => {
-    if (!rows.has(key)) rows.set(key, await get(key).catch(() => null));
+    if (!rows.has(key)) rows.set(key, await get(key));
     return rows.get(key)!;
   };
   const readded = new Set(ops.filter((o) => o.op === "add").map((o) => o.key));
@@ -59,7 +60,7 @@ export async function rowsHeld(get: (key: string) => Promise<Row>, ops: readonly
       }
     }
     if (ok) held++;
-    else wrong.push(`${op.op} ${op.key}${op.op === "set" ? ` ${op.path}` : ""}${r ? `: ${JSON.stringify(op.op === "set" ? at(r, op.path) : r).slice(0, 200)}` : " (no such row served)"}`);
+    else wrong.push(`${op.op} ${op.key}${op.op === "set" ? ` ${op.path}` : ""}${r ? `: ${(JSON.stringify(op.op === "set" ? at(r, op.path) : r) ?? "nothing there").slice(0, 200)}` : " (no such row served)"}`);
   }
   return { held, all: ops.length, wrong };
 }

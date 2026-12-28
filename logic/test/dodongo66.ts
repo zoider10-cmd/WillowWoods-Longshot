@@ -1,3 +1,4 @@
+// @way2-check suite=rules needs=none seconds=1 why="bug 319: a child's way into Dodongo's Cavern asks for the bracelet; also run in the mod's tests through mod/test/rules66.test.ts"
 // Placement 66 (bug 319, the owner 2026-12-13: Link's bombs don't break the rock; only the ledge's bomb flower does, and
 // a child lifts it with the Goron's Bracelet): a child's way into Dodongo's Cavern asks for the bracelet, bombs alone
 // not. `node --experimental-transform-types logic/test/dodongo66.ts`. Made-up words, no game data.

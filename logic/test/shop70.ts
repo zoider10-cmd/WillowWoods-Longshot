@@ -1,3 +1,4 @@
+// @way2-check suite=rules needs=data seconds=1 why="shop shelves and prices at the wallet boundaries"
 import assert from "node:assert/strict";
 import { observe69 } from "./observe69.ts";
 import { cutSettings, NEW_PLACEMENT } from "../../mod/src/fixed.ts";

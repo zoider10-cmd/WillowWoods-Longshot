@@ -14,16 +14,25 @@
 // Each placement's rules are written split (tools/split_rules.ts, src/rulefiles.ts): rules65.json hold
 // the dungeon table and the overworld's variant names, and each overworld variant is a file of its own,
 // rules65/<name>.json, of which a worker reads only the one its seed asks for.
-import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { DATA, MAX_FILE, writeRules } from "./split_rules.ts";
 import { decode } from "../../logic/src/py.ts";
 import { slimWorld, type World } from "../../pipeline/src/front.ts";
 import { makeSeed } from "../../pipeline/src/seed.ts";
 import { readTables } from "../../pipeline/test/node.ts";
+import { ownWords } from "../src/ownwords.ts";
 
 const [constsPath, rando, worldPath, ini, seed] = process.argv.slice(2);
+// (readTables goes on without these four, with other tables: seeds would differ from every other PC's, and nothing said)
+const lost = ["check_rules.txt", "overworld_rules.json", "dungeon_rules.json", "atlas_ways.json"].filter((n) => !existsSync(join(rando, n)));
+if (lost.length) {
+  console.error(`make_local: nothing written: ${rando} lacks ${lost.join(", ")}: the tables would be other ones than everybody else's`);
+  process.exit(1);
+}
 const tables = readTables(constsPath, rando);
+// (the seed maker's constants that were the game's sentences, in our own words: src/ownwords.ts; placement reads none)
+tables.consts = ownWords(tables.consts);
 // (each placement's dungeon and overworld tables, rules65.json (the seed maker's tables made with every
 // way), each its worker's alone (src/maker.ts workerFile); tables.json the rest, the same at both)
 const rules65 = { dungeon: tables.rules.dungeon, overworld: tables.rules.overworld };

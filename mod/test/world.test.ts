@@ -6,6 +6,7 @@
 import type { Tests } from "longshot/testing";
 import log from "longshot/log";
 import { profile } from "longshot/storage";
+import * as romfs from "longshot/romfs";
 import { bymlValue, msbtLabels, readMapFile, run, runNow, sarcFile } from "../src/mapfile.ts";
 import { slimmer, slimWorld, type World, type WorldActor, type WorldFile } from "../src/port/pipeline/src/front.ts";
 import { WorldJoin, cutWorld, joinWorld } from "../src/worldparts.ts";
@@ -222,7 +223,7 @@ export default {
     },
   },
 
-  "the world read from a made-up game's files: the same world, file by file, a file that cannot be read skipped": {
+  "the world read from a made-up game's files: the same world, file by file, a file given only at the second asking read": {
     fake: true, run: async (_game, assert) => {
       const w = madeWorld();
       const files = gameFiles(w, K);
@@ -235,13 +236,13 @@ export default {
       assert.deepEqual(seen, [1, 2, 3, 4, 5]);
       assert.deepEqual([stats.files, stats.actors], [5, 6]);
       assert.ok(clock.waits >= 5, "a wait after each file at least");
-      // a file the game is served but cannot give: skipped, the rest read
+      // a file the game is served but gives only when asked again: read, the world whole
       const io = ioOf(files);
       const load = io.load;
-      io.load = (p, dictionary) => (p.includes("AreaC") ? Promise.reject(new Error("made to fail")) : load(p, dictionary));
+      let refusals = 1;
+      io.load = (p, dictionary) => (p.includes("AreaC") && refusals-- > 0 ? Promise.reject(new Error("made to fail")) : load(p, dictionary));
       const r2 = await readWorld(io, K);
-      assert.equal(r2.world.files.find((f) => f.rel.includes("AreaC"))!.skipped, "made to fail");
-      assert.equal(r2.world.files.filter((f) => f.skipped === undefined).length, 3);
+      assert.deepEqual(r2.world, w, "a file given at the second asking: the same world");
       // every map file is asked for with the map files' dictionary
       const dicts: (string | undefined)[] = [];
       const io3 = ioOf(files);
@@ -249,6 +250,66 @@ export default {
       io3.load = (p, dictionary) => { if (p.startsWith("Banc/")) dicts.push(dictionary); return load3(p, dictionary); };
       await readWorld(io3, K);
       assert.deepEqual([...new Set(dicts)], ["bcett.byml.zsdic"]);
+    },
+  },
+
+  "a file the game never gives: asked for three times, then no world (never one that misses a file), the files named": {
+    fake: true, run: async (_game, assert) => {
+      const w = madeWorld();
+      const files = gameFiles(w, K);
+      const failing = (part: string): WorldIo & { asked: string[]; tries: number } => {
+        const io = Object.assign(ioOf(files), { tries: 0 });
+        const load = io.load;
+        io.load = (p, dictionary) => (p.includes(part) ? (io.tries++, Promise.reject(new Error("made to fail"))) : load(p, dictionary));
+        return io;
+      };
+      const caught = async (p: Promise<unknown>): Promise<{ name?: string; message: string; files?: { rel: string; why: string }[] } | null> =>
+        p.then(() => null, (e) => e as never);
+      // a map file: the read ends with an error that names it; no world comes back
+      const io = failing("AreaC");
+      const e = await caught(readWorld(io, K));
+      assert.ok(e, "a world that misses a map file is no world: the read fails");
+      assert.equal(e!.name, "WorldUnread");
+      assert.deepEqual(e!.files, [{ rel: "Banc/Deep/Folder/AreaC_Dynamic.bcett.byml.zs", why: "made to fail" }]);
+      assert.match(e!.message, /1 of 5 map files did not load/);
+      assert.equal(io.tries, 3, "asked for three times");
+      // the flag list (a file the game is served): the same, not a world with no lesson names
+      const io2 = failing("GameDataList");
+      const e2 = await caught(readWorld(io2, K));
+      assert.equal(e2?.name, "WorldUnread", "a flag list that does not load is no world without lessons");
+      assert.deepEqual([e2!.files, io2.tries], [[{ rel: FLAG_FILE, why: "made to fail" }], 3]);
+      // the maps' table and the stones' text archive: asked for again too
+      for (const part of ["GameBancInfo", "Mals/EUde"]) {
+        const io3 = failing(part);
+        const e3 = await caught(readWorld(io3, K));
+        assert.deepEqual([e3?.name, io3.tries], ["WorldUnread", 3], part);
+      }
+      // many files failing: the read stops at the third
+      const io4 = failing("Banc/");
+      const e4 = await caught(readWorld(io4, K));
+      // (11 askings: three files three times each, and the two files after them asked for once, ahead)
+      assert.deepEqual([e4?.name, e4!.files!.length, io4.tries], ["WorldUnread", 3, 11]);
+    },
+  },
+
+  "in the game: a world that misses a file is not kept, and the next read keeps the whole one": {
+    fake: true, run: async (game, assert) => {
+      const w = madeWorld();
+      addGame(game, gameFiles(w, K));
+      await game.start();
+      const load = (p: string, dictionary?: string): Promise<ArrayBuffer> => romfs.load(p, { zstd: true, ...(dictionary ? { dictionary } : {}) });
+      let failedRead = "";
+      try {
+        await readAndKeep(() => game.frames(1), () => Date.now(), undefined,
+          { load: (p, dictionary) => (p.includes("AreaC") ? Promise.reject(new Error("made to fail")) : load(p, dictionary)) });
+      } catch (e) { failedRead = e instanceof Error ? e.message : String(e); }
+      assert.match(failedRead, /could not be read completely/, "the read fails: it is not kept as this game's world");
+      assert.equal(keptWorld(), null);
+      assert.equal(profile.has(WORLD_KEY), false);
+      assert.equal(profile.has(worldPartKey(0)), false, "its parts are not left behind");
+      const { head } = await readAndKeep(() => game.frames(1), () => Date.now());
+      assert.deepEqual([head.files, head.hash], [5, cutWorld(w).head.hash]);
+      assert.deepEqual(keptWorld(), head);
     },
   },
 

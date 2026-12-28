@@ -1,4 +1,5 @@
-// The evaluator and the sweep on a made-up world (no game data): `node logic/test/unit.ts`. Each case states what
+// @way2-check suite=rules needs=none seconds=1 why="the rule evaluator and the sweep on a made-up world"
+// The evaluator and the sweep on a made-up world (no game data): `node --experimental-transform-types logic/test/unit.ts`. Each case states what
 // rando_seed.py's own collect, reach, met and counted_as gave for the same input (run with these globals set).
 
 import { strict as assert } from "node:assert";

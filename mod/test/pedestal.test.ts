@@ -17,6 +17,7 @@ import tables from "../data/tables.json" with { type: "json" };
 import { readTestVariants, rules65 } from "./rules.ts";
 import { setFrameWait } from "../src/seedjobs.ts";
 import { NEW_PLACEMENT } from "../src/maker.ts";
+import { clearPedestal } from "../src/sheik.ts";
 
 type St = { mode: string; loading: boolean; map: string | null; age: string | null };
 const CHILD: St = { mode: "play", loading: false, map: "Market_Child", age: "child" };
@@ -37,8 +38,21 @@ function madeUp(record = false) {
 const frames = (p: Pedestal, g: { st: St }, st: St, n: number) => { g.st = st; for (let k = 0; k < n; k++) p.step(); };
 
 const tripTests: Tests = {};
-for (const door of [0, 1, 2]) for (const sword of [0, 1]) {
-  tripTests[`pedestal: in the fake game, Door ${door}, shuffle ${sword}, the first trip pays once after reload`] = {
+// (a heart there too: src/hearts.ts, which would keep it from the game's grant and give it by the check's id, stays off;
+//  its id for the pedestal, main.ts heartSpots, is the gift's, not the Checks page's row's, so it would never be given.
+//  The game's own grant raises most life: seen in the game, Key651 2026-12-22, 12 to 16 quarters)
+const CASES: [door: number, sword: number, item: string][] = [];
+for (const door of [0, 1, 2]) for (const sword of [0, 1]) CASES.push([door, sword, sword ? "Item_Bottle" : "Weapon_Sword_Master"]);
+for (const item of ["Obj_Heart_Container", "Obj_Heart_Piece"]) CASES.push([2, 1, item]);
+// (ammunition with no bag for it: a blue rupee by the same key, bug 1258; with one, itself)
+const ARROWS = "TBox_ArrowBundle_Large";
+CASES.push([2, 1, ARROWS]);
+const WITH_BAG = "TBox_ArrowBundle_Small";
+CASES.push([2, 1, WITH_BAG]);
+for (const [door, sword, expected] of CASES) {
+  const heart = expected.startsWith("Obj_Heart_") ? `, ${expected} by the game's own grant`
+    : expected === ARROWS ? ", a blue rupee for arrows with no quiver (bug 1258)" : expected === WITH_BAG ? ", arrows with a quiver" : "";
+  tripTests[`pedestal: in the fake game, Door ${door}, shuffle ${sword}, the first trip pays once after reload${heart}`] = {
     fake: true, timeout: 30000, run: async (game, assert) => {
       const said = (start: string): string[] => game.logs.filter((l) => l.text.startsWith(start)).map((l) => l.text);
       const dump = (where: string) => (e: unknown) => {
@@ -55,21 +69,24 @@ for (const door of [0, 1, 2]) for (const sword of [0, 1]) {
       const pb = new PlanBuilder(6, settingsStamp(values), "test");
       pb.pl = NEW_PLACEMENT;
       pb.options = encodeOptions(values);
-      const expected = sword ? "Item_Bottle" : "Weapon_Sword_Master";
       pb.chest(file, "00000000000000a1", "Item_TestOne", "Item_TestOne");
       pb.fp = FP;
       if (sword) pb.pd = expected;
       const parts = toParts(pb.build());
       game.setSetting("seed", 6);
       game.setSetting("trust", true);
+      // (the menu's rows other than the seed's, and so already at the start before: a difference the last start left is
+      //  not the player's change, so the seed is kept, owner 2026-12-23 and src/seedchange.ts; what is held is that the
+      //  pedestal reads the seed's own settings, not the menu's)
+      game.setSetting("doorOfTime", (door + 1) % 3);
+      game.setSetting("shuffleMasterSword", !sword);
       await game.start();
       game.fresh();
       for (let k = 0; k < PARTS; k++) game.setSetting(`plan${k}`, parts[k]);
-      game.setSetting("doorOfTime", (door + 1) % 3);
-      game.setSetting("shuffleMasterSword", !sword);
       await game.frames(1);
       const loaded = fromParts(parts.map((_, k) => String(game.setting("plan" + k))))!;
       assert.deepEqual(savedSettings(loaded.pl, !!loaded.nl, loaded.options), values);
+      for (const s of ["Small", "Medium", "Large"]) game.setHeld(`Item_Quiver_${s}`, expected === WITH_BAG && s === "Small" ? 1 : 0);
       game.enterMap("Market_Child_Field", { age: "child" });
       await game.waitFor(() => said("pedestal: the first trip through time gives").length > 0, 600).catch(dump("the pedestal's start"));
       assert.match(said("pedestal: the first trip through time gives")[0], new RegExp("gives " + expected + "$"));
@@ -80,7 +97,9 @@ for (const door of [0, 1, 2]) for (const sword of [0, 1]) {
       await game.waitFor(() => said("pedestal: the Master Sword's pedestal gives").length > 0, 600).catch(dump("the give"));
       assert.equal(said("pedestal: the first trip through time (").length, 1, "the trip seen");
       const mine = () => game.grants.filter((x) => x.key === "pedestal:6");
-      assert.deepEqual(mine().map((x) => x.item), [expected], "granted by the seed's key");
+      assert.deepEqual(mine().map((x) => x.item), [expected === ARROWS ? "TBox_Rupee_Blue" : expected], "granted by the seed's key");
+      assert.deepEqual(mine().map((x) => x.count), [1], "one of it");
+      if (expected === ARROWS) assert.deepEqual(said("swaps: banner"), ['swaps: banner "You got a blue rupee!"'], "and said as what came");
       // back and forth again: nothing more
       game.setState({ mode: "loading" });
       await game.frames(5);
@@ -155,6 +174,33 @@ export default {
     frames(p, g, ADULT, 240);
     assert.equal(calls, 2, "repeat trip");
     assert.equal(g.gives.length, 0);
+  },
+  "bug 573: with another sword of his in hand the scene's sword is looked for all the same": (_game, assert) => {
+    // (no Master Sword found, Either age's swords On: worngear.ts puts the Kokiri Sword in the empty hand before this look)
+    for (const [count, near, refusals, want] of [[0, true, 0, ["off", "Kokiri"]], [0, true, 3, ["off", "Kokiri"]], [1, true, 0, []], [0, false, 0, []]] as const) {
+      const { g, io } = madeUp(true);
+      const did: string[] = [];
+      let worn = "", no: number = refusals, cleared = 0, late: string | null = null;   // (the slot's name a frame late)
+      const p = new Pedestal("test", "Other", { ...io, nearSword: () => near || g.st.age === "child", swordCount: () => count, weapon: () => { const now = worn; if (late !== null) { worn = late; late = null; } return now; },
+        clearSword: () => { cleared++; },
+        takeOff: () => { did.push("off"); late = ""; return true; },
+        putOn: (item) => { if (no-- > 0) return false; did.push(item); late = null; worn = item; return true; } });
+      frames(p, g, CHILD, 10);
+      frames(p, g, LOADING, 3);
+      frames(p, g, ADULT, 60);
+      worn = "Kokiri";
+      frames(p, g, ADULT, 300);
+      assert.deepEqual([did, worn, cleared], [[...want], "Kokiri", 0], `${count} ${near} ${refusals}`);
+    }
+  },
+  "bug 573: the scene's sword named in his slot is taken off and never put back": (_game, assert) => {
+    const { g, io } = madeUp(true);
+    const did: string[] = [];
+    const p = new Pedestal("test", "Other", { ...io, nearSword: () => true, swordCount: () => 0, weapon: () => "Weapon_Sword_Master",
+      clearSword: () => { did.push("clear"); }, takeOff: () => { did.push("off"); return true; }, putOn: (item) => { did.push(item); return true; } });
+    frames(p, g, CHILD, 10);
+    frames(p, g, ADULT, 600);
+    assert.deepEqual(did, ["off"]);
   },
   "bug 573: preserve real gear, unknown inventory, other transitions and loaded saves": (_game, assert) => {
     for (const variant of ["owned", "late", "bad", "equipped", "unknown", "away", "exit", "load", "title", "child"]) {
@@ -267,7 +313,8 @@ export default {
         assert.match(res.notes.find((n) => n.startsWith("stamp: ")) ?? "", / master sword 2/, "the stamp says the sword is shuffled");
         const ped = res.pedestal;
         assert.ok(ped, `seed ${seed}: the pedestal's item`);
-        assert.ok(/^(Item_|Weapon_)/.test(ped!) && !/^Item_(Melody|FairyBless)_/.test(ped!), `${ped}: what the pouch takes by name`);
+        // (any item, placement 81: a song, Magic and a rupee are granted by name as a pick-up's are)
+        assert.ok(/^(Item_|Weapon_|TBox_|Tbox_|Obj_)/.test(ped!), `${ped}: what the pouch takes by name`);
         assert.equal(new Map(res.gives).get(giftHash(PEDESTAL_GIFT)), ped, "the gives' own");
         assert.ok(!res.notes.some((n) => n.includes(giftHash(PEDESTAL_GIFT))), "not a give the mod has no place for");
         const sword = res.gives.filter(([, i]) => i === "Item_Sword_Master" || i === "Weapon_Sword_Master").map(([h]) => h);
@@ -275,6 +322,9 @@ export default {
         const tokens = new Set((res.drops?.skulls ?? []).filter(([, , item]) =>
           item === "Item_Sword_Master" || item === "Weapon_Sword_Master").map(([, h]) => h));
         sword.push(...tokens);
+        // because: the castle's tower and the hot rooms (2026-12-24) put seed 5's sword where a Piece of Heart lies, which
+        // is handed over as a swap.
+        sword.push(...(res.drops?.swaps ?? []).filter(([, , item]) => /_Sword_Master$/.test(item)).map(([h]) => h));
         assert.equal(sword.length, 1, `seed ${seed}: the Master Sword at one spot`);
         const where = sword[0] === giftHash(PEDESTAL_GIFT) ? "the pedestal" : (res.chests ?? []).some(([, h]) => h === sword[0]) ? "a chest"
           : (res.gifts ?? []).some(([k]) => giftHash(k) === sword[0]) ? "a gift" : "elsewhere";
@@ -284,6 +334,26 @@ export default {
         assert.equal(page[0].pedestal, pedestalItem(ped!), "the page's item is the plan's, as the pouch takes it");
         log.info(`[measure] seed ${seed}: the pedestal holds ${ped}; the Master Sword in ${where} (${sword[0]})`);
       }
+    },
+  },
+
+  "Closed Door: only move the blocking Sheik after the adult meeting": {
+    fake: true, run: async (_game, assert) => {
+      const st = { mode: "play", map: "Market_Adult", age: "adult", loading: false };
+      const here = { x: 136.88, y: 106.12, z: -34 };
+      const aside = { x: 136.87, y: 105.58, z: -29 };
+      const moves: typeof here[] = [];
+      const actor = { setPosition(p: typeof here) { moves.push(p); return true; } };
+      const sheik = { file: "Npc_Hylia_Sheik_Adult", position: here, actor };
+      const nearby = () => [sheik];
+      const done = () => "Complete";
+      for (const change of [{loading:true}, {age:"child"}, {map:"Market_Child"}, {mode:"event"}])
+        clearPedestal({...st, ...change}, done, nearby);
+      clearPedestal(st, () => "Step06", nearby);
+      clearPedestal(st, done, () => [{...sheik, file:"other"}, {...sheik, position:aside}]);
+      assert.equal(moves.length, 0);
+      clearPedestal(st, done, nearby);
+      assert.deepEqual(moves, [aside]);
     },
   },
 } satisfies Tests;

@@ -1,7 +1,7 @@
 // The sword pull's way back (src/swordpull.ts putBackStep): Link put at the sword after Longshot's age switch, frame by
 // frame over the states the game goes through. Its own file, so branches that change test/main.test.ts merge with it.
 import type { Tests } from "longshot/testing";
-import { Loads, PUT_BACK_MOST, putBackFor, SwordPull, putBackStep, type PutBack } from "../src/swordpull.ts";
+import { Loads, PUT_BACK_MOST, putBackFor, SwordPull, putBackStep, type PutBack, type SwordGame } from "../src/swordpull.ts";
 
 const DT = 1 / 30;
 type St = { mode: string; loading: boolean; map: string | null; slotLoaded?: boolean };
@@ -187,5 +187,31 @@ export default {
     now = { ...LOAD, age: "adult" };
     frame();
     assert.equal(sp.putBack, null, "dropped at the next frame that reads the state (it was lost with take() before state())");
+  },
+  // (bug 792: out by the town gate and back within the minute; bug 797 d: Return home, for an adult the Temple itself, where
+  //  no map is left: five seconds after it he was taken from there to the sword)
+  "sword: Link gone on by himself after the switch, on foot or by a Return home, is not taken back to the sword": {
+    fake: true, run: async (game, assert) => {
+      await game.start();
+      game.enterMap("Market_Adult", { age: "adult" });
+      game.setPlayer({ position: { x: 0, y: 100, z: 0 } });   // (the town gate: the fake game does not move him by a put)
+      for (const how of ["stays", "on foot", "Return home"]) {
+        let now: St & { age: string } = { ...LOAD, age: "adult" }, going = false;
+        const sp = new SwordPull({ state: () => now, going: () => going } as SwordGame);
+        const run = async (st: St, seconds: number) => {
+          now = { ...st, age: "adult" };
+          for (let t = 0; t < seconds; t += 0.1) { sp.step({ dt: 0.1 }); await game.frames(1); }
+        };
+        const way = sp.putBack = putBackFor("adult");
+        await run(LOAD, 2);
+        await run(PLAY, 2);
+        assert.equal(sp.putBack, way, "on his way");
+        if (how === "on foot") { await run(LOAD, 2); await run(ELSEWHERE, 3); await run(LOAD, 2); }
+        if (how === "Return home") { going = true; await run(PLAY, 1.5); going = false; }
+        await run(PLAY, 10);
+        assert.equal(way.next > 0, how === "stays", `${how}: ${way.next > 0 ? "" : "not "}put at the sword`);
+        assert.equal(sp.putBack, how === "stays" ? way : null, how);
+      }
+    },
   },
 } satisfies Tests;

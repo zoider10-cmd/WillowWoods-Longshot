@@ -114,10 +114,12 @@ export function afterPlace(C: Consts, x: AfterInput): AfterOutput {
     else if (kind === "pot") potDrops.set(h, item);
   }
 
-  // (15069, bombs_out_of_chests 3742) a chest of bombs holds a blue rupee: the game gives its own Bomb Bag with them
+  // (15069, bombs_out_of_chests 3742) a chest of bombs holds a blue rupee: the game gives its own Bomb Bag with them,
+  // also when the mod gives them by its own reward (bug 610, seen in the game on placement 81). In every seed, No Logic
+  // too (owner 2026-12-23)
   const bombs: string[] = [];
   const CHEST_BOMBS = C.list<string>("CHEST_BOMBS"), JUNK = C.str("CHEST_BOMBS_JUNK");
-  if (!x.unrestricted) for (const h of x.tbox) {
+  for (const h of x.tbox) {
     if (gives.has(h) && CHEST_BOMBS.includes(gives.get(h)!)) {
       gives.set(h, JUNK);
       bombs.push(h);

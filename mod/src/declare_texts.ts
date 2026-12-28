@@ -3,7 +3,8 @@
 // the line without the Mask of Truth (a typed flow patch and the mod's flag it reads: texts.ts STONE_FLOW). The content
 // module imports no game API: this file only longshot/content and log.
 
-import { flag, patch, text } from "longshot/content";
+import { flag, text } from "longshot/content";
+import { patch } from "./patched.ts";
 import log from "longshot/log";
 import { HEARD_FLAG, STONE_FILE, STONE_FLOW, STONE_HEARD_ID, STONE_TALK_BEFORE, STONE_TALK_FLAG, STONE_TALK_ID, STONE_TALK_THEN, decodeTexts, unpackTexts,
   type WithTexts } from "./texts.ts";

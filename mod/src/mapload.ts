@@ -60,6 +60,8 @@ export const KEEP = 12;
 const PART = 256 * 1024;
 /** Block rows a message decodes (well under its 10 s) */
 const STRIP = 24;
+/** Numbers of a picture put in its kept row between two looks at the clock */
+const NUMBERS = 1024;
 /** Bytes made base64 between two looks at the clock */
 const PIECE = 3 * 1024;
 /** The entry's time a frame for a picture, ms (its slices: the base64, a message posted, the answer's rectangles; the
@@ -75,6 +77,9 @@ type Entry = { state: "loading" } | { state: "ready"; pic: AreaPicture } | { sta
 const cache = new Map<string, Entry>();
 let version = 0;
 let maps: Promise<Map<string, FieldMap>> | null = null;
+/** The folder the Map tab asked for last, the one on show: made next, and kept in memory until the tab goes (bug 1216) */
+let shown = "";
+export function noneShown(): void { shown = ""; }
 /** The folders the Map tab asked for while they were made (their slices get SLICE_MS.open) */
 const asked = new Set<string>();
 /** What the pictures cost the entry: its busiest slice (ms) and the pictures made, by the background or asked for */
@@ -113,37 +118,81 @@ export function onPictureEvicted(fn: (pic: AreaPicture) => void): void { evicted
 type Bounds = { left: number; right: number; top: number; bottom: number };
 type Frame = Bounds & { picture: string | null; drawn?: Bounds };
 
+/** The outdoor areas shown by the game's own picture. Measured 2026-12-25 on the game's files with the tracker's own
+ *  projection (the capture's Height as the picture's width): the map screen's exit icons (MapIconEntranceAnchor) lie on
+ *  the drawn exits of each. Not here, so drawn in rectangles as before: GanonCastle, whose picture does not lie over its
+ *  ground (its exit about 13 m past the drawn path, four of its five landing points off it). */
+const SHARP = new Set(["HyruleField", "KokiriForest", "KakarikoVillage", "LostWood", "Market", "GoronCity", "ZoraDomain",
+  "SacredForestMeadow", "HyruleCastle", "Graveyard", "DeathMountainTrail", "DeathMountainCrater", "ZoraRiver", "ZoraFountain",
+  "GerudoFortress", "GerudoValley", "HountedWasteland", "DesertColossus"]);
+
+/** The map (as state().map names it) an area's first picture is of, null for another area's or a later state's (_01) */
+function mapOfPicture(area: string, texture: string): string | null {
+  if (texture === "HyruleCastle_Child_00") return area === "HyruleCastle" ? area : null;   // (the castle is the child's alone)
+  return ["Child", "Adult"].map(age => `${area}_${age}`).find(map => texture === `${map}_00`) ?? null;
+}
+
+/** An outdoor picture's width by its height: 2000 x 1440, all 39 (read from the game's files) */
+const PICTURE_SHAPE = 2000 / 1440;
+/** The part of the capture's Height Longshot gives an outdoor picture's height since its #4647 (nightly 1964) */
+const FRAME_SHOWN = 2 / 3;
+
+// Longshot's frame says which picture a map has and its shape, never how large it is on our map: that is the place's size,
+// the capture's Height as the picture's width. Measured again 2026-12-27 on the game's files (bug 1272): of 108 exits (each age's
+// picture counted; Lost Woods and the Wasteland show no ways) 98 lie on the drawn ground so, 20 by the frame since #4647 (0.926 of it across); and the edges of the
+// ground Link walks on lie best on the drawn lines at 0.965 to 1.02 of it, 0.99 in the middle, in the 14 areas that tell.
+/** Whether a frame `w` x `h` metres is one Longshot gives an outdoor picture of this size: the Height as its height (until
+ *  nightly 1959), two thirds of it (since 1964), or the picture's true extent, should it be put right */
+function knownFrame(w: number, h: number, size: number): boolean {
+  // (a hundred-thousandth of the size: the frame's numbers are rounded, more coarsely the larger they are)
+  const same = (a: number, b: number): boolean => Math.abs(a - b) <= size * 1e-5;
+  if (same(h, size)) return true;
+  return [size * FRAME_SHOWN, size / PICTURE_SHAPE].some((high) => same(h, high) && same(w, high * PICTURE_SHAPE));
+}
+
 // All layers must match the sources used to make the cached overview. Never show
 // the field by itself with the lake's checks floating outside its image.
+// The picture is the one the rectangles are of (pictureSource: the child's, else the adult's), never the other age's.
+// A sharp area that keeps its rectangles is told in the log (bug 1272: all 18 fell back without a word).
 export async function nativePicture(folder: string, texture: string,
-    frame: (map: string) => Promise<Frame | null>, sources: readonly FieldMap[]): Promise<NativeLayer[] | null> {
-  const names = folder === "HyruleField" ? ["LakeHylia", "HyruleField"]
-    : ["KokiriForest", "KakarikoVillage", "LostWood"].includes(folder) ? [folder] : [];
-  if (!names.length || sources.length !== names.length ||
-      texture !== sources.map(s => s.texture).join(" + ")) return null;
+    frame: (map: string) => Promise<Frame | null>, sources: readonly FieldMap[],
+    say: (line: string) => void = (line) => log.info(line)): Promise<NativeLayer[] | null> {
+  if (!SHARP.has(folder)) return null;
+  const got = await nativeLayers(folder, texture, frame, sources).catch((err: unknown) => err instanceof Error ? err.message : String(err));
+  if (typeof got !== "string") return got;
+  say(`map pictures: ${folder} drawn in rectangles, not sharp: ${got}`);
+  return null;
+}
+
+/** The layers, or why there are none */
+async function nativeLayers(folder: string, texture: string,
+    frame: (map: string) => Promise<Frame | null>, sources: readonly FieldMap[]): Promise<NativeLayer[] | string> {
+  const names = folder === "HyruleField" ? ["LakeHylia", "HyruleField"] : [folder];
+  if (sources.length !== names.length || texture !== sources.map(s => s.texture).join(" + "))
+    return `made of ${texture}, the map list has ${sources.map(s => s.texture).join(" + ") || "none"}`;
   const layers: NativeLayer[] = [];
-  try {
-    for (const [i, name] of names.entries()) {
-      const source = sources[i], map = name + "_Child";
-      if (source.texture !== map + "_00") return null;
-      const f = await frame(map);
-      if (!f || f.picture !== source.texture) return null;
-      const { x, z, size } = source.place;
-      const w = f.right - f.left, h = f.bottom - f.top;
-      if (![x, z, size, w, h].every(Number.isFinite) || w <= 0 || h <= 0 || size <= 0 ||
-          Math.abs((f.left + f.right) / 2 - x) > 0.001 ||
-          Math.abs((f.top + f.bottom) / 2 - z) > 0.001 || Math.abs(h - size) > 0.001) return null;
-      // These maps have transparent margins. A full drawn box can signal a decode failure.
-      const d = f.drawn;
-      if (d && d.left === 0 && d.top === 0 && d.right === 1 && d.bottom === 1) return null;
-      // Only the aspect comes from the frame. The tracker uses the capture's
-      // Height as the world width, independently for each layer.
-      layers.push({ texture: source.texture, place: source.place, w, h });
-    }
-    return layers;
-  } catch {
-    return null;
+  for (const [i, name] of names.entries()) {
+    const source = sources[i], map = mapOfPicture(name, source.texture);
+    // (two layers: both of one age)
+    if (!map || map.slice(name.length) !== mapOfPicture(names[0], sources[0].texture)?.slice(names[0].length))
+      return `${source.texture} is not a first picture of ${name}, or not of the same age`;
+    const f = await frame(map);
+    if (!f) return `Longshot has no frame of ${map}`;
+    if (f.picture !== source.texture) return `Longshot's frame of ${map} is of ${f.picture}, not ${source.texture}`;
+    const { x, z, size } = source.place;
+    const w = f.right - f.left, h = f.bottom - f.top, mx = (f.left + f.right) / 2, mz = (f.top + f.bottom) / 2;
+    const off = (a: number, b: number): boolean => Math.abs(a - b) > size * 1e-5;
+    if (![x, z, size, w, h].every(Number.isFinite) || w <= 0 || h <= 0 || size <= 0 || off(mx, x) || off(mz, z) || !knownFrame(w, h, size))
+      return `Longshot's frame of ${map} is ${w.toFixed(1)} x ${h.toFixed(1)} m, its middle ${mx.toFixed(1)}, ${mz.toFixed(1)}; the capture's Height is ${size} m, its middle ${x}, ${z}`;
+    // Every outdoor picture of the game has transparent margins (all 51 measured), so a full drawn box is a decode
+    // failure's: no picture is lost by asking this.
+    const d = f.drawn;
+    if (d && d.left === 0 && d.top === 0 && d.right === 1 && d.bottom === 1) return `${source.texture} not decoded by Longshot`;
+    // Only the aspect comes from the frame. The tracker uses the capture's
+    // Height as the world width, independently for each layer.
+    layers.push({ texture: source.texture, place: source.place, w, h });
   }
+  return layers;
 }
 
 /** Starts a folder's picture (once: kept in `cache` as loading, then ready or none) */
@@ -151,10 +200,10 @@ function begin(folder: string, background: boolean): Promise<void> {
   cache.set(folder, { state: "loading" });
   return make(folder, background).then((pic) => {
     cache.set(folder, { state: "ready", pic });
-    // (at most KEEP pictures in memory: the one used longest ago goes, read again if it is asked for)
+    // (at most KEEP pictures in memory: the one used longest ago goes, never the one on show, read again if it is asked for)
     const ready = [...cache].filter(([, e]) => e.state === "ready");
     if (ready.length > KEEP) {
-      const [name, old] = ready[0];
+      const [name, old] = ready.find(([f]) => f !== shown)!;
       cache.delete(name);
       if (old.state === "ready") evicted?.(old.pic);
     }
@@ -170,6 +219,7 @@ function begin(folder: string, background: boolean): Promise<void> {
 
 /** The picture of a Banc folder (child's first), or null while it is made or when there is none (`why` says). */
 export function pictureOf(folder: string): AreaPicture | null {
+  shown = folder;
   const e = cache.get(folder);
   if (e?.state === "ready") {
     // (used now: last to go)
@@ -247,6 +297,20 @@ export async function pictureSource(child: FieldMap | undefined, adult: FieldMap
   }
 }
 
+/** A long step's end: the next frame waited for, the time since `t` counted */
+type Slice = (t: number) => Promise<void>;
+/** Work of a picture's size, spread over frames: run from yield to yield, the next frame waited for once the budget is used
+ *  and at its end. Nothing that goes over a whole picture runs outside it (bug 1237: 12 to 20 ms in one frame). */
+async function overFrames<T>(work: Generator<void, T, void>, budget: () => number, slice: Slice): Promise<T> {
+  for (;;) {
+    const t = clock();
+    let r = work.next();
+    while (!r.done && clock() - t < budget()) r = work.next();
+    await slice(t);
+    if (r.done) return r.value;
+  }
+}
+
 async function make(folder: string, background: boolean): Promise<AreaPicture> {
   const t0 = time.now();
   let busiest = 0, frames = 0;
@@ -258,7 +322,7 @@ async function make(folder: string, background: boolean): Promise<AreaPicture> {
     await nextFrame();
   };
   const list = await mapList();
-  const { maps, id } = await pictureSource(list.get(`${folder}|C`), list.get(`${folder}|A`), idOf);
+  const { maps, id } = await pictureSource(list.get(`${folder}|C`), list.get(`${folder}|A`), (of) => idOf(of, budget, slice));
   // Resolve on both warm and cold loads. The persistent cache always keeps the full fallback.
   const display = async (pic: AreaPicture): Promise<AreaPicture> => {
     const native = await nativePicture(folder, pic.texture, map => read.mapFrame(map), maps);
@@ -278,15 +342,11 @@ async function make(folder: string, background: boolean): Promise<AreaPicture> {
     const f = await ask(w, { op: "finish", widths: PICTURE_WIDTHS, colors: PICTURE_COLORS, most: PICTURE_MOST, inset: INSET_W, insetColors: INSET_COLORS, insetMost: INSET_MOST, smooth: SMOOTH, cover: COVER });
     if (f.error) throw new Error(String(f.error));
     // (the answers' rectangles typed a few colours a slice)
-    const typed = async (got: number[][]): Promise<Float32Array[]> => {
+    const typed = (got: number[][]): Promise<Float32Array[]> => overFrames((function* () {
       const out: Float32Array[] = [];
-      for (let i = 0; i < got.length;) {
-        const t = clock();
-        do out.push(Float32Array.from(got[i++])); while (i < got.length && clock() - t < budget());
-        await slice(t);
-      }
+      for (const r of got) { out.push(Float32Array.from(r)); yield; }
       return out;
-    };
+    })(), budget, slice);
     const rects = await typed(f.rects as number[][]);
     const ins = f.inset as { w: number; h: number; colors: string[]; rects: number[][]; count: number };
     const inset: Layer = { w: ins.w, h: ins.h, colors: ins.colors, count: ins.count, rects: await typed(ins.rects) };
@@ -304,13 +364,15 @@ async function make(folder: string, background: boolean): Promise<AreaPicture> {
       texture: maps.map((m) => m.texture).join(" + "), inset,
       detail: { w: Number(dt.w), h: Number(dt.h), n: TILES, count: Number(dt.count), tiles },
     };
-    stats.made++;
-    stats.busiestMs = Math.max(stats.busiestMs, busiest);
-    log.info(`map pictures: ${folder}: ${pic.texture} decoded, ${pic.w} x ${pic.h} cells, ${pic.colors.length} colours, ${pic.count} rectangles, in ${((time.now() - t0) / 1000).toFixed(1)} s${background ? " in the background" : ""}, ${placeWords(pic.place)}; the entry's busiest slice ${busiest.toFixed(2)} ms of ${frames}`);
-    log.info(`map pictures: ${folder}: close-up ${pic.detail.w} x ${pic.detail.h} cells, ${pic.detail.count} rectangles in ${tiles.length} tiles; inset ${inset.w} x ${inset.h}, ${inset.count}`);
     return pic;
-  });
-  await writeKept(folder, id, pic, budget, slice);
+  }, () => (folder === shown ? 1 : 0));
+  const said = await writeKept(folder, id, pic, budget, slice);
+  // (told with the keeping done: the busiest slice is of all the work, bug 1237)
+  stats.made++;
+  stats.busiestMs = Math.max(stats.busiestMs, busiest);
+  log.info(`map pictures: ${folder}: ${pic.texture} decoded, ${pic.w} x ${pic.h} cells, ${pic.colors.length} colours, ${pic.count} rectangles, in ${((time.now() - t0) / 1000).toFixed(1)} s${background ? " in the background" : ""}, ${placeWords(pic.place)}; the entry's busiest slice ${busiest.toFixed(2)} ms of ${frames}`);
+  log.info(`map pictures: ${folder}: close-up ${pic.detail.w} x ${pic.detail.h} cells, ${pic.detail.count} rectangles in ${pic.detail.tiles.length} tiles; inset ${pic.inset.w} x ${pic.inset.h}, ${pic.inset.count}`);
+  log.info(`map pictures: ${folder}: ${said}`);
   return display(pic);
 }
 
@@ -318,12 +380,15 @@ async function make(folder: string, background: boolean): Promise<AreaPicture> {
 
 /** The game's files a picture is made from, as a name: each texture's name, size and a sample of its bytes (a game
  *  update that changes one makes the picture again), with the making's format */
-async function idOf(maps: readonly FieldMap[]): Promise<string> {
+async function idOf(maps: readonly FieldMap[], budget: () => number, slice: Slice): Promise<string> {
   const parts: string[] = [];
   for (const m of maps) {
     const b = new Uint8Array(await romfs.load(fieldFile(m.texture)));
-    let h = 0x811c9dc5;
-    for (let i = 0; i < b.length; i += 61) h = Math.imul(h ^ b[i], 0x01000193) >>> 0;
+    const h = await overFrames((function* () {
+      let h = 0x811c9dc5;
+      for (let i = 0, n = 1; i < b.length; i += 61, n++) { h = Math.imul(h ^ b[i], 0x01000193) >>> 0; if (n % 2048 === 0) yield; }
+      return h;
+    })(), budget, slice);
     parts.push(`${m.texture}:${b.length}:${h.toString(16)}:${m.place.x},${m.place.z},${m.place.size}`);
   }
   return `${KEPT_V}|${parts.join("|")}`;
@@ -338,73 +403,79 @@ type KeptValue = { id: string; texture: string; place: MapPlace; colors: string[
 
 /** The numbers of a picture, 16-bit: the overview's and the inset's (w, h, then each colour's count and rectangles),
  *  the close-up's (w, h, n, tiles, then each tile's x, y, w, h and each colour's count and rectangles) */
-function packed(pic: AreaPicture): Uint16Array {
-  const out: number[] = [];
-  const layer = (rects: Float32Array[]): void => { for (const r of rects) { out.push(r.length / 4); for (let i = 0; i < r.length; i++) out.push(r[i]); } };
-  out.push(pic.w, pic.h); layer(pic.rects);
-  out.push(pic.inset.w, pic.inset.h); layer(pic.inset.rects);
-  out.push(pic.detail.w, pic.detail.h, pic.detail.n, pic.detail.tiles.length);
-  for (const t of pic.detail.tiles) { out.push(t.x, t.y, t.w, t.h); layer(t.rects); }
-  return Uint16Array.from(out);
+function* packed(pic: AreaPicture): Generator<void, Uint16Array, void> {
+  const layers = [pic.rects, pic.inset.rects, ...pic.detail.tiles.map((x) => x.rects)];
+  const out = new Uint16Array(8 + 4 * pic.detail.tiles.length + layers.reduce((n, l) => l.reduce((m, r) => m + 1 + r.length, n), 0));
+  let at = 0;
+  const put = (...v: number[]): void => { for (const x of v) out[at++] = x; };
+  function* layer(rects: readonly Float32Array[]): Generator<void, void, void> {
+    for (const r of rects) {
+      put(r.length / 4);
+      for (let i = 0; i < r.length; i += NUMBERS) { const some = r.subarray(i, i + NUMBERS); out.set(some, at); at += some.length; yield; }
+    }
+  }
+  put(pic.w, pic.h); yield* layer(pic.rects);
+  put(pic.inset.w, pic.inset.h); yield* layer(pic.inset.rects);
+  put(pic.detail.w, pic.detail.h, pic.detail.n, pic.detail.tiles.length);
+  for (const t of pic.detail.tiles) { put(t.x, t.y, t.w, t.h); yield* layer(t.rects); }
+  return out;
 }
 
-async function writeKept(folder: string, id: string, pic: AreaPicture, budget: () => number, slice: (t: number) => Promise<void>): Promise<void> {
+/** Keeps a picture; the log's words for it. */
+async function writeKept(folder: string, id: string, pic: AreaPicture, budget: () => number, slice: Slice): Promise<string> {
   try {
-    let t = clock();
-    const bytes = new Uint8Array(packed(pic).buffer), parts: string[] = [];
-    for (let k = 0; k < bytes.length;) {
-      do { parts.push(toBase64(bytes.subarray(k, Math.min(bytes.length, k + PIECE)))); k += PIECE; } while (k < bytes.length && clock() - t < budget());
-      await slice(t);
-      t = clock();
-    }
+    const parts = await overFrames((function* () {
+      const bytes = new Uint8Array((yield* packed(pic)).buffer), parts: string[] = [];
+      for (let k = 0; k < bytes.length; k += PIECE) { yield; parts.push(toBase64(bytes.subarray(k, Math.min(bytes.length, k + PIECE)))); }
+      return parts;
+    })(), budget, slice);
+    // (whole, as the storage takes it: 0.1 ms for the game's largest, 91 KB; the join and the count of bytes are not to be measured)
+    const t = clock();
     const value: KeptValue = { id, texture: pic.texture, place: pic.place, colors: pic.colors, insetColors: pic.inset.colors, data: parts.join("") };
-    const size = value.data.length + 512;
-    if (store.usedBytes() + size > KEPT_MOST) { log.info(`map pictures: ${folder}: not kept on this PC (the mod's storage is full)`); return; }
-    store.set(keptKey(folder), { ...value, place: { x: value.place.x, z: value.place.z, size: value.place.size } });
+    const size = value.data.length + 512, full = store.usedBytes() + size > KEPT_MOST;
+    if (!full) store.set(keptKey(folder), { ...value, place: { x: value.place.x, z: value.place.z, size: value.place.size } });
     await slice(t);
-    log.info(`map pictures: ${folder}: kept on this PC (${Math.round(size / 1024)} KB)`);
+    return full ? "not kept on this PC (the mod's storage is full)" : `kept on this PC (${Math.round(size / 1024)} KB)`;
   } catch (err) {
-    log.info(`map pictures: ${folder}: not kept on this PC (${err instanceof Error ? err.message : String(err)})`);
+    return `not kept on this PC (${err instanceof Error ? err.message : String(err)})`;
   }
 }
 
 /** A kept picture, read a slice a frame; null when there is none or it was made from other files or another format
  *  (then made again, and kept over it) */
-async function readKept(folder: string, id: string, budget: () => number, slice: (t: number) => Promise<void>): Promise<AreaPicture | null> {
-  let t = clock();
+async function readKept(folder: string, id: string, budget: () => number, slice: Slice): Promise<AreaPicture | null> {
+  const t = clock();
   let v: KeptValue | null;
   try { v = store.get(keptKey(folder)) as KeptValue | null; } catch { return null; }
   if (!v || v.id !== id || typeof v.data !== "string") { await slice(t); return null; }
   await slice(t);
+  return overFrames(unpacked(v), budget, slice);
+}
+
+/** A kept picture's numbers back in their layers; null when they are not read whole (made again) */
+function* unpacked(v: KeptValue): Generator<void, AreaPicture | null, void> {
   // (base64 back to bytes, 4,096 characters a piece)
   const bytes = new Uint8Array(Math.floor(v.data.length / 4) * 3);
   let filled = 0;
-  for (let k = 0; k < v.data.length;) {
-    t = clock();
-    do { filled += fromBase64(v.data.slice(k, k + 4096), bytes, filled); k += 4096; } while (k < v.data.length && clock() - t < budget());
-    await slice(t);
-  }
+  for (let k = 0; k < v.data.length; k += 4096) { filled += fromBase64(v.data.slice(k, k + 4096), bytes, filled); yield; }
   const u = new Uint16Array(bytes.buffer, 0, filled >> 1);
   let at = 0;
   const next = (): number => u[at++];
-  const layer = (n: number): { rects: Float32Array[]; count: number } => {
+  function* layer(n: number): Generator<void, { rects: Float32Array[]; count: number }, void> {
     const rects: Float32Array[] = [];
     let count = 0;
-    for (let c = 0; c < n; c++) { const k = next(); rects.push(Float32Array.from(u.subarray(at, at + 4 * k))); at += 4 * k; count += k; }
+    for (let c = 0; c < n; c++) { const k = next(); rects.push(Float32Array.from(u.subarray(at, at + 4 * k))); at += 4 * k; count += k; yield; }
     return { rects, count };
-  };
-  t = clock();
-  const w = next(), h = next(), whole = layer(v.colors.length);
-  const iw = next(), ih = next(), ins = layer(v.insetColors.length);
+  }
+  const w = next(), h = next(), whole = yield* layer(v.colors.length);
+  const iw = next(), ih = next(), ins = yield* layer(v.insetColors.length);
   const dw = next(), dh = next(), n = next(), nt = next();
   const tiles: DetailTile[] = [];
   for (let k = 0; k < nt; k++) {
-    const x = next(), y = next(), tw = next(), th = next(), r = layer(v.colors.length);
+    const x = next(), y = next(), tw = next(), th = next(), r = yield* layer(v.colors.length);
     tiles.push({ x, y, w: tw, h: th, count: r.count, rects: r.rects });
-    if (clock() - t > budget()) { await slice(t); t = clock(); }
   }
-  await slice(t);
-  if (at !== u.length) return null;   // (not read whole: made again)
+  if (at !== u.length) return null;
   return {
     w, h, colors: v.colors, rects: whole.rects, count: whole.count, place: v.place, texture: v.texture,
     inset: { w: iw, h: ih, colors: v.insetColors, rects: ins.rects, count: ins.count },
@@ -416,7 +487,7 @@ const placeWords = (p: MapPlace): string => `middle ${p.x.toFixed(0)}, ${p.z.toF
 
 /** One texture to the worker: read (zstd), its first level in base64 parts, a slice a frame, then decoded a strip of
  *  block rows a message. */
-async function send(w: Worker, fm: FieldMap, budget: () => number, slice: (t: number) => Promise<void>): Promise<void> {
+async function send(w: Worker, fm: FieldMap, budget: () => number, slice: Slice): Promise<void> {
   const b = new Uint8Array(await romfs.load(fieldFile(fm.texture), { zstd: true }));
   let t = clock();
   const tex = bntxTexture(b);
@@ -452,5 +523,5 @@ async function send(w: Worker, fm: FieldMap, budget: () => number, slice: (t: nu
 }
 
 /** Tests: a picture kept and read back as a start does (the test's own storage; no frame waited between slices) */
-export const keepForTest = (folder: string, id: string, pic: AreaPicture): Promise<void> => writeKept(folder, id, pic, () => 1, () => Promise.resolve());
-export const readForTest = (folder: string, id: string): Promise<AreaPicture | null> => readKept(folder, id, () => 1, () => Promise.resolve());
+export const keepForTest = (folder: string, id: string, pic: AreaPicture, budget = (): number => 1, slice: Slice = () => Promise.resolve()): Promise<string> => writeKept(folder, id, pic, budget, slice);
+export const readForTest = (folder: string, id: string, budget = (): number => 1, slice: Slice = () => Promise.resolve()): Promise<AreaPicture | null> => readKept(folder, id, budget, slice);

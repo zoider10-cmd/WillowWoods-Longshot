@@ -1,3 +1,4 @@
+// @way2-check suite=rules needs=data seconds=2 why="No Logic: the Tracker shows the real routes, and the Well's rooms open no way into another dungeon"
 import assert from "node:assert/strict";
 import { observe69 } from "./observe69.ts";
 import { cutSettings, NEW_PLACEMENT } from "../../mod/src/fixed.ts";

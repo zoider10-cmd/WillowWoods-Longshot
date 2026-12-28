@@ -1,3 +1,4 @@
+// @way2-check suite=rules needs=data seconds=11 why="all three stone bosses, with their door and room rules, come before either moat prize"
 // node --experimental-transform-types logic/test/stones69.ts [first seed] [count]
 // Local world required. Replay the actual accepted fill, requiring all three
 // boss checks (including their door and room rules) before either moat prize.

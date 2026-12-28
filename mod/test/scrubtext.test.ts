@@ -8,7 +8,7 @@ const sticks = ["Enemy_Scrub_Business_DekuStickPouch_01", "Enemy_Scrub_Business_
 const nuts = "Enemy_Scrub_Business_DekuNutsPouch_01";
 const tags = "{tag:1.0:0300}{tag:0.3:0000}";
 const price = "It's {tag:2.2:0100} tokens… {{ok}}";
-const offer = tags + "I've got something special for you.";
+const offer = tags + "Psst! Fresh stock, priced to sell!";
 
 export default {
   "scrub dialogue leaves unchanged sales alone": async (_game, assert) => {

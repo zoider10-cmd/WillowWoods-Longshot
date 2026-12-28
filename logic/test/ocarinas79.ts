@@ -1,3 +1,4 @@
+// @way2-check suite=rules needs=data seconds=5 why="separate ocarinas: codes, stamps, rewards and Tracker rules"
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { waysOf } from "../src/py.ts";
@@ -28,11 +29,15 @@ for (const open of [0, 1]) for (const door of [0, 1, 2]) {
       assert.ok(route("darunia").every(w => w.has("Item_Ocarina_Fairy")), "playing Saria's song needs an instrument");
       if (!door) assert.ok(route("master_sword").every(w => w.has("Item_Ocarina_Fairy")), "closed pedestal needs an instrument with the fixed song");
     }
+    // The Skull Kids' memory game is played on an ocarina and asks for no song: the shuffled one, or the one Saria gives
+    // on the bridge (after the Deku Tree while the forest is closed).
+    assert.ok(route("skull_kid_game").every(w => instruments ? w.has("Item_Ocarina_Fairy") : open || w.has("Item_Sword_Kokiri") && w.has("Item_Range_SlingShot")),
+      `memory game ${open}/${door}/${songs}/${instruments}`);
     const gives = new Map(run.out.decisions.gives);
     for (const key of ["fairy_ocarina", "ocarina_time", "song_zelda", "song_time"]) {
       assert.equal(gives.has(giftHash(key)),key.startsWith("song_") ? !!songs : !!instruments, key+" "+code);
     }
-    const events = songPlan(gives, songs ? run.out.lessonSafe! : null, false, false, null, !!instruments);
+    const events = songPlan(gives, songs ? [] : null, true, false, null, !!instruments);
     assert.equal(!!events.fairy_ocarina, !!instruments, "bridge event");
     assert.equal(!!events.ocarina_time, !!instruments, "moat instrument");
     assert.equal(!!events.song_time, !!songs, "moat lesson");
@@ -66,6 +71,16 @@ for (const open of [0,1]) for (const door of [0,1,2]) {
     const r = fixedSong.get(id);
     if (!r || !waysOf(r).every(w => w.has("Item_Ocarina_Fairy"))) missing.push("instrument " + open + "/" + door + " " + id);
   }
+}
+// Saria's ocarina waits for the Deku Tree, whose way in asks for the Deku Shield too when it is shuffled and Mido stands there.
+{
+  const run = (instruments: number) => observe69(791001, { ...cutSettings(), rando_open_forest: 0, rando_open_door: 2, rando_entrances: 0,
+    rando_boss_shuffle: 0, rando_songs: 3, rando_ocarinas: instruments, rando_open_deku: 0, rando_sword_shield: 1 }).made.needs;
+  const bridge = waysOf(run(1).get(giftHash("fairy_ocarina"))!);
+  assert.ok(bridge.every(w => w.has("TBox_Shield_Deku")), "the shield is asked for");
+  const game = giftHash("skull_kid_game");
+  for (const [id, rule] of run(0)) if (rule && waysOf(rule).some(w => (id === game || w.a.some(i => i.startsWith("Item_Melody_"))) &&
+      !bridge.some(g => g.a.every(i => w.has(i))))) missing.push("shield " + id);
 }
 if (missing.length) console.error(missing.slice(0,5), missing.slice(-5));
 assert.equal(missing.length, 0, "melody routes missing the instrument or bridge access");

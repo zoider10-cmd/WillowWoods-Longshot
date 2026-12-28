@@ -1,3 +1,4 @@
+// @way2-check suite=rules needs=data seconds=9 why="adult Link's routes in the accepted fill, before the Tracker's rows"
 // Check the actual accepted fill, before tracker serialization.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -32,7 +33,11 @@ assert.deepEqual(observe69(76002, { ...mixed, rando_master_sword: 0 }).adultRout
 const borrowed = observe69(76002, { ...mixed, rando_ageless_items: 1 });
 assert.ok(borrowed.adultRoutes["a0bdd6b7a2265cb1"].some(w =>
   w["Bomb Bag"] && !w.Bow && !w["Dins Fire"]), "ignore age only when items work for either age");
-const hammer = observe69(76005, mixed);
+// because: the door-Hookshot fix (2026-12-23): seed 76005 has the Cavern behind the Forest Temple's door, which asks for
+// the Hookshot or the Longshot now; that doubles the ways and the rule's length limit (fit_rule) drops this longer
+// one there. Seed 76008 has the Cavern behind the Ice Cavern's door and shows the same route (before the fix too).
+const hammer = observe69(76008, mixed);
+assert.equal(hammer.made.place.behind.get("IceCavern"), "DodongoCavern");
 assert.ok(waysOf(hammer.made.needs.get("686c7d83d07add16")!).some(w =>
   w.has("Item_Hammer") && w.has("Item_Melody_ZeldaLullaby") && w.has(instrument) &&
   !w.has("Item_Range_Bow") && !w.has("Item_BombBag_Small")), "missing Hammer route to fixed fire");
@@ -52,7 +57,8 @@ assert.ok(shown.length && shown.every(w => w.has("Item_Range_Bow") ||
   (w.has("Item_Melody_ZeldaLullaby") && w.has(instrument) && w.has("Item_BombBag_Small"))),
   "No Logic tracker assumes adult sticks");
 checkFixedFire(unrestricted);
-assert.equal(NEW_PLACEMENT, 79);
+// because: the push blocks of the Forest, Shadow and Water Temples ask an adult no Bracelet (bug 1213's other half, 2026-12-26): placement 88, for items lie elsewhere than in a seed of placement 87 with the same Seed ID
+assert.equal(NEW_PLACEMENT, 88);
 assert.match(settingsStamp(nextSeedDefaults()), new RegExp(`-p${NEW_PLACEMENT}-`));
 const green = "7f1dd488b05f0bf6";
 for (const seed of [800516, 830055, 15]) {
@@ -128,7 +134,9 @@ for (const seed of [85034, 85047]) {
           break;
         }
       }
-      assert.ok(ways.some(w => w.has("Item_Melody_SpiritRequiem") && (door === 2 || !w.has(time)) &&
+      // because: the chest 3b5e6ea6 asks the song for itself, whatever the door (bug 773: a silver rupee inside a block of
+      // the Song of Time); that no way asks it for the travel alone is held by the other place.
+      assert.ok(ways.some(w => w.has("Item_Melody_SpiritRequiem") && (door === 2 || id === "3b5e6ea69d7d2458" || !w.has(time)) &&
         (shuffle || !w.has(master)) && (!open || !exits.some(path => path.every(i => w.has(i))))), tag + " lost warp");
     }
     if (shuffle) {

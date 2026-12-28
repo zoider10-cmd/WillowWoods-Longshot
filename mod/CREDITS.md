@@ -1,16 +1,24 @@
-# Willow Woods credits and notices
+# Willow Woods Randomizer: credits and notices
 
-Willow Woods Way 2 is a community randomizer for Longshot. Its original code is available under GPL-3.0-or-later. See LICENSE. This project is independent and is not affiliated with Nintendo or the Longshot team. No game rights are granted.
+Willow Woods is a community randomizer for Longshot. Its original code is available under GPL-3.0-or-later. See LICENSE. This project is independent and is not affiliated with Nintendo or the Longshot team. No game rights are granted.
 
 ## Project origins
 
 The tracker adapts Longshot's Progress window. Copyright (C) 2026 the Longshot contributors, GPL-3.0-or-later.
 
-Way 2 ports the first Willow Woods randomizer for Hookshot, including its Python seed maker in `tools/rando/rando_seed.py`. The frozen rule input revision is 34d1f89f.
+This version ports the first Willow Woods randomizer, made for Hookshot, including its Python seed maker in `tools/rando/rando_seed.py`. The frozen rule input revision is 34d1f89f.
 
 The logic and world draw on [OotrR](https://github.com/Mozencaz/OotrR) by Mozencaz and contributors, Archipelago's Ocarina of Time world by espeon65536 and the original OoT Randomizer by Amazing Ampharos.
 
 Dungeon rules and quest fixes also draw on [OOTRR](https://github.com/ootrando/ootrr) by REALAZK, Ontico, OruizGl (Oscar Ruiz), Dean Rather and Matthew-Whisenant. OOTRR is GPL-3.0-or-later and was MIT before v0.4.0.
+
+## Title picture
+
+The word Randomizer under the title's logo (`images/randomizer.png`, `images/randomizer-large.png`) was drawn from scratch for Willow Woods. It uses no font and no game art. GPL-3.0-or-later, as the rest of the mod.
+
+## Models
+
+The key rings, the Boss Keys and the Triforce Piece (its files are named `bright_edge`) in `models` and `skins` are Willow Woods' own designs. They were made in Blender with the help of an AI tool, and hold nothing taken from the game. They are under the same licence as the code.
 
 ## OotrR
 

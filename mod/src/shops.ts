@@ -17,7 +17,8 @@
 //   (Release), as shop_goods (a typed patch of the list's file in every pack that has it; the adult Potion Shop
 //   keeper's own list a changeActor of his ShopRef: potion_adult);
 // - the map files: each shelf placement of a sold place names the new actor, lifted and turned as Python's tables say
-//   (Translate/1, Rotate); the bundle board beside it put under the map (SHELF_BOARD);
+//   (Translate/1, Rotate); the bundle board beside it put under the map (SHELF_BOARD),
+//   and so a "sold out" board that would stand there from the start (SOLD_OUT: Python left those);
 // - the shelf flags: each true in a new game (the flag patch), put out at the sale (shopsales.ts).
 //
 // What Longshot does not let this do as Python does (said in the README):
@@ -42,12 +43,18 @@ export const ACTOR_REF = (name: string): string => `Work/Actor/${name}.engine__a
 export const SHOP_PARAM = (param: string): string => `Component/ShopParam/${param}.game__component__ShopParam.bgyml`;
 const ACTOR_FILE = (name: string): string => `Actor/${name}.engine__actor__ActorParam.bgyml`;
 const SHOP_BASE = "Shop_Item_Base";
-const SHOP_ROW_HEAPS = "Shop_Armor_Goron";
+export const SHOP_ROW_HEAPS = "Shop_Armor_Goron";
 const HEAPS = ["InstanceHeapSize", "PreActorRenderInfoHeapSize"] as const;
-const HEAP_MORE = 32768;
+export const HEAP_MORE = 32768;
 const GOODS_DROPPED = new Set(["Actor", "StockNum", "Release", "PriceOffset", "ConditionalPriceOffsetList"]);
 const BOARD = "Shop_Board_Bundle_", BOARD_NEAR = 0.5, BOARD_AWAY = 2000;
+/** The game's "sold out" board (bug 1154). One its shop's keeper links to (the Kokiri shop's nuts and stick, the Market
+ *  Bazaar's bombs) shows only once its shelf is sold, ours too: left as it is. One no keeper links to always stands (the
+ *  Kokiri shop's five until Mido steps aside, the Potion Shops' at the Blue Fire): put away beside a shelf sold here. */
+const SOLD_OUT = "Shop_Board_SoldOut", KEEPER = /^Npc_.*_Shop(?:_|$)/;
 const POSE_REFS = ["ASInfoRef", "ASRef", "AnimationRef"] as const;
+/** the dungeon items a shelf may show in a model of ours (models.ts) */
+const KEY_ITEMS: ReadonlySet<string> = new Set(["Item_Dungeon_SmallKey", "Item_Dungeon_BossKey"]);
 
 // ---- the worker's part ----
 
@@ -128,19 +135,39 @@ export function slotsOf(consts: Readonly<Record<string, unknown>>, shop: ShopCon
  *    its length on the shelf (0.55 m at 0.8: 0.62);
  *  - the hammer, 1.78 m along Z, pointing at the viewer (made 0.9 m by SHELF_LONG, it reached through the price board to
  *    the shelf's back): a quarter turn about the upright lays it across, at 0.34 (0.6 m long), a spot's width.
+ *  - the Stone of Agony, 8 cm tall: 0.28 m, near the small key's 0.34, standing on its shelf. No size here may be a whole
+ *    number: Longshot adds one as an int, and the game, which reads floats, showed the stone as small as before (bug 848:
+ *    the size was 2). Larger, its foot would be in Link's hands as they hold it up;
+ *  - the Master Sword, 1.31 m along Z, pointed at the viewer (bug 608): a quarter turn about X stands it as in its
+ *    pedestal, hilt up, its flat face to the shop, 0.44 m tall: a shelf has 0.49 m under the one above;
+ *  - the bow, in the Kokiri shop alone: Way 1's turn lays it across where a shelf faces along the shop's side (the
+ *    Bazaar, the Goron shop: seen); the Kokiri shop's face its front, so there it stood on end, 0.9 m tall, through its
+ *    shelf. Upright as the sword, 0.46 m. A quarter turn about X alone does the same on every shelf, whichever way it
+ *    faces: a placement's turns are applied X, then Y, then Z.
  *  A shield shown by a copy of the game's own shelf of it (SHELF_POSE_AS) sits as that shelf does: shelfFit. */
 const WAY2_FIT = {
-  lift: { Item_Boomerang: 0.3 } as Record<string, number>,
-  scale: { Item_Longshot: 0.62, Item_Hammer: 0.34 } as Record<string, number>,
-  turn: { Item_Boomerang: [1.57, 0, 0], Item_Longshot: [0, 3.14, 0], Item_Hammer: [0, 1.57, 0] } as Record<string, number[]>,
+  lift: { Item_Boomerang: 0.3, Item_AgonyStone: 0.18, Weapon_Sword_Master: 0.38 } as Record<string, number>,
+  scale: { Item_Longshot: 0.62, Item_Hammer: 0.34, Item_AgonyStone: 3.6, Weapon_Sword_Master: 0.34 } as Record<string, number>,
+  turn: { Item_Boomerang: [1.57, 0, 0], Item_Longshot: [0, 3.14, 0], Item_Hammer: [0, 1.57, 0], Weapon_Sword_Master: [1.57, 0, 0] } as Record<string, number[]>,
+  /** a shop's own, over the above: [how much higher, how large] */
+  fitShop: { kokiri: { Item_Range_Bow: [0.24, 0.34] } } as Record<string, Record<string, number[]>>,
+  turnShop: { kokiri: { Item_Range_Bow: [1.57, 0, 0] } } as Record<string, Record<string, number[]>>,
 };
+
+/** A table by shop, then by item, with ours over it. */
+function byShop<T extends Readonly<Record<string, Readonly<Record<string, readonly number[]>>>>>(theirs: T, ours: Record<string, Record<string, number[]>>): T {
+  const out: Record<string, Readonly<Record<string, readonly number[]>>> = { ...theirs };
+  for (const [shop, items] of Object.entries(ours)) out[shop] = { ...out[shop], ...items };
+  return out as T;
+}
 
 export function fitTables(consts: Readonly<Record<string, unknown>>): FitTables {
   const p = (k: string) => plain(consts[k]);
   return {
     lift: { ...p("SHELF_LIFT") as FitTables["lift"], ...WAY2_FIT.lift }, scale: { ...p("SHELF_SCALE") as FitTables["scale"], ...WAY2_FIT.scale },
     turn: { ...p("SHELF_TURN") as FitTables["turn"], ...WAY2_FIT.turn },
-    turnShop: p("SHELF_TURN_SHOP") as FitTables["turnShop"], fitShop: p("SHELF_FIT_SHOP") as FitTables["fitShop"],
+    turnShop: byShop(p("SHELF_TURN_SHOP") as FitTables["turnShop"], WAY2_FIT.turnShop),
+    fitShop: byShop(p("SHELF_FIT_SHOP") as FitTables["fitShop"], WAY2_FIT.fitShop),
     more: p("SHELF_MORE") as FitTables["more"], poseFit: p("SHELF_POSE_FIT") as FitTables["poseFit"],
     poseAs: p("SHELF_POSE_AS") as string[], modelAs: p("SHELF_MODEL_AS") as FitTables["modelAs"], ownPose: p("SHELF_OWN_POSE") as string[],
     long: consts.SHELF_LONG as number, worn: consts.SHELF_WORN as number,
@@ -185,6 +212,36 @@ export function pinShelves(ss: SeedShops | undefined, pins: ReadonlyMap<string, 
     const pin = pins.get(`${s[0]}_${s[1]}`);
     return pin ? [s[0], s[1], s[2], pin[0], pin[1] ?? s[4], s[5]] as const : s;
   }) };
+}
+
+/** Tests only: the check list's files with the pinned shelves (pinShelves' answer) as the shop has them, each one's item
+ *  and price: a sale is known by them (shopsales.ts). And with none of the seed's dungeon items there: their check ids are
+ *  added to `gone`. Its logic (the wallet its own price asks) and the spoiler stay the seed's. */
+export function pinPage(files: Record<string, string | null>, ss: SeedShops | undefined, pins: ReadonlyMap<string, readonly [string, number | null]>,
+    gone: Set<string>): Record<string, string | null> {
+  const sold = new Map((ss?.shelves ?? []).filter((s) => pins.has(`${s[0]}_${s[1]}`)).map((s) => [s[5], s] as const));
+  if (!sold.size) return files;
+  const named = new Map<string, readonly [string, string]>();   // a shelf's name in the list -> its name and item now
+  const ids = new Set<string>();
+  const rows = (file: string, change: (parts: string[]) => boolean): string | null =>
+    files[file]?.split("\n").flatMap((line) => { const parts = line.split("|"); return change(parts) ? [parts.join("|")] : []; }).join("\n") ?? null;
+  const flags = rows("shelf_flags.txt", (p) => {
+    const s = sold.get(p[2]?.trim() ?? "");
+    if (!s) return true;
+    const name = p[0].replace(/, \d+ rupees?$/, `, ${s[4]} rupee${s[4] === 1 ? "" : "s"}`);
+    named.set(p[0], [name, s[3]]);
+    ids.add(p[1].trim());
+    p[0] = name;
+    return true;
+  });
+  const checks = rows("checks.txt", (p) => {
+    const now = p[6] === "-" ? named.get(p[1]) : undefined;
+    if (now) [p[1], p[7]] = now;
+    return true;
+  });
+  const items = rows("dungeon_shelves.txt", (p) => !ids.has(p[0]));
+  for (const id of ids) gone.add("shelf-" + id);
+  return { ...files, "shelf_flags.txt": flags, "checks.txt": checks, "dungeon_shelves.txt": items };
 }
 
 /** The shelf flags a new game starts true (flag_defaults' shelf_start) */
@@ -291,6 +348,12 @@ export interface ShelfPlan {
   /** the actor copied, when not SHOP_BASE: a shield's shelf is a copy of the game's own shelf of it (SHELF_POSE_AS),
    *  whose pose names the game's shared AS/Item_Common.root.asb, a file no pack has: a copy keeps it, an add can't */
   readonly f?: string;
+  /** a Triforce Piece's shelf (`item` the token, which it looks like): it sells our piece, never a token */
+  readonly tp?: 1;
+  /** shown by a model of ours (shelflooks.ts sets it as a start reads the plan): never in a plan kept */
+  readonly o?: 1;
+  /** named so in the game (shelfnames.ts, as `o`): never in a plan kept */
+  readonly w?: string;
 }
 
 /** most shelf flags' head (shelf_flags: the game's own unused flags), kept as "~" */
@@ -299,17 +362,31 @@ const packFlag = (flag: string): string => (flag.startsWith(FLAG_HEAD) ? "~" + f
 /** a shelf's flag, whole */
 export const shelfFlag = (s: ShelfPlan): string => (s.flag.startsWith("~") ? FLAG_HEAD + s.flag.slice(1) : s.flag);
 
+/** What a shelf's pouch row says beside the item's own and the price: for an ocarina and the Master Sword the real thing, for
+ *  both ages. The game puts in Link's hands what the row of the name he got names for his age, else an actor of that name;
+ *  their own rows name none, and an actor of the shelf's name is not theirs (bugs 1267 and 1268: held only after a load).
+ *  Every other ware that is worn or held at once has it in its row. */
+export function shelfWorn(item: string): Readonly<Record<string, string>> {
+  return item === "Item_Ocarina_Fairy" || item === "Item_Ocarina_Time" || item === "Weapon_Sword_Master"
+    ? { AdultEquipment: actorPath(item), ChildEquipment: actorPath(item) } : {};
+}
+
 /** the components a shelf actor gets from other actors: its pouch content and, with no model values of its own, its
  *  item's model file (unchanged, under its own name, as Python's shop_pack copies it) */
 export function addsOf(s: ShelfPlan): readonly (readonly [string, string])[] {
   return s.a ?? [["PouchContentRef", s.item], ...(s.m || s.f ? [] : [["ModelInfoRef", s.item] as const])];
 }
 
+/** our piece's game name, as the content module's item() names it */
+const pieceGameName = (): string => `Item_${modWord(MOD_ID)}_${PIECE_ID}`;
+
 /** a shelf actor's component changes (actor()'s `components`): its model's values, where it has them, and nothing
  *  else. Each path stays inside the component's own file or goes through "Work/" references only; never through a
  *  GameParameterTable's "?" entries (see the header: the pack is refused) */
 export function componentsOf(s: ShelfPlan): Record<string, unknown> {
-  return s.m ? { ModelInfoRef: s.m } : {};
+  return { ...(s.m ? { ModelInfoRef: s.m } : {}),
+    // (the pouch content its base added, the token's: pieceShelfBase)
+    ...(s.tp ? { PouchContentRef: { PouchActor: actorPath(pieceGameName()), SpecialDeal: SPECIAL_DEAL_NONE, ...(s.o ? HELD_LOW : {}) } } : {}) };
 }
 
 /** #299: the arrows follow the actor. The static Lens model sits almost a metre above
@@ -321,17 +398,56 @@ export function shelfDisplay(item: string) {
   return null;
 }
 
-/** a shelf actor's declaration (actor()'s argument) */
-export function shelfActorDecl(s: ShelfPlan): { id: string; from: string; add?: { ref: string; from: string }[]; components: Record<string, unknown>; rows: Record<string, unknown> } {
-  const display = shelfDisplay(s.item);
-  const adds = [...addsOf(s)];
+/** shelfDisplay of a shelf: none where a model of ours is shown, which stands on its base as it is made */
+export const displayOf = (s: ShelfPlan) => (s.o ? null : shelfDisplay(s.item));
+
+/** The items whose only model is the pair Link wears, a glove at each of his hands: 1.6 m apart, 1.17 m up (Python's
+ *  SHELF_OWN_POSE). Their held-up pose brings the gloves together, and SHELF_POSE_FIT is measured with it. planShops
+ *  leaves the pose out whole, its graph (ASRef) being in no pack to add, and the pair stood at the shop's walls: an
+ *  empty shelf, nothing over the counter nor over Link's head (seen on another PC, 2026-12-24). The game's shield shelf has
+ *  that graph (shelfKit), here as the content module declares a shelf, so a seed made before shows them too. */
+const WORN_PAIR: ReadonlySet<string> = new Set(["Item_Gauntlet_Silver", "Item_Gauntlet_Gold"]);
+
+type ShelfDecl = { id: string; from: string; add?: { ref: string; from: string; set?: Record<string, number> }[]; components: Record<string, unknown>; rows: Record<string, unknown> };
+/** what a shelf's actor copies, and the components it gets from other actors */
+function shelfKit(s: ShelfPlan): { from: string; adds: (readonly [string, string])[] } {
+  const posed = !!displayOf(s) || WORN_PAIR.has(s.item);
+  const adds = [...addsOf(s)].filter(([ref]) => !posed || !(POSE_REFS as readonly string[]).includes(ref));
   // Inherit the shared Item_Common graph from the shield shelf. Its actual
   // animations, appearance and pouch content must all come from the sold item.
-  if (display) adds.push(["ASInfoRef", s.item], ["AnimationRef", s.item]);
+  if (posed) adds.push(["ASInfoRef", s.item], ["AnimationRef", s.item]);
+  return { from: posed ? "Shop_Weapon_Shield_Deku" : s.f ?? SHOP_BASE, adds };
+}
+
+// ---- a Triforce Piece's shelf (s.tp). Its pouch content is the token's with two values changed (componentsOf), and
+//      Longshot lets an actor name a component once only, changed, added or taken away: an actor that adds the token's
+//      pouch content and changes it too is refused, and with it ALL of the mod's content (declare.rs Seen.once; seen in
+//      the game 2026-12-22, a seed with a piece on a shelf). So a BASE actor adds the token's pouch content, and the
+//      piece's shelf copies the base and changes it there. One base for each actor the shelves would have copied
+//      (one, as the game is: every such shelf is the token's). The base is placed nowhere and has no row of the tables.
+/** which base a piece's shelf copies: by what it would have copied itself */
+export const pieceBaseOf = (s: ShelfPlan): string => shelfKit(s).from;
+/** the actors the pieces' shelves of a plan would have copied, each once, in a fixed order: base k copies the k-th */
+export const pieceBases = (S: readonly ShelfPlan[]): string[] => [...new Set(S.filter((s) => s.tp).map(pieceBaseOf))].sort();
+/** a base's id: a letter, then letters and digits, 24 at most (Longshot's id_ok: no "_", so not the copied actor's name) */
+export const pieceBaseId = (k: number): string => `PieceBase${k}`;
+/** base `k`'s declaration: what the shelf would have copied, with the pouch content the shelf would have added */
+export function pieceShelfBase(s: ShelfPlan, k: number): ShelfDecl {
+  const { from, adds } = shelfKit(s);
+  return { id: pieceBaseId(k), from, add: adds.filter(([ref]) => ref === "PouchContentRef").map(([ref, f]) => ({ ref, from: f })),
+    components: {}, rows: { GameActorInfo: { IsRespawn: false } } };
+}
+
+/** a shelf actor's declaration (actor()'s argument). `base`: for a piece's shelf, the game name actor() gave its base */
+export function shelfActorDecl(s: ShelfPlan, base?: string): ShelfDecl {
+  const kit = shelfKit(s);
+  if (s.tp && !base) throw new Error(`the piece's shelf ${s.id} has no base to copy`);
+  const adds = s.tp ? kit.adds.filter(([ref]) => ref !== "PouchContentRef") : kit.adds;
   return {
     id: shelfActorId(s.id),
-    from: display ? "Shop_Weapon_Shield_Deku" : s.f ?? SHOP_BASE,
-    ...(adds.length ? { add: adds.map(([ref, from]) => ({ ref, from })) } : {}),
+    from: s.tp ? base! : kit.from,
+    // (ours is held up from its base: the pouch content is the sold item's but for that height)
+    ...(adds.length ? { add: adds.map(([ref, from]) => ({ ref, from, ...(s.o && ref === "PouchContentRef" ? { set: HELD_LOW } : {}) })) } : {}),
     components: componentsOf(s),
     rows: { GameActorInfo: { IsRespawn: false } },
   };
@@ -340,7 +456,7 @@ export function shelfActorDecl(s: ShelfPlan): { id: string; from: string; add?: 
 /** a shelf actor's ActorInfo row's paths set over a copy of its item's row */
 export function rowOf(sh: ShopPlan, s: ShelfPlan): Record<string, unknown> {
   const r: Record<string, unknown> = {};
-  const name = s.n === undefined ? s.item : s.n;
+  const name = s.w ?? (s.tp ? pieceGameName() : s.n === undefined ? s.item : s.n);
   if (name !== null) r.ActorName = name;
   (s.h ?? sh.h).forEach((v, k) => { if (v !== null) r[HEAPS[k]] = v; });
   Object.assign(r, s.x ?? {});
@@ -365,7 +481,7 @@ export interface ShopPlan {
   /** shelf placements: [file, hash (16 hex digits), shelf, its Y where lifted, its Rotate where turned (null: none)],
    *  the game's values (9 digits), trailing nulls left out */
   readonly P: readonly (readonly [number, string, number, (number | null)?, (readonly [number, number, number] | null)?])[];
-  /** bundle boards put away: [file, hash, its Y] */
+  /** boards put away (BOARD, SOLD_OUT): [file, hash, its Y] */
   readonly B: readonly (readonly [number, string, number])[];
   /** goods lists: [its ShopParam's name (SHOP_PARAM), its places sold] */
   readonly G: readonly (readonly [string, readonly GoodsPlace[]])[];
@@ -387,11 +503,20 @@ export function shelfActorId(id: string): string {
 /** a shelf actor's game name, as Longshot names an actor() of `Shop_` actors: Shop_<the mod's word>_<its id> */
 export const shelfGameName = (word: string, id: string): string => `Shop_${word}_${shelfActorId(id)}`;
 
+/** The shelf that `name` is, by its flag, of a plan's shelves (null: none). A shelf named by itself (shelfnames.ts) has its
+ *  item told by this name when it is bought. */
+export function shelfNamed(S: readonly ShelfPlan[], word: string, name: string): string | null {
+  const at = `Shop_${word}_`;
+  const s = name.startsWith(at) ? S.find((x) => /^[a-z]+_\d+$/.test(x.id) && shelfGameName(word, x.id) === name) : undefined;
+  return s ? shelfFlag(s) : null;
+}
+
 /** How many declarations the content module makes of a plan's shops. */
 export function shopDeclarations(sh: ShopPlan | undefined | null): number {
   if (!sh) return 0;
   const files = new Set([...sh.P.map((p) => p[0]), ...sh.B.map((b) => b[0])]);
-  return sh.S.length + 2 + files.size + sh.G.length + (sh.K ? 1 : 0);
+  // (and a base for the pieces' shelves, one for each actor they would have copied: pieceShelfBase)
+  return sh.S.length + pieceBases(sh.S).length + 2 + files.size + sh.G.length + (sh.K ? 1 : 0);
 }
 
 // ---- the entry's part ----
@@ -615,7 +740,8 @@ export async function planShops(ss: SeedShops, io: ShopIO, before: ShopPlan | nu
   const harp = T.songs.length ? await row(T.songLookRow) : null;
   if (T.songs.length && !harp) throw new Error(`the shops: the game's ActorInfo has no row of ${T.songLookRow}`);
   const shelves: ShelfPlan[] = [];
-  for (const [key, index, game, item, price, flag] of ss.shelves) {
+  for (const [key, index, game, seedItem, price, flag] of ss.shelves) {
+    const piece = seedItem === TRIFORCE_ITEM, item = piece ? PIECE_FROM : seedItem;
     const shownAs = T.modelAs[item] ?? item;
     const own = await row(item);
     if (!own) throw new Error(`the shops: the game's ActorInfo has no row of ${item}`);
@@ -664,7 +790,7 @@ export async function planShops(ss: SeedShops, io: ShopIO, before: ShopPlan | nu
       id: `${key}_${index}`, item, price, flag: packFlag(flag), g: game,
       ...(lift ? { lift } : {}), ...(scale !== 1 ? { scale } : {}), ...(turn ? { turn } : {}), ...(mm ? { m: mm } : {}),
       ...(name !== item ? { n: name } : {}), ...(h.some((v, i) => v !== goron[i]) ? { h } : {}), ...(Object.keys(x).length ? { x } : {}),
-      ...(f ? { f } : {}),
+      ...(f ? { f } : {}), ...(piece ? { tp: 1 as const } : {}),
     };
     const want = [...a, ...(ownModel ? [["ModelInfoRef", item] as const] : [])];
     const same = (u: readonly (readonly [string, string])[], v: readonly (readonly [string, string])[]) =>
@@ -722,6 +848,9 @@ export async function planShops(ss: SeedShops, io: ShopIO, before: ShopPlan | nu
   for (const shop of ss.shops) {
     const sells = new Map(ss.shelves.filter(([key]) => key === shop.key).map(([key, index, game]) => [`${game}|${index}`, shelfIndex.get(`${key}_${index}`)!]));
     let found = 0;
+    // (the "sold out" boards wait for all the shop's files: the Kokiri shop's stand in another one than its shelves)
+    const spots: { at: [number, number, number]; ours: boolean }[] = [], signs: { file: string; hash: string; at: [number, number, number] }[] = [];
+    const kept = new Set<string>();
     for (const file of shop.files) {
       const bytes = await io.load(file);
       await work.wait();
@@ -747,6 +876,12 @@ export async function planShops(ss: SeedShops, io: ShopIO, before: ShopPlan | nu
         if (at && board !== undefined) at = [at[0], Math.fround(board), at[2]];
         const rot: [number, number, number] | null = was && was[2] ? [Math.fround(was[2][0]), Math.fround(was[2][1]), Math.fround(was[2][2])] : doc.three(doc.get(n, "Rotate"));
         list.push({ hash, gyaml, index, at, rot });
+        if (at && gyaml === SOLD_OUT) signs.push({ file, hash, at });
+        else if (at && gyaml.startsWith("Shop_") && !gyaml.startsWith("Shop_Board_")) spots.push({ at, ours: sells.has(`${gyaml}|${index}`) });
+        else if (KEEPER.test(gyaml)) {
+          const links = doc.get(n, "Links");
+          for (const l of links?.t === 0xc0 ? doc.array(links) : []) { const to = doc.get(l, "Dst"); if (to) kept.add(String(doc.value(to))); }
+        }
       }
       const changed: [number, number, number][] = [];
       for (const p of list) {
@@ -757,7 +892,8 @@ export async function planShops(ss: SeedShops, io: ShopIO, before: ShopPlan | nu
         let fi = F.indexOf(file);
         if (fi < 0) { fi = F.length; F.push(file); }
         const sp = shelves[s];
-        const y0 = sp.lift ? f9(p.at[1]) : null, r0 = sp.turn && p.rot ? p.rot.map(f9) as [number, number, number] : null;
+        // (a dungeon key's too: a model of ours stands higher, shelflooks.ts; the game's own is not moved)
+        const y0 = sp.lift || KEY_ITEMS.has(sp.item) ? f9(p.at[1]) : null, r0 = sp.turn && p.rot ? p.rot.map(f9) as [number, number, number] : null;
         P.push(r0 ? [fi, p.hash, s, y0, r0] : y0 !== null ? [fi, p.hash, s, y0] : [fi, p.hash, s]);
         found++;
       }
@@ -771,6 +907,20 @@ export async function planShops(ss: SeedShops, io: ShopIO, before: ShopPlan | nu
         boardsDone.add(`${file}|${p.hash}`);
         B.push([fi, p.hash, f9(at[1])]);
       }
+    }
+    for (const { file, hash, at } of signs) {
+      await work.step();
+      if (kept.has(hash)) continue;
+      // (its own shelf is the nearest: the next one can be as near as BOARD_NEAR)
+      let ours = false, least = Infinity;
+      for (const p of spots) {
+        const d = at.map((v, k) => Math.abs(v - p.at[k])), far = Math.hypot(...d);
+        if (Math.max(...d) <= BOARD_NEAR && far < least) { least = far; ours = p.ours; }
+      }
+      if (!ours) continue;
+      let fi = F.indexOf(file);
+      if (fi < 0) { fi = F.length; F.push(file); }
+      B.push([fi, hash, f9(at[1])]);
     }
     const sold = ss.shelves.filter(([key]) => key === shop.key).length;
     if (found < sold) throw new Error(`${shop.key}: the map files have ${found} of its ${sold} shelves`);
@@ -793,9 +943,10 @@ export async function heldShops(sh: ShopPlan, word: string, io: ShopIO): Promise
     // (the row the plan's patch adds, copied from the item, not the content stage's own from the actor copied: both
     //  add the key, and which applies first is the patch files' order by name; its model is the item's or the shown one's)
     const model = (s.x?.FmdbName as string | undefined) ?? (await io.row("ActorInfo", s.item))?.FmdbName;
-    if (a && p && p.BuyingPrice === s.price && a.FmdbName === model) shelves++;
+    const worn = !p || Object.entries(shelfWorn(s.item)).every(([field, v]) => p[field] === v);
+    if (a && p && p.BuyingPrice === s.price && a.FmdbName === model && worn) shelves++;
     else wrong.push(`${names[k]}: ${a ? (a.FmdbName === model ? "" : `the row's model ${String(a.FmdbName)}, not ${String(model)}; `) : "no ActorInfo row; "}` +
-      `${p ? `price ${String(p.BuyingPrice)}` : "no PouchActorInfo row"}`);
+      `${p ? `price ${String(p.BuyingPrice)}` : "no PouchActorInfo row"}${worn ? "" : `, not in his hands as ${s.item}`}`);
   }
   const listOf = async (pack: Map<string, Uint8Array>, member: string | null) => {
     const bytes = member ? pack.get(member) : undefined;
@@ -867,7 +1018,7 @@ export async function heldShops(sh: ShopPlan, word: string, io: ShopIO): Promise
  *  (float32 of the double sum: Longshot writes a JSON number as the game's float). */
 export function placed(sh: ShopPlan, p: ShopPlan["P"][number]): { y: number | null; rot: [number, number, number] | null } {
   const s = sh.S[p[2]], y0 = p[3] ?? null, r0 = p[4] ?? null;
-  const lift = shelfDisplay(s.item)?.lift ?? s.lift;
+  const lift = displayOf(s)?.lift ?? s.lift;
   const y = lift && y0 !== null ? Math.fround(y0) + lift : null;
   const rot = s.turn && r0 ? r0.map((v, k) => Math.fround(v) + s.turn![k]) as [number, number, number] : null;
   return { y, rot };
@@ -880,3 +1031,9 @@ export function goodsEntry(actor: string, flag: string, keep: Readonly<Record<st
 
 export const BOARD_DROP = BOARD_AWAY;
 export { SHOP_BASE };
+
+import { actorPath, SPECIAL_DEAL_NONE } from "./drops.ts";
+import { MOD_ID } from "./fixed.ts";
+import { HELD_LOW } from "./models.ts";
+import { modWord } from "./race.ts";
+import { PIECE_FROM, PIECE_ID, TRIFORCE_ITEM } from "./triforce.ts";

@@ -1,4 +1,5 @@
-// Placement 65's two waits on made-up words (no game data, no seed maker): `node logic/test/waits65.ts`. Each case
+// @way2-check suite=rules needs=none seconds=1 why="placement 65's two waits, as Python gave them; also in mod/test/rules66.test.ts"
+// Placement 65's two waits on made-up words (no game data, no seed maker): `node --experimental-transform-types logic/test/waits65.ts`. Each case
 // states what rando_seed.py's own door_waits and song_waits_out (Hookshot songs-off-loop 4ded3132) gave for the same
 // input, with fit_rule as Python's for words the Tracker has no letters for (each way kept, fewest words first).
 

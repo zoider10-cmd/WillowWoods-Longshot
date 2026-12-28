@@ -7,6 +7,8 @@
 // apart by ","; "-" nothing; "?" not known. "K<n>" / "B<n>" a dungeon's small keys / Boss Key (every check giving one
 // done), "T<N>" N Gold Skulltula tokens.
 
+import { EARLIER_MAP } from "./earliermap.ts";
+
 /** A rule's letter: its name and the game's items that stand for it (a bigger bag does what the small one does). */
 export const LOGIC: Record<string, { name: string; items: string[] }> = {
   DS: { name: "Deku Shield", items: ["Weapon_Shield_Deku"] },
@@ -40,7 +42,7 @@ export const LOGIC: Record<string, { name: string; items: string[] }> = {
   BF: { name: "Bolero of Fire", items: ["Item_Melody_FireBolero"] },
   GT: { name: "Goron Tunic", items: ["Armor_Adult_Goron"] },
   ZT: { name: "Zora Tunic", items: ["Armor_Adult_Zora"] },
-  BO: { name: "a bottle", items: ["Item_Bottle"] },
+  BO: { name: "an empty bottle", items: ["Item_Bottle"] },
   LE: { name: "Zelda's Letter", items: ["Item_ZeldaLetter"] },
   FO: { name: "an ocarina", items: ["Item_Ocarina_Fairy", "Item_Ocarina_Time"] },
   MG: { name: "magic", items: ["Item_MagicMeter", "Item_FairyBless_MPDouble"] },
@@ -49,10 +51,15 @@ export const LOGIC: Record<string, { name: string; items: string[] }> = {
   DF: { name: "Din's Fire", items: ["Item_DinFire"] },
   GS: { name: "Golden Scale", items: ["Item_Scale_Gold"] },
   FA: { name: "Fire Arrows", items: ["Item_Arrow_Fire"] },
+  LA: { name: "Light Arrows", items: ["Item_Arrow_Light"] },
   RL: { name: "Ruto's Letter", items: ["Item_Bottle_Letter"] },
   BC: { name: "Bombchus", items: ["Item_Bombchu"] },
 };
 export const TOKEN_ITEM = "Item_Token_Gold";
+/** The six medallions, any of which count towards a bridge by medallions ("M<n>"; bridge.ts). */
+export const MEDALLIONS = ["Item_Medal_Forest", "Item_Medal_Fire", "Item_Medal_Water", "Item_Medal_Shadow", "Item_Medal_Spirit",
+  "Item_Medal_Light"] as const;
+const medallionWords = (n: number): string => `${n} medallion${n === 1 ? "" : "s"}`;
 /** Every item the rules read, once each (what the page reads from the game). */
 export const LOGIC_ITEMS: string[] = [...new Set([...Object.values(LOGIC).flatMap((l) => l.items), TOKEN_ITEM])];
 
@@ -72,20 +79,38 @@ export const TEMPLE_SCENES = ["HavePlayedEvent.Dm_Awake_Forest", "HavePlayedEven
 export interface Have {
   count(item: string): number;
   keys(dungeon: string, boss: boolean): { got: number; all: number };
+  /** Ruto's Letter held, not shown yet, and King Zora can be reached: he makes a bottle of it (words only, bug 902) */
+  letterBottle?: boolean;
+  /** Shuffle bosses: a temple's own boss may be fought behind another door, so a wait for the story names him, not the temple */
+  bossesMoved?: boolean;
+  /** Key rings: a dungeon's small keys are one thing, its key ring, and are called so */
+  keyRings?: boolean;
 }
+/** What a missing bottle is called then (the owner's words, 2026-12-25). It is still missing: a check is not in logic by it. */
+const LETTER_BOTTLE = "an empty bottle (show Ruto's Letter to King Zora)";
 
 /** One way of a rule: held, or what it lacks, by name. */
 export function wayHeld(way: string, have: Have): { held: boolean; missing: string[] } {
+  const missing = lacks(way.split(","), have);
+  return { held: missing.length === 0, missing };
+}
+function lacks(words: readonly string[], have: Have): string[] {
   const missing: string[] = [];
-  for (const word of way.split(",")) {
+  for (const word of words) {
     if (!word || word === "-") continue;
+    // (an item's word first: nearly every word is one, and no other kind of word is an item's)
+    const item = LOGIC[word];
+    if (item) {
+      if (!item.items.some((i) => have.count(i) > 0)) missing.push(word === "BO" && have.letterBottle ? LETTER_BOTTLE : item.name);
+      continue;
+    }
     const key = /^([KB])(\d+)$/.exec(word);
     if (key) {
       const n = Number(key[2]), boss = key[1] === "B", d = KEY_DUNGEONS[n];
       const k = d ? have.keys(d, boss) : { got: 0, all: 1 };
       if (k.all > 0 && k.got >= k.all) continue;
       if (!d || k.all === 0) continue;   // (no check gives it in this seed: nothing to wait for, as the menu's)
-      missing.push(`${KEY_NAMES[n]} ${boss ? "Boss Key" : `small keys (${k.got} of ${k.all})`}`);
+      missing.push(`${KEY_NAMES[n]} ${boss ? "Boss Key" : have.keyRings ? "key ring" : `small key${k.all === 1 ? "" : "s"} (${k.got} of ${k.all})`}`);
       continue;
     }
     const tokens = /^T(\d+)$/.exec(word);
@@ -95,11 +120,50 @@ export function wayHeld(way: string, have: Have): { held: boolean; missing: stri
       missing.push(`${want} Gold Skulltula tokens`);
       continue;
     }
-    const item = LOGIC[word];
-    if (item && item.items.some((i) => have.count(i) > 0)) continue;
-    missing.push(item ? item.name : "an item this page does not know");
+    const medals = /^M(\d)$/.exec(word);
+    if (medals) {
+      const want = Number(medals[1]);
+      if (MEDALLIONS.filter((m) => have.count(m) > 0).length < want) missing.push(medallionWords(want));
+      continue;
+    }
+    missing.push("an item this page does not know");
   }
-  return { held: missing.length === 0, missing };
+  return missing;
+}
+
+/** An item's name, and the names of its own earlier steps: what stands for it stands for each of them (the Longshot for the
+ *  Hookshot, the Golden Gauntlets for the Silver and the Bracelet). */
+const EARLIER = new Map(Object.values(LOGIC).map((l) => [l.name,
+  Object.values(LOGIC).filter((e) => e.items.length > l.items.length && l.items.every((i) => e.items.includes(i))).map((e) => e.name)] as const)
+  .filter(([, e]) => e.length));
+/** Names less those an item among them already says, being its earlier steps (bug 1106: "Longshot, Hookshot"). */
+function once(names: string[]): string[] {
+  if (!names.some((n) => EARLIER.has(n))) return names;   // (the common case, asked of every way)
+  const said = new Set(names.flatMap((n) => EARLIER.get(n) ?? []));
+  return said.size ? names.filter((n) => !said.has(n)) : names;
+}
+
+/** What a nearest way lacks: its items, each said once (`once`), and its words by its parts (wayParts); null: the items. */
+interface Near { names: string[]; text: (() => string) | null }
+/** The nearest ways with each thing said once: a way may ask for the same as another and more, or for a later step where
+ *  the other takes the item itself; that is no other choice. One without words of its own is left out where another such
+ *  has its very items: many ways differ only in what Link holds. */
+function leastWays(ways: readonly Near[]): Near[] {
+  const plain = new Set<string>(), kept: Near[] = [], sets = new Map<string, string[]>();
+  for (const w of ways) {
+    const key = w.names.join();
+    if (!w.text) { if (plain.has(key)) continue; plain.add(key); }
+    kept.push(w);
+    sets.set(key, w.names);
+  }
+  // (all lack as many things: only an item with earlier steps among them makes one way say another's)
+  if (sets.size < 2 || !kept.some((w) => w.names.some((n) => EARLIER.has(n)))) return kept;
+  const all = [...sets], more = new Set<string>();
+  for (const [key, names] of all) {
+    const says = new Set(names.flatMap((n) => [n, ...EARLIER.get(n) ?? []]));
+    if (all.some(([k, o]) => k !== key && o.every((v) => says.has(v)) && (o.length < names.length || o.some((v) => !names.includes(v))))) more.add(key);
+  }
+  return more.size ? kept.filter((w) => !more.has(w.names.join())) : kept;
 }
 
 /** The nearest ways' lacks in words: one way, its items; ways of one item each, "one of A, B or C"; else "; or ". */
@@ -115,12 +179,32 @@ export function missingWords(ways: readonly string[]): string {
   return "one of " + words;
 }
 
-/** The temples of `wait` not done, in words ("the Forest, Fire and Water Temples"); "" none. */
-export function afterWords(wait: readonly string[], done: ReadonlySet<string>): string {
-  const left = STORY_TEMPLES.filter((t) => wait.includes(t) && !done.has(t)).map((t) => t.replace("Temple", ""));
-  if (left.length === 0) return "";
-  const list = left.length === 1 ? left[0] : left.slice(0, -1).join(", ") + " and " + left[left.length - 1];
-  return `the ${list} ${left.length === 1 ? "Temple" : "Temples"}`;
+/** What the tracker says of a check that waits for the story, all of it here (bugs 1115 and 1116: these words are the
+ *  owner's to choose). Kakariko's windmill holds one chest in each of the village's two adult maps; `earlierMap` is the
+ *  first map's, with its ten pots, gone for good once the rain has come (bugs 1115 and 1226). */
+export const STORY_WORDS = {
+  rainChest: "Only in the rain after the Nocturne scene",
+  earlierMap: "Gone for good (the village has changed)",
+  /** One temple of the story, by its short name ("Forest"), and more of them */
+  temple: (name: string): string => `the ${name} Temple`,
+  temples: (names: readonly string[]): string => `the ${names.slice(0, -1).join(", ")} and ${names[names.length - 1]} Temples`,
+  /** The same with Shuffle bosses on, by the bosses' names (the owner, 2026-12-26) */
+  boss: (name: string): string => `${name} is beaten`,
+  bosses: (names: readonly string[]): string => `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]} are beaten`,
+};
+/** The boss whose ending each story temple's scene follows, in STORY_TEMPLES' order. */
+const STORY_BOSSES = ["Phantom Ganon", "Volvagia", "Morpha", "Bongo Bongo", "Twinrova"];
+
+/** The temples of `wait` not done, in words ("the Forest, Fire and Water Temples"; `bossesMoved`, "Phantom Ganon is beaten"); "" none. */
+export function afterWords(wait: readonly string[], done: ReadonlySet<string>, bossesMoved = false): string {
+  const temples = STORY_TEMPLES.filter((t) => wait.includes(t) && !done.has(t));
+  if (temples.length === 0) return "";
+  if (bossesMoved) {
+    const names = temples.map((t) => STORY_BOSSES[STORY_TEMPLES.indexOf(t)]);
+    return names.length === 1 ? STORY_WORDS.boss(names[0]) : STORY_WORDS.bosses(names);
+  }
+  const left = temples.map((t) => t.replace("Temple", ""));
+  return left.length === 1 ? STORY_WORDS.temple(left[0]) : STORY_WORDS.temples(left);
 }
 
 /** What a check not in logic is waiting for: `words` the nearest ways' lacks; `has` what every way asks for that Link
@@ -128,12 +212,15 @@ export function afterWords(wait: readonly string[], done: ReadonlySet<string>): 
 export type Logic = { state: "in" | "after" | "out" | "unknown"; words: string; has?: string[] };
 
 /** A word of a rule in the player's words ("Fairy Slingshot", "10 Gold Skulltula tokens", "the Fire Temple's Boss Key") */
-export function wordName(word: string): string {
+export function wordName(word: string, keyRings = false): string {
+  if (LOGIC[word]) return LOGIC[word].name;
   const key = /^([KB])(\d+)$/.exec(word);
-  if (key) return `${KEY_NAMES[Number(key[2])] ?? "a dungeon's"} ${key[1] === "B" ? "Boss Key" : "small keys"}`;
+  if (key) return `${KEY_NAMES[Number(key[2])] ?? "a dungeon's"} ${key[1] === "B" ? "Boss Key" : keyRings ? "key ring" : "small keys"}`;
   const tokens = /^T(\d+)$/.exec(word);
   if (tokens) return `${tokens[1]} Gold Skulltula tokens`;
-  return LOGIC[word]?.name ?? "an item this page does not know";
+  const medals = /^M(\d)$/.exec(word);
+  if (medals) return medallionWords(Number(medals[1]));
+  return "an item this page does not know";
 }
 
 /** The words every way of a rule has ("" and "-" none) */
@@ -172,6 +259,12 @@ export function withSongs(rule: string, songs: readonly string[] | undefined): s
   }).join("/");
 }
 
+/** A rule with the medallions Ganon's bridge asks for, in every way of it (checks.ts, from check_after.txt's "M<n>") */
+export function withMedallions(rule: string, word: string): string {
+  if (!rule || rule.startsWith("?")) return rule;
+  return rule.split("/").map((way) => [...way.split(",").filter((x) => x && x !== "-"), word].join(",")).join("/");
+}
+
 /** Group related missing items for readability only. The same items can
  *  also be required by the room itself or by a shuffled entrance. */
 export const PARTS: readonly { label: string; sign: readonly string[]; codes: readonly string[] }[] = [
@@ -180,7 +273,7 @@ export const PARTS: readonly { label: string; sign: readonly string[]; codes: re
 ];
 /** A way's words and parts, kept (the same few hundred ways asked again each time what is held changes) */
 const WAY_SPLIT = new Map<string, { words: string[]; parts: (typeof PARTS)[number][] }>();
-function wayParts(way: string, have: Have): { missing: string[]; text: () => string; about: boolean } {
+function wayParts(way: string, have: Have): { missing: string[]; text: (() => string) | null; about: boolean } {
   let split = WAY_SPLIT.get(way);
   if (!split) {
     const ws = way.split(",").filter((w) => w && w !== "-");
@@ -189,15 +282,15 @@ function wayParts(way: string, have: Have): { missing: string[]; text: () => str
   }
   const { words, parts } = split;
   // (a way held whole is held, parts or none: the common case, one wayHeld; the words made only for the nearest ways)
-  const whole = wayHeld(way, have).missing;
-  if (!parts.length || !whole.length) return { missing: whole, text: () => whole.join(", "), about: false };
+  const whole = lacks(words, have);
+  if (!parts.length || !whole.length) return { missing: whole, text: null, about: false };
   // Groups only explain the rule. An item may be needed inside a room
   // even when a different route reaches its door. The maker lists alternatives.
   const text = (): string => {
     const inPart = (w: string): (typeof PARTS)[number] | undefined => parts.find((p) => p.codes.includes(w));
     const plain = wayHeld(words.filter((w) => !inPart(w)).join(","), have).missing;
     const groups = parts.map((p) => ({ p, miss: wayHeld(words.filter((w) => inPart(w) === p).join(","), have).missing })).filter((g) => g.miss.length);
-    return [plain.join(", "), ...groups.map((g) => `${g.p.label}: ${g.miss.join(", ")}`)].filter(Boolean).join("; ");
+    return [once(plain).join(", "), ...groups.map((g) => `${g.p.label}: ${once(g.miss).join(", ")}`)].filter(Boolean).join("; ");
   };
   return { missing: whole, text, about: true };
 }
@@ -207,39 +300,39 @@ function wayParts(way: string, have: Have): { missing: string[]; text: () => str
 export function inLogic(rule: string | undefined, after: readonly string[] | undefined, have: Have,
                         templesDone: ReadonlySet<string>, folder?: string, id?: string, nocturnePlayed?: boolean | null): Logic {
   if (!rule || rule.startsWith("?")) return { state: "unknown", words: "" };
-  // Bug 131. The normal and rainy adult maps have distinct windmill chests.
-  // A shuffled Nocturne in the pouch says nothing about which map is present.
+  // Bug 131. The village's two adult maps have distinct windmill chests and pots. The later (rainy) map is there once the Forest,
+  // Fire and Water Temples are complete, and stays: the Nocturne and the Shadow Temple change nothing about it.
+  // (nocturnePlayed: null while the save's flags cannot be read; nothing is said then)
   if (folder === "KakarikoVillage" && nocturnePlayed != null) {
-    const cleared = templesDone.has("ShadowTemple");
-    const rain = nocturnePlayed && !cleared;
-    if (id === "b588e3f93990af69" && !rain) return { state: "out", words: cleared
-      ? "The rain ended when the Shadow Temple was cleared" : "Only in the rain after the Nocturne scene" };
-    if (id === "a58e4896b72a2f2a" && rain) return { state: "out", words: "Returns after the Shadow Temple is cleared" };
+    const rain = ["ForestTemple", "FireTemple", "WaterTemple"].every((d) => templesDone.has(d));
+    if (id === "b588e3f93990af69" && !rain) return { state: "out", words: STORY_WORDS.rainChest };
+    if (rain && id !== undefined && EARLIER_MAP.includes(id)) return { state: "out", words: STORY_WORDS.earlierMap };
   }
   let best = -1;
-  let nearest: string[] = [];
-  let nearWays: (() => string)[] = [];
+  let nearest: Near[] = [];
   let about = false;
   for (const way of rule.split("/")) {
     const w = wayParts(way, have);
     if (w.missing.length === 0) {
-      const waits = afterWords(after ?? [], templesDone);
+      const waits = afterWords(after ?? [], templesDone, have.bossesMoved);
       return waits ? { state: "after", words: `In logic after ${waits}` } : { state: "in", words: "In logic" };
     }
     const n = w.missing.length;
-    if (best < 0 || n < best) { best = n; nearest = []; nearWays = []; about = false; }
-    if (n === best) { nearest.push(w.missing.join(", ")); nearWays.push(w.text); about = about || w.about; }
+    if (best < 0 || n < best) { best = n; nearest = []; about = false; }
+    if (n === best) { nearest.push({ names: w.missing, text: w.text }); about = about || w.about; }
   }
-  const texts = nearWays.map((t) => t());
-  const has = commonWords(rule).filter((w) => wayHeld(w, have).held).map(wordName);
+  const least = leastWays(nearest.map((w) => ({ names: once(w.names), text: w.text })));
+  const texts = least.map((w) => w.text?.() ?? w.names.join(", "));
+  const has = once(commonWords(rule).filter((w) => wayHeld(w, have).held).map((w) => wordName(w, have.keyRings)));
   const extra = has.length ? { has } : {};
   // (one nearest way: said by its parts; more: what every nearest way lacks said once, before the choice: "Fairy
   //  Slingshot, an ocarina, and one of Bomb Bag or Zelda's Letter", not each way whole)
   if (new Set(texts).size === 1) return { state: "out", words: `Still asked for${about ? " (about)" : ""}: ${texts[0]}`, ...extra };
-  const parts = [...new Set(nearest)].map((x) => x.split(", "));
+  const told = least.map((w) => w.names.join(", "));
+  const parts = [...new Set(told)].map((x) => x.split(", "));
   const shared = parts.length > 1 ? parts[0].filter((x) => parts.every((p) => p.includes(x))) : [];
   const words = shared.length
     ? `${shared.join(", ")}, and ${missingWords(parts.map((p) => p.filter((x) => !shared.includes(x)).join(", ")))}`
-    : missingWords(nearest);
+    : missingWords(told);
   return { state: "out", words: `Still asked for${about ? " (about)" : ""}: ${words}`, ...extra };
 }

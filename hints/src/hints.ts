@@ -10,14 +10,16 @@
 import { PyRandom } from "../../rng/random.ts";
 import { pyD } from "../../streams/util.ts";
 import { cmpStr, FS, PyMap } from "../../logic/src/py.ts";
-import type { Spot } from "../../logic/src/needs.ts";
+import { giftHash, type Spot } from "../../logic/src/needs.ts";
 import type { Consts } from "./consts.ts";
+import { SELLS_TO } from "../../logic/src/twomaps.ts";
+import { inRanch } from "./ranch.ts";
 
 export type Pos = readonly number[];
 /** an area's named part: [its place (x, y, z), how far it reaches, its name] (sub_areas' tuples, in Python's walk order) */
 export type Part = [Pos, number, string];
 /** a check as the hints see it: [its area (or "<folder>/<part>"), its item (a key away from its dungeon "<key>@<dungeon>"), moved] */
-export type Held = [string, string, boolean];
+export type Held = [string, string, boolean, string?];   // (the last: the check itself, in Truth alone)
 
 export type Hint =
   | { kind: "item"; item: string; area: string }
@@ -126,13 +128,21 @@ export function hintText(C: Consts, h: Hint, progressive = false, keyrings = fal
 
 // ---- the list of every check ----
 
+/** How far a place lies from a named part of its map; null: outside it. The ranch is all its walls hold, and the box the
+ *  map has at its tower (bug 705). */
+export function partAway([mid, reach, words]: Part, pos: Pos): number | null {
+  if (words === "LonLonRanch" && inRanch(pos[0], pos[2])) return 0;
+  const d = hypot(pos[0] - mid[0], pos[2] - mid[2]);
+  return d < reach ? d : null;
+}
+
 /** hint_part(area, pos, parts) (10902): "<area>/<part>" when the place is in a part of HINT_PARTS */
 export function hintPart(C: Consts, area: string, pos: Pos | null | undefined, parts: readonly Part[]): string {
   if (!pos || pos.length !== 3) return area;
   let best: [number, string] | null = null;
-  for (const [p, reach, words] of parts) {
-    const d = hypot(pos[0] - p[0], pos[2] - p[2]);
-    if (!(d < reach)) continue;
+  for (const part of parts) {
+    const d = partAway(part, pos), words = part[2];
+    if (d === null) continue;
     if (best === null || d < best[0] || (d === best[0] && cmpStr(words, best[1]) < 0)) best = [d, words];
   }
   return best !== null && C.map("HINT_PARTS").has(best[1]) ? `${area}/${best[1]}` : area;
@@ -147,7 +157,7 @@ export function hintKey(C: Consts, item: string, area: string, owner: string | u
 export function giftPlace(C: Consts, key: string): [string, Pos] {
   for (const name of ["SCRUB_PLACES_SWAPPED", "GIFT_PLACES_61", "GIFT_PLACES"]) {
     const m = C.map<[string, Pos]>(name);
-    if (m.has(key)) return m.get(key)!;
+    if (m.has(key)) return [SELLS_TO.get(key) ?? m.get(key)![0], m.get(key)![1]];
   }
   return ["", []];
 }
@@ -166,6 +176,17 @@ export interface HeldInput {
   gifts: PyMap<[string, string]>;              // a gift's hash -> [its key, its area] (the shelves too), in main's order
   shelfPlace: PyMap<Pos>;                      // a shop shelf's place (its Shop's)
   subAreas: Map<string, Part[]>;               // an area's named parts
+  had?: (h: string, area: string) => string;   // where a check is had, of the area it is listed under (bossesHad)
+}
+
+/** Where a moved boss's check is had: the dungeon whose boss door leads to him, for what he hands over in his room (his
+ *  Heart Container, a temple's reward), which every list of the seed keeps under his own dungeon (bug 720). A child's
+ *  stone is handed over outside, where his own blue light leads: its area is another, and stays. `fights`: a boss room's
+ *  dungeon -> the dungeon whose boss is fought there; `bosses`: a Heart Container's hash -> its boss's dungeon. */
+export function bossesHad(C: Consts, fights: ReadonlyMap<string, string>, bosses: ReadonlyMap<string, string>): (h: string, area: string) => string {
+  const room = new Map([...fights].map(([at, boss]) => [boss, at])), of = new Map(bosses);
+  for (const [d, [reward]] of C.map<[string, string]>("BOSS_HEARTS")) of.set(giftHash(reward), d);
+  return (h, area) => (of.get(h) === area ? room.get(area) ?? area : area);
 }
 
 /** main 15808-15825: [(area or "<folder>/<part>", item, moved)] of every check, the pots too */
@@ -186,10 +207,12 @@ export function heldOf(C: Consts, x: HeldInput, required?: ReadonlySet<string>, 
     const s = x.spots.get(h);
     return s && typeof s[5] !== "string" ? (s[5] as Pos) : [];
   };
-  return checks.map(([h, area, item, moved]) => {
+  return checks.map(([h, listed, item, moved]) => {
+    const area = x.had ? x.had(h, listed) : listed;
     const part = hintPart(C, area, checkPos(h), parts(area));
     if (required?.has(h)) hero?.add(part);
-    return [part, hintKey(C, item, area, x.owners.get(h)), moved];
+    const key = hintKey(C, item, area, x.owners.get(h));
+    return x.had ? [part, key, moved, h] : [part, key, moved];
   });
 }
 
@@ -209,11 +232,45 @@ export interface Chosen {
   hint: Hint;
 }
 
-/** choose_hints(rng, held, gating, labels, ...) (10954): each hint said by `each` of the stones' labels */
+/** What the ending itself asks for, beside the items every rule asks for (`gating`): the shuffled items by name, and the
+ *  dungeons whose own small keys and Boss Key lie on the way to it. An area that holds one of them is never foolish. */
+export interface Ending { items: FS; keysOf: FS }
+/** The ending of a seed's settings. Ganon: his castle and his Boss Key, the Light Arrows, and with a bridge that counts
+ *  medallions (`medallions`: how many; adult Link has the Light Medallion) those the dungeons' endings trade. Triforce
+ *  Hunt: the pieces, which count in every seed (HINT_GOAL), and the same medallions, as pieces may lie behind that
+ *  bridge. The story waits for the temples' bosses either way (STORY_TEMPLES), so a temple's
+ *  own keys are on the way. Checked against the second judge's own ending: tools/foolish_check.mjs. */
+export function endingAsks(C: Consts, hunt: boolean, medallions: number): Ending {
+  const temples = C.list<string>("STORY_TEMPLES");
+  const medals = medallions > 1 ? C.list<string>("REWARD_ITEMS").filter((i) => i.startsWith("Item_Medal_")) : [];
+  if (hunt) return { items: new FS(medals), keysOf: new FS(temples) };
+  return { items: new FS(["Item_Arrow_Light", ...medals]), keysOf: new FS([...temples, "InsideGanonCastle"]) };
+}
+
+/** The same checks as `held`, in its order, each where it is had in this seed (heldOf's `had`), and the hero's areas so.
+ *  `without`: whether the seed can still be finished with these areas left out, all of them (withoutAreas; asked of few). */
+export interface Truth { held: readonly Held[]; hero?: ReadonlySet<string>; without?: (areas: readonly string[]) => boolean }
+/** `without` by the maker's own rules (place.ts finishesWithout, `ends`; null: they cannot say, and then no dungeon with
+ *  a boss is left out): none of the areas' shuffled checks is taken, nor one had from inside them alone (`inside`: such a
+ *  check -> its dungeon), and the bosses behind their boss doors are never beaten, so nothing that waits for those comes
+ *  either. `fights`: a boss room's dungeon -> the dungeon whose boss is fought there. */
+export function withoutAreas(C: Consts, held: readonly Held[], fights: ReadonlyMap<string, string>, inside: ReadonlyMap<string, string>,
+                             ends: ((never: ReadonlySet<string>, unbeaten: ReadonlySet<string>) => boolean) | null): (areas: readonly string[]) => boolean {
+  const BOSSES = C.map("BOSS_HEARTS");
+  return (areas) => {
+    const bosses = new Set(areas.filter((a) => BOSSES.has(a)).map((a) => fights.get(a) ?? a)), out = new Set(areas);
+    const never = new Set(held.flatMap(([a, , moved, h]) => (moved && h !== undefined && (out.has(a.split("/")[0]) || out.has(inside.get(h) ?? "")) ? [h] : [])));
+    return ends ? ends(never, bosses) : bosses.size === 0;
+  };
+}
+
+/** choose_hints(rng, held, gating, labels, ...) (10954): each hint said by `each` of the stones' labels. `truth`: the
+ *  hints are chosen as without it, and only then the untrue ones are put right (below). */
 export function chooseHints(C: Consts, rng: PyRandom, held: readonly Held[], gating: FS, labels: readonly string[],
                             progressive = false, foolish = C.num("HINT_FOOLISH"), way = C.num("HINT_WAY"),
-                            each = C.num("HINT_STONES"), hero?: ReadonlySet<string>): Chosen[] {
-  const NEVER = C.fs("HINT_NEVER"), GOAL = C.fs("HINT_GOAL"), TOKEN = C.str("TOKEN"), MANY = C.num("HINT_MANY");
+                            each = C.num("HINT_STONES"), hero?: ReadonlySet<string>,
+                            ending: Ending = { items: new FS([]), keysOf: new FS([]) }, truth?: Truth): Chosen[] {
+  const NEVER = C.fs("HINT_NEVER"), GOAL = C.fs("HINT_GOAL"), KEYS = C.list<string>("HINT_KEYS"), TOKEN = C.str("TOKEN"), MANY = C.num("HINT_MANY");
   const ls = [...labels].sort(cmpStr);
   const count = Math.floor(ls.length / each);
   const folder = (area: string): string => area.split("/")[0];
@@ -223,9 +280,13 @@ export function chooseHints(C: Consts, rng: PyRandom, held: readonly Held[], gat
   for (const [, item] of hs) if (gating.has(item)) copies.set(item, (copies.get(item) ?? 0) + 1);
   const few = new Set([...copies].filter(([, n]) => n < MANY).map(([item]) => item));
   const gated = [...new Set(hs.filter(([area, item]) => hero ? hero.has(area) : few.has(item)).map(([area]) => area))].sort(cmpStr);
-  const marks = new Set(hs.filter(([, item]) => gating.has(item) || item === "Item_Ocarina_Time" || item === TOKEN || GOAL.has(item) || item.includes("@"))
-    .map(([area]) => folder(area)));
-  const empty = folders.filter((f) => !marks.has(f));
+  // (what the ending asks for, only where the seed put it: unmoved it is where every player knows it to be, and the
+  //  Market of an unshuffled Zelda's gift may be foolish. A key named alone lies in its own dungeon, hintKey)
+  const asked = (area: string, item: string): boolean => ending.items.has(item) || (KEYS.includes(item) && ending.keysOf.has(folder(area)));
+  const marked = ([area, item, moved]: Held): boolean => gating.has(item) || item === "Item_Ocarina_Time" || item === TOKEN || GOAL.has(item) || item.includes("@") ||
+    (moved && asked(area, item));
+  const marks = new Set(hs.filter(marked).map(([area]) => folder(area)));
+  let empty = folders.filter((f) => !marks.has(f));
   const ways = rng.sample(gated, Math.min(way, gated.length, count));
   const fools = rng.sample(empty, Math.min(foolish, empty.length, count - ways.length));
   // (sorted {(item, area)}: tuples, element by element)
@@ -255,7 +316,61 @@ export function chooseHints(C: Consts, rng: PyRandom, held: readonly Held[], gat
     ...fools.map((area): Hint => ({ kind: "foolish", area })),
   ];
   rng.shuffle(ls);
+  if (truth) putRight();
   return ls.slice(0, hints.length * each).map((label, k) => ({ label, hint: hints[Math.floor(k / each)] }));
+
+  // What was chosen by the lists is put right by the seed: an item's area is where it is had; an area that is not on the
+  // hero's way, or not foolish, gives its place to one that is and that no stone says yet; with none left its stones say
+  // one of the others' hints too (of its kind, else a hero's area), so no item is hinted that was not before. Every other
+  // hint stays as it was, with its stones, and a seed where all are true is not touched. An upgrade counts whatever its
+  // tier: the first of a family found is the family's first (progressive), so a Big Bomb Bag is the Bomb Bag to whoever
+  // looks there first (bug 725), though no seed asks for it there.
+  function putRight(): void {
+    const at = truth!.held.filter((_, i) => !NEVER.has(folder(held[i][0])));
+    const family = new Set(progressive ? C.list<string[]>("SHELF_FAMILIES").filter((f) => f.some((i) => gating.has(i))).flat() : []);
+    const holds = new Set(at.filter((x) => marked(x) || (x[2] && family.has(x[1]))).map(([area]) => folder(area)));
+    empty = folders.filter((f) => !holds.has(f));
+    // (nor is an area foolish that the ending cannot do without, though nothing lies there: a boss who must be beaten. Asked
+    //  with every area a stone calls so already, for whoever believes them all: of five temples a bridge of four medallions
+    //  can spare any one, not two)
+    const fools: string[] = [];
+    const fool = (area: string): boolean => {
+      if (fools.includes(area)) return true;
+      if (holds.has(area) || !(truth!.without?.([...fools, area]) ?? true)) return false;
+      fools.push(area);
+      return true;
+    };
+    const heroes = new Set(at.filter(([area, item]) => (truth!.hero ? truth!.hero.has(area) : few.has(item))).map(([area]) => area));
+    const now = (item: string, area: string): string => {
+      const here = hs.flatMap(([a, i, moved], k) => (moved && i === item && a === area ? [at[k][0]] : [])).sort(cmpStr);
+      return here.includes(area) ? area : here[0];
+    };
+    const wrong = hints.map((h) => (h.kind === "way" ? !heroes.has(h.area) : h.kind === "foolish" && !fool(h.area)));
+    const saidOf = (kind: string): Set<string> => new Set(hints.filter((h, k) => h.kind === kind && !wrong[k]).map((h) => h.area));
+    const spare = (kind: string, all: Iterable<string>): string | undefined => {
+      const said = saidOf(kind), left = [...new Set(all)].filter((a) => !said.has(a)).sort(cmpStr);
+      while (left.length) {
+        const area = rng.sample(left, 1)[0];
+        if (kind !== "foolish" || fool(area)) return area;
+        left.splice(left.indexOf(area), 1);
+      }
+      return undefined;
+    };
+    hints.forEach((h, k) => { if (h.kind === "item") hints[k] = { ...h, area: now(h.item, h.area) }; });
+    hints.forEach((h, k) => {
+      if (h.kind === "item" || !wrong[k]) return;
+      // (a hero's area that was his for a moved boss: the one behind whose door he is, when no stone says it yet)
+      const his = h.kind === "way" ? at.flatMap(([a], i) => (hs[i][0] === h.area && a !== h.area && heroes.has(a) ? [a] : [])) : [];
+      const area = (his.length ? spare("way", his) : undefined) ?? spare(h.kind, h.kind === "way" ? heroes : empty);
+      const right = hints.filter((_, i) => !wrong[i]);
+      const others = [right.filter((o) => o.kind === h.kind), right.filter((o) => o.kind === "way"), right].find((o) => o.length);
+      if (area !== undefined) hints[k] = { kind: h.kind, area };
+      else if (others) hints[k] = rng.sample(others, 1)[0];
+      else return;
+      wrong[k] = false;
+    });
+    if (wrong.some(Boolean)) hints.length = 0;   // (not one true hint in the whole seed: no stone speaks)
+  }
 }
 
 /** main's call (15834): choose_hints(random.Random("hints:%d" % draw), held, PROGRESSION - start_held(a.start), labels,

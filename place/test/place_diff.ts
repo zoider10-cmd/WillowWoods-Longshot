@@ -1,6 +1,7 @@
+// @way2-check suite=manual needs=dumps why="history: the port's proof against the frozen Python seed maker, which stopped being the reference at placement 65 (dumps: place/tools/export_place.py)"
 // Check the fill (src/place.ts) and its preparation (src/prep.ts) against Python's, seed by seed, in Node:
 //
-//   node place/test/place_diff.ts <consts.json> <frozen tools/rando> <dump.json>...
+//   node --experimental-transform-types place/test/place_diff.ts <consts.json> <frozen tools/rando> <dump.json>...
 //
 // The dumps are place/tools/export_place.py's; the check itself is check.ts's. Exit 1 on any difference.
 

@@ -9,6 +9,7 @@
 
 import { FS, PyMap, cmpStr, type Rec } from "../../logic/src/py.ts";
 import { checkAges, type Spot, type UserPoint, type UserRule } from "../../logic/src/needs.ts";
+import { ONE_AGE } from "../../logic/src/twomaps.ts";
 import { placeStays } from "../../place/src/place.ts";
 import { Consts } from "../../hints/src/consts.ts";
 import { checkLine, checkName, checkRows, giftKeys, type About, type CheckIn, type Exit } from "../../hints/src/files.ts";
@@ -105,12 +106,20 @@ export function userNames(lines: Iterable<string>): Map<string, string> {
   return out;
 }
 
+/** The owner's lines (check_rules.txt) by their checks' own ids: a name shown changes with the list it stands in, and a
+ *  line not found was left out without a word (bug 945). tools/owner_lines_check.mjs holds the names and the ids together. */
+const OWNER_IDS = new Map([["Kakariko Village", "Piece of Heart", "f8c7601da7dd887e"], ["Goron City", "Chest (green rupee)", "7f1dd488b05f0bf6"],
+  ["Goron City", "Chest (purple rupee) #1", "97e2ec1944316626"]].map(([area, name, h]) => [userRuleKey(area, name), h]));
+
+/** the check a line names by its id, whatever the list shows: "#<16 hex>", or one of the owner's; undefined: by its name */
+export const ruleId = (r: UserLine): string | undefined =>
+  /^#([0-9a-fA-F]{16})$/.exec(r.name)?.[1].toLowerCase() ?? OWNER_IDS.get(userRuleKey(r.area, r.name));
+
 /** user_rules_found(rules, names) (903): [{a check's hash: its lines, in the files' order}, the lines found nowhere] */
 export function userRulesFound(rules: UserLine[], names: Map<string, string>): [PyMap<UserLine[]>, string[]] {
   const found = new PyMap<UserLine[]>(), lost: string[] = [];
   for (const r of rules) {
-    const m = /^#([0-9a-fA-F]{16})$/.exec(r.name);
-    const h = m ? m[1].toLowerCase() : names.get(userRuleKey(r.area, r.name));
+    const h = ruleId(r) ?? names.get(userRuleKey(r.area, r.name));
     if (h === undefined) lost.push(r.line);
     else (found.get(h) ?? found.set(h, []).get(h)!).push(r);
   }
@@ -128,7 +137,7 @@ export interface NameFacts {
 /** list_names(ties) (14494): {user_rule_key: a check's hash} of the checks list this seed will write. mapsMode: a.maps */
 export function listNamesWith(C: Consts, at: UserPoint, x: NameFacts, mapsMode: number, ties: Set<string | null>): Map<string, string> {
   const named = new PyMap<Spot>([...at.spots].map(([h, s]) => [h, [...s] as Spot]));
-  const { bossTags, smallTags } = at.itemsAsPlaced(named);
+  const { bossTags, smallTags, wasThere } = at.itemsAsPlaced(named);
   const loose = (mapsMode === 1 ? C.fs("MAPS_LOOSE") : new FS([])).or([...bossTags.values()]).or([...smallTags.values()]);
   const pool = new Set(placeStays(named as unknown as Parameters<typeof placeStays>[0], x.which, x.keysMode, loose, C.list<string>("DUNGEON_ITEMS"))[0]);
   const CHEST_AGES = C.map<string>("CHEST_AGES"), AGES_FIXED = C.map<string>("AGES_FIXED"), AGE_NEVER = C.fs("AGE_NEVER");
@@ -143,16 +152,16 @@ export function listNamesWith(C: Consts, at: UserPoint, x: NameFacts, mapsMode: 
   const chests: CheckIn[] = [];
   for (const [h, s] of at.spots) {
     if (!pool.has(h) || at.gifts.has(h) || AGE_NEVER.has(h)) continue;
-    const item = h === at.magicChest ? C.str("MAGIC_JUNK") : named.get(h)![1].split("@")[0];
+    const item = h === at.magicChest ? C.str("MAGIC_JUNK") : wasThere.get(h) ?? named.get(h)![1].split("@")[0];
     chests.push(row(s[0], s[5] as Pos, CHEST_AGES.get(h) || checkAges(mapsOf(h)), [name("Chest", h, s[0], s[5] as Pos, item), h]));
   }
   const skulls: CheckIn[] = [];
   const mine = x.skulltulas ? [...x.skulls].filter(([, s]) => x.skulltulas === 3 || s[3] === (x.skulltulas === 1)).map(([h]) => h) : [];
   for (const h of mine.filter((k) => x.skulls.get(k)![2])) {
     const s = x.skulls.get(h)!;
-    skulls.push(row(s[0], s[1], AGES_FIXED.get(h) ?? checkAges(mapsOf(h)), [name("Gold Skulltula", h, s[0], s[1]), h]));
+    skulls.push(row(s[0], s[1], AGES_FIXED.get(h) ?? ONE_AGE.get(h) ?? checkAges(mapsOf(h)), [name("Gold Skulltula", h, s[0], s[1]), h]));
   }
-  for (const [h, p] of x.pots) skulls.push(row(p[0], p[1], checkAges(mapsOf(h)), ["Pot", h]));
+  for (const [h, p] of x.pots) skulls.push(row(p[0], p[1], ONE_AGE.get(h) ?? checkAges(mapsOf(h)), ["Pot", h]));
   for (const [h, p] of x.pieces) {
     const n = x.bosses.has(h) ? "Heart Container, " + BOSS_HEARTS.get(x.bosses.get(h)!)![1] : x.suns.has(h) ? C.str("SUN_NAME")
       : x.rutos.has(h) ? C.str("RUTO_NAME") : name("Piece of Heart", h, p[0], p[1]);
@@ -178,7 +187,9 @@ export function userFoundOf(C: Consts, rules: UserLine[], at: UserPoint, x: Name
     { found: PyMap<UserLine[]>; lost: string[]; tied: string[] } {
   const ties = new Set<string | null>();
   const [found, lost] = userRulesFound(rules, listNamesWith(C, at, x, mapsMode, ties));
-  const tied = [...found.keys()].filter((h) => ties.has(h)).sort(cmpStr);
+  // (an id that stands nowhere in the player's game is a line lost too: left out)
+  for (const [h, rs] of [...found]) if (!x.about.has(h) && !at.spots.has(h) && !at.gifts.has(h)) { lost.push(...rs.map((r) => r.line)); found.delete(h); }
+  const tied = [...found].filter(([h, rs]) => ties.has(h) && rs.some((r) => ruleId(r) === undefined)).map(([h]) => h).sort(cmpStr);
   return tied.length ? { found: new PyMap<UserLine[]>(), lost, tied } : { found, lost, tied };
 }
 export type { Rec };

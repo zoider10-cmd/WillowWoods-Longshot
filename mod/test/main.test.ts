@@ -3,13 +3,16 @@
 // reads settings and runs again at game.fresh()). Real game (`mod test --game`): one start a run, which either makes
 // the seed (and stops play) or finds it in force; two runs in a row are the restart loop.
 
+import { HELD_BY } from "./seedinforce.ts";
+import { FLOW_FLAGS } from "../src/fixcheck.ts";
 import type { Assert, FakeGame, Tests } from "longshot/testing";
 import log from "longshot/log";
-import { chosenSettings, numericOption, cutSettings, settingsStamp, savedSettings, nextSeedDefaults, encodeOptions, seedSummary } from "../src/fixed.ts";
-import { LESSONS } from "../src/lessonEvents.ts";
+import { newlyLost } from "./noticefit.ts";
+import { PRESET_NOTICES, PRESET_VALUES_FEATURE, chosenSettings, numericOption, cutSettings, settingsStamp, savedSettings, nextSeedDefaults, encodeOptions, presetRowIds, presetRows, presetSettings, putLiveLines, seedSummary } from "../src/fixed.ts";
+import { FOUNTAINS, LESSONS } from "../src/lessonEvents.ts";
 import { ALWAYS_EXP, ALWAYS_FLAG, MASK_EXPS, MASK_TRADE, findFlags, flagHash, formulaOps, formulaSets, murmur3, startBools, startInts } from "../src/flags.ts";
 import { GIFTS, giftHash, giftRules, giftsFor } from "../src/gifts.ts";
-import { lessonAt } from "../src/songs.ts";
+import { lessonAt, songPlan } from "../src/songs.ts";
 import { giveFor } from "../src/families.ts";
 import { NEW_PLACEMENT, standIn, workerFile } from "../src/maker.ts";
 import { ask, seedJob, setFrameWait } from "../src/seedjobs.ts";
@@ -23,6 +26,7 @@ import tables from "../data/tables.json" with { type: "json" };
 import { GIFTS_OUT, fnv1a } from "../src/fixed.ts";
 import { FP } from "../src/fp.ts";
 import { PARTS, PlanBuilder, lockSeedParts, chestsOf, copyComponents, copyOptions, declarations, fromParts, giftsOf, toParts, type Plan } from "../src/plan.ts";
+import { countedAsDeclared, servePatched } from "./served.ts";
 import { flagList } from "./byml.ts";
 import PREPARED from "../data/fixes.json" with { type: "json" };
 import FIXES_TYPED from "../data/fixes_typed.json" with { type: "json" };
@@ -33,7 +37,7 @@ import { raceInfo } from "../src/pipe.ts";
 export const MAP_A = "TestMapA_Child";
 export const MAP_B = "TestMapB_Adult";
 const GIFT_MAP = "KakarikoVillage_Child";   // (a gift folder of the seed maker's table; its placement made up)
-const FLAG_FILE = "GameData/GameDataList.Product.110.byml.zs";
+export const FLAG_FILE = "GameData/GameDataList.Product.110.byml.zs";
 const SWORD = "Weapon_Sword_Master";
 
 const fileOf = (map: string): string => `Banc/${map.split("_")[0]}/${map}_Dynamic.bcett.byml.zs`;
@@ -53,13 +57,26 @@ const G = [{ id: "00000000000000c1", actor: "Obj_TestPot", params: { Drop__DropA
 const S = cutSettings();
 /** (the fake game's placements carry the file only when the test gives it) */
 const withFile = <T extends object>(map: string, ps: readonly T[]) => ps.map((p) => ({ ...p, file: fileOf(map) }));
+/** The fixture maps' placements as setUp gives them to the fake game (test/served.ts lays the mod's patches over them). */
+export const fixturePlacements = () => ({ [MAP_A]: withFile(MAP_A, A), [MAP_B]: withFile(MAP_B, B), [GIFT_MAP]: withFile(GIFT_MAP, G) });
 
 /** A made-up flag list holding every flag the cut starts a new game with (all false, rupees 0), and some others. */
 const restartFlags = () => madeFlags({ ...S, rando_open_door: 1 });
-function madeFlags(settings = S): Uint8Array {
+/** The made-up flag list's parts, as flagList takes them (test/servedgame.ts writes the list again with a seed's patch). */
+export type FlagParts = { bools: { hash: number; value: number }[]; ints: { hash: number; value: number }[];
+  exps: { hash: number; steps: number[][] }[]; enums: { hash: number; value: number; values: number[] }[] };
+/** The Great Fairies' six numbers as the game's list has them (bug 858): GreatFairy_Price<n> -> what she asks in the game. */
+export const FAIRY_NUMBERS: Readonly<Record<number, number>> = { 1: 25, 2: 50, 3: 100, 4: 200, 5: 300, 6: 500 };
+export const restartFlagParts = (): FlagParts => flagParts({ ...S, rando_open_door: 1 });
+export function madeFlags(settings = S): Uint8Array {
+  const p = flagParts(settings);
+  return flagList(p.bools, p.ints, p.exps, p.enums);
+}
+function flagParts(settings = S): FlagParts {
   const bools = Object.keys(startBools(settings)).map((n) => ({ hash: flagHash(n), value: 0 }));
   const extra = [1, 2, 3].map((k) => ({ hash: murmur3(`Test_Flag_${k}`), value: 1 }));
-  const ints = Object.keys(startInts(settings)).map((n) => ({ hash: flagHash(n), value: 0 }));
+  const ints = [...Object.keys(startInts(settings)).map((n) => ({ hash: flagHash(n), value: 0 })),
+    ...Object.entries(FAIRY_NUMBERS).map(([n, value]) => ({ hash: flagHash("GreatFairy_Price" + n), value }))];
   // (the formulas and the enum Python's flag block changes, made up in their shapes: the game's own steps not known here)
   const always = { hash: murmur3(ALWAYS_FLAG), value: 0 };
   const exps = [{ hash: murmur3("Test_Exp"), steps: [[0, 7]] }, { hash: murmur3(ALWAYS_EXP), steps: [[12, 99], [2, murmur3("Ready")]] },
@@ -69,7 +86,7 @@ function madeFlags(settings = S): Uint8Array {
   if (settings.rando_letter === 2) enums.push({ hash: flagHash("Step_Get_StoneOfFire"),
     value: flagHash("Ready"), values: [flagHash("Ready"), flagHash("DeathMtTrailIn")] });
   // (and the lesson names' flags of this PC's reference world: the entry reads them from the list, src/worldread.ts)
-  return flagList([...extra, always, ...bools, ...refLessonFlags()], [{ hash: murmur3("Test_Int"), value: 3 }, ...ints], exps, enums);
+  return { bools: [...extra, always, ...bools, ...refLessonFlags()], ints: [{ hash: murmur3("Test_Int"), value: 3 }, ...ints], exps, enums };
 }
 
 export const texts = (game: FakeGame, start: string): string[] => game.logs.filter((l) => l.text.startsWith(start)).map((l) => l.text);
@@ -111,6 +128,13 @@ export function raceFlow(questions: string[] = []): Uint8Array {
   ev(4, questions[2] ?? "Event4", 1, "Item_Longshot", [[0, 2], [1, 0]]);
   return b.slice(0, top);
 }
+/** Every event file a lesson or a fountain asks its actor's name in (songs.ts lessonRoutes), with those questions. */
+export function addLessonFlows(game: FakeGame): void {
+  const queries = new Map<string, string[]>();
+  for (const lesson of [...LESSONS, ...FOUNTAINS]) for (const [file, event, param, , role] of lesson.targets)
+    if (role === "ask" && param === "ActorName") queries.set(file, [...(queries.get(file) ?? []), event]);
+  for (const [file, names] of queries) game.romfs.add(`Event/EventFlow/${file}.bfevfl.zs`, raceFlow([...new Set(names)]));
+}
 const RACE_FLOW = "Event/EventFlow/MiniGame_DampeRace.bfevfl.zs";
 
 /** The tables' rows the typed fixes set (data/fixes_typed.json's `rows`), as the game serves them with the patch: so
@@ -131,20 +155,53 @@ function fixedRows(): Record<string, { __RowId: string; [field: string]: unknown
   return out;
 }
 
+/**
+ * A Longshot that cannot lock a settings row (main.ts keeps has("settings.setLocked")): the rows that make a new seed
+ * can be changed while the game runs, as before 2026-12-23 (test/launcheronly.test.ts: a Longshot that can keeps them
+ * for the launcher). For the tests of what such a change does, on the title and in play. Before the
+ * start, and again after each fresh() (which gives the features back).
+ */
+export const rowsOpen = (game: FakeGame): void => { game.removeFeature("settings.setLocked"); };
+
 export function referencePool(game: FakeGame): void {
   // These tests use the reference pool S, independent of fresh Custom choices.
   game.setSetting("scrubs", 0);
   game.setSetting("doorOfTime", 2);
   game.setSetting("shopPrices", 0);
   game.setSetting("goldSkulltulas", 3);
-  for (const id of ["shuffleMasterSword", "openDeku", "castleGuards", "skulltulasByDay", "soilWithoutBugs",
-    "shuffleSwordShield", "everyShelf", "shuffleQuests", "shuffleLightArrows", "shuffleHearts", "skipOpening",
-    "fastPush", "fastCrawl", "fastSkullKid", "anyFish", "archeryWins", "houseHints", "startRupees", "freeScarecrow"])
-    game.setSetting(id, true);
+  // (castle guards and the five comfort rows that start On need no line here: S has them On, as mod.toml)
+  for (const id of ["shuffleMasterSword", "openDeku", "skulltulasByDay", "soilWithoutBugs",
+    "shuffleSwordShield", "everyShelf", "shuffleQuests", "shuffleLightArrows", "shuffleHearts",
+    "fastCrawl", "houseHints", "startRupees", "freeScarecrow", "shuffleSongs", "shuffleOcarinas"])
+    game.setSetting(id, true);   // (songs and ocarinas: S's, set since mod.toml's rows start on Default's, owner 2026-12-19)
 }
 
-export function setUp(game: FakeGame, seed: number, reference = true): void {
-  game.contentData({
+/** Whether this Longshot fills a preset's rows in itself when the player chooses it (4.3 and later: fixed.ts
+ *  PRESET_VALUES_FEATURE). The mod needs such a Longshot (mod.toml: nightly 1992 or later); the tests still say what an
+ *  older test tool gives, where the mod's own start fills a launcher's preset in. */
+export const longshotFills = (game: FakeGame): boolean => game.hasFeature(PRESET_VALUES_FEATURE as never);
+/**
+ * A preset chosen in the launcher, the game closed. The launcher writes through Longshot itself (`mod settings --set`,
+ * Longshot's settings service player_set): a Longshot with presetValues fills the preset's rows in at that moment, so
+ * the mod finds them filled at its start, and a row the player changes after is the player's. The fake game keeps a
+ * value set before the start as it is and fills nothing in (player_kept), so the rows are written here as that
+ * launcher's Longshot writes them (mod.toml's presetValues are presetRows: tools/test_picker.py). Call it where the
+ * player chooses the preset: rows set before it are filled over, rows set after it stay. On an older Longshot the
+ * launcher fills nothing, and nothing is written here: the mod's start fills in.
+ */
+export function launcherPreset(game: FakeGame, preset: 1 | 2 | 3 | 4): void {
+  game.setSetting("preset", preset);
+  if (longshotFills(game)) for (const [id, value] of Object.entries(presetRows(preset))) game.setSetting(id, value);
+}
+/** The Preset notices of a start after a preset was chosen in the launcher: none where Longshot filled it in there (the
+ *  mod fills nothing at the start, so it claims nothing); the start's notice on an older Longshot. */
+const startNotices = (game: FakeGame, name: string, kept: number): string[] =>
+  longshotFills(game) ? [] : ["told the player: " + PRESET_NOTICES.atStart(name, kept)];
+
+/** What setUp tells the fake game of its content: the made-up maps' placements, three items' components and the tables'
+ *  rows the typed fixes set (test/servedgame.ts gives it again with a seed's own changes, as the game serves them). */
+export function baseContent() {
+  return {
     placements: { [MAP_A]: withFile(MAP_A, A), [MAP_B]: withFile(MAP_B, B), [GIFT_MAP]: withFile(GIFT_MAP, G) },
     maps: { [MAP_A]: "TestMapA", [MAP_B]: "TestMapB", [GIFT_MAP]: "KakarikoVillage" },
     components: { Item_Sword_Biggoron: { PouchContent: { ActorName: "Weapon_Sword_Biggoron", Count: 1 },
@@ -152,15 +209,31 @@ export function setUp(game: FakeGame, seed: number, reference = true): void {
       Item_Melody_SunSong: { PouchContent: { ActorName: "Item_Melody_SunSong" }, AS: { Name: "Item" } },
       Obj_Token_Gold: { AS: { Name: "Token" }, ASInfo: { Name: "Token" }, Animation: { Name: "Token" } } },
     tables: fixedRows(),
-  });
+  };
+}
+export function setUp(game: FakeGame, seed: number, reference = true): void {
+  game.contentData(baseContent());
   game.romfs.add(FLAG_FILE, restartFlags());
   game.romfs.add(RACE_FLOW, raceFlow());
+  addLessonFlows(game);
   addRefGame(game);   // (the real maker's world: read by the entry from the game's files, here the reference world's)
   game.setSetting("maps", `${MAP_A},${MAP_B}`);
   game.setSetting("seed", seed);
   game.setSetting("standIn", true);
   if (reference) referencePool(game);
   game.setSetting("trust", true);
+}
+
+/** Past the start's check of the stored seed, play being held until it has ended (src/startcheck.ts, bug 642): frames until
+ *  play goes on, or a hold says its reason. At once where nothing holds play. */
+export async function pastCheck(game: FakeGame): Promise<void> {
+  // (by the pause, not by the hold's first line: Longshot drops log lines past 100 a second, and a start has many)
+  // (over too: a hold with its reason, a seed being made, a restart waited for: the test looks at those itself)
+  const over = /^(play goes on: the seed is checked|play stopped|play held: (?!the seed is being checked)|told the player: .*so play is held)/;
+  await game.waitFor(() => !game.paused || game.logs.some((l) => over.test(l.text)), 3000);
+  await game.frames(2);
+  // (and its notice gone, a second more: the fake game's tracker is not laid out in the frame a notice goes)
+  if (texts(game, "play goes on: the seed is checked").length) await game.frames(90);
 }
 
 export function plan(game: FakeGame) {
@@ -204,6 +277,7 @@ async function makeSeed(game: FakeGame, seed: number): Promise<void> {
  *  quiet time, 2 s of the clock, ends it). Either way no seed, "no seed:" logged and the player told; then the make step
  *  is over: another seed number is made. */
 async function makeFaultTest(game: FakeGame, assert: Assert, fault: "throw" | "stall"): Promise<void> {
+  rowsOpen(game);
   setUp(game, fault === "throw" ? 41 : 42);
   game.setSetting("makeFault", fault);
   await game.start();
@@ -228,15 +302,19 @@ async function makeFaultTest(game: FakeGame, assert: Assert, fault: "throw" | "s
   await game.waitFor(() => texts(game, "play stopped: restart needed").length > 0, 600);
 }
 
+/** The Seed tab's lines as the log has them: a line each, or several in one "settings: a | b" line. */
+const toldSettings = (game: FakeGame): string[] =>
+  game.logs.flatMap((l) => (l.text.startsWith("settings: ") ? l.text.slice("settings: ".length).split(" | ") : [l.text]));
+
 export default {
   "Saved event flags stay off without a seed even with the menu enabled": {
     fake: true, run: async (game, assert) => {
-      game.setSetting("castleGuards", true);
+      game.setSetting("openDeku", true);
       await game.start();
       assert.equal(game.content?.error ?? null, null);
       type Decl = { kind: string; def: { id: string; kind: string; default?: boolean } };
       const content = game.content?.plan as { decls: Decl[] };
-      for (const id of ["CastleGuards", "ReplaceKokiriSword", "ShuffleShops", "SkipOpening",
+      for (const id of ["CastleGuards", "GerudoGuards", "ReplaceKokiriSword", "ShuffleShops", "SkipOpening",
         "AnyFish", "FastSkullKid", "ArcheryWins"]) {
         const flags = content.decls.filter(d => d.kind === "flag" && d.def.id === id);
         assert.equal(flags.length, 1, id);
@@ -245,21 +323,69 @@ export default {
       }
     },
   },
+  "With no seed, or a refused one, the game is its own: Epona's Song, each event flag, and of the tables' rows the lists alone": {
+    fake: true, run: async (game, assert) => {
+      type Decl = { kind: string; def: { id?: string; default?: boolean; target?: string; rows?: RowOp[]; flow?: { op: string; before?: string; then?: string; flag?: string }[] } };
+      const typed = (FIXES_TYPED ?? []) as { target: string; rows?: RowOp[] }[];
+      if (!typed.some(t => t.rows)) return log.info("[skip] no data/fixes_typed.json on this PC (tools/make_fixes.py)");
+      // (our own event's rows are a seed's: with none, nothing starts it)
+      const want = Object.fromEntries(typed.flatMap(t => t.rows ?? []).filter(op => op.key !== "WillowEponaOwn").flatMap((op): [string, unknown][] =>
+        op.op === "set" && op.path === "SubFlowList" ? [[op.key, op.value]] : op.op === "add" && op.set?.SubFlowList ? [[op.key, op.set.SubFlowList]] : []));
+      assert.equal(Object.keys(want).length, 4, "the late gifts' three and the bowling ending's");
+      const held = (when: string) => {
+        assert.equal(game.content?.error ?? null, null, when);
+        const decls = (game.content?.plan as { decls: Decl[] }).decls, patches = decls.filter(d => d.kind === "patch").map(d => d.def);
+        const rows = patches.flatMap(p => p.rows ?? []);
+        assert.ok(rows.every(op => op.op === "set" && op.path === "SubFlowList"), when + ": a row's list of flow files, and nothing else of it");
+        assert.deepEqual(Object.fromEntries(rows.map(op => [op.key, (op as { value?: unknown }).value])), want, when);
+        const flows = patches.filter(p => !p.rows);
+        assert.deepEqual(flows.map(p => p.target), ["Event/EventFlow/Dm_SY_Ocarina_EponaSong.bfevfl.zs"], when + ": Epona's Song led past our steps, and no other patch");
+        assert.ok(flows[0].flow!.length === 2 && flows[0].flow!.every(op => op.op === "branch" && op.flag === ":RaceOn"), when + ": by the flag always set");
+        for (const id of Object.keys(FLOW_FLAGS)) assert.equal(decls.find(d => d.kind === "flag" && d.def.id === id)?.def.default, false, `${when}: ${id}`);
+      };
+      await game.start();
+      held("no seed");
+      const rules = { ...nextSeedDefaults(), rando_archery_wins: 1, rando_quests: 1 };
+      const pb = new PlanBuilder(7036, settingsStamp(rules), "refused");
+      pb.fp = FP;
+      pb.pl = NEW_PLACEMENT;
+      pb.options = encodeOptions(rules);
+      pb.chest("Banc/Test/Test_Child_Dynamic.bcett.byml.zs", "0000000000000001", "Item_Rupee_Green", "Item_Sword_Kokiri");
+      const refused = pb.build();
+      const start = async (fp: string) => {
+        (refused as { fp?: string }).fp = fp;
+        const parts = toParts(refused);
+        game.fresh();
+        for (let k = 0; k < PARTS; k++) game.setSetting(`plan${k}`, parts[k] ?? "");
+        await game.frames(1);
+        game.enterMap(MAP_A);
+      };
+      await start("other game files");
+      assert.equal(texts(game, "content: seed 7036 was made from other game files").length, 1, texts(game, "content:").join("; "));
+      held("a refused seed");
+      await start(FP);
+      assert.equal(texts(game, "content: seed 7036 (").length, 1, texts(game, "content:").join("; "));
+      const patches = (game.content?.plan as { decls: Decl[] }).decls.filter(d => d.kind === "patch").map(d => d.def);
+      assert.ok(!patches.some(p => p.target?.includes("EponaSong")), "a seed: the song gives Epona");
+      for (const t of typed) if (t.rows) assert.ok(patches.some(p => p.target === t.target && JSON.stringify(p.rows) === JSON.stringify(t.rows)), "a seed: every row of " + t.target);
+    },
+  },
   "Saved event flags follow the seed and the sword chest on restart": {
     fake: true, run: async (game, assert) => {
       for (const on of [0, 1]) {
-        const rules = { ...nextSeedDefaults(), rando_castle_guards: on, rando_sword_shield: 1,
+        const rules = { ...nextSeedDefaults(), rando_castle_guards: on, rando_gerudo_guards: on, rando_sword_shield: 1,
           rando_shops: 1 - on, rando_skip_intro: on, rando_any_fish: 1 - on,
           rando_skull_kid_fast: on, rando_archery_wins: 1 - on };
         const pb = new PlanBuilder(7036, settingsStamp(rules), "saved events");
+        pb.fp = FP;   // (without it the seed is refused, and a refused seed's flags are the game's)
         pb.pl = NEW_PLACEMENT;
         pb.options = encodeOptions(rules);
         pb.chest("Banc/Test/Test_Child_Dynamic.bcett.byml.zs", "0000000000000001",
-          on ? "Item_Rupee_Green" : "Item_Sword_Kokiri", "Item_Sword_Kokiri");
+          on ? "Item_Rupee_Green" : "Item_Sword_Kokiri", "Item_Sword_Kokiri",
+          on ? undefined : "Obj_TBox_A_01");   // (a chest that keeps its item is in a plan for its size alone)
         const parts = toParts(pb.build());
         if (on) game.fresh();
         for (let k = 0; k < PARTS; k++) game.setSetting(`plan${k}`, parts[k] ?? "");
-        game.setSetting("castleGuards", !on);
         if (on) await game.frames(1);
         else await game.start();
         game.enterMap(MAP_A);
@@ -267,7 +393,8 @@ export default {
         // Read the content declaration itself. The fake save does not populate these defaults.
         type Decl = { kind: string; def: { id: string; kind: string; default?: boolean } };
         const plan = game.content?.plan as { decls: Decl[] };
-        for (const [id, expected] of Object.entries({ CastleGuards: on, ReplaceKokiriSword: on,
+        // Each guard and comfort flow follows the saved choice.
+        for (const [id, expected] of Object.entries({ CastleGuards: on, GerudoGuards: on, ReplaceKokiriSword: on,
           ShuffleShops: 1 - on, SkipOpening: on, AnyFish: 1 - on, FastSkullKid: on, ArcheryWins: 1 - on })) {
           const flags = plan.decls.filter(d => d.kind === "flag" && d.def.id === id);
           assert.equal(flags.length, 1, id);
@@ -279,10 +406,11 @@ export default {
   },
   "pure: hashes as Python's, flag positions, the hand-over's parts, gift rules": {
     fake: true, run: async (_game, assert) => {
-      // the cut's gifts: no two of one old item in one folder (GIFTS_OUT keeps the second of each pair out)
+      // the cut's gifts: two of one old item in one folder are told apart at their own handovers (songs.ts), never by a rule
       const every = new Map(giftsFor(S).map((g) => [g.key, "Item_X"] as const));
-      for (const folder of new Set(GIFTS.map((g) => g.area))) assert.deepEqual(giftRules(folder, every).conflicts, [], folder);
-      assert.ok(giftRules("KakarikoVillage", new Map(GIFTS.map((g) => [g.key, "Item_X"] as const))).conflicts.length > 0);   // (without GIFTS_OUT: a clash)
+      const direct = songPlan(new Map([...every].map(([k, v]) => [giftHash(k), v] as const)), null);
+      for (const folder of new Set(GIFTS.map((g) => g.area))) assert.deepEqual(giftRules(folder, every, direct).conflicts, [], folder);
+      assert.ok(giftRules("KakarikoVillage", new Map(GIFTS.map((g) => [g.key, "Item_X"] as const))).conflicts.length > 0);   // (by rules alone: a clash)
       assert.equal(murmur3("hello"), 0x248bfa47);
       assert.equal(murmur3(""), 0);
       assert.equal(murmur3("abc"), 0xb3dd93fa);
@@ -447,6 +575,7 @@ export default {
       }
       log.info(`[measure] ${declared[0]}`);
       assert.equal(game.content?.error, null);
+      countedAsDeclared(game, assert);
       const outs = game.content?.outputs ?? {};
       log.info(`[measure] outputs: ${Object.keys(outs).join(", ")}; problems: ${(game.content?.problems ?? []).join("; ")}`);
       assert.ok(Object.values(game.content?.names ?? {}).some((n) => n.endsWith("_MasterSwordGet")));
@@ -500,22 +629,19 @@ export default {
       log.info(`[gap] ${texts(game, "check:")[0]}`);
       // the gifts: rules for the map Link is in only
       game.enterMap(GIFT_MAP);
-      // (gifts are set once the seed is in force, after the check's read-back of every patched file, spread over frames:
-      //  with stage E's fixes and --whole-files, 86 files, past the 120 frames this waited before)
-      await game.waitFor(() => texts(game, "gifts:").length > 0, 1200);
-      await game.frames(2);
-      log.info(`[measure] ${texts(game, "gifts:")[0]}`);
-      // (this fake game keeps no table of a gift's rewards, game.giftFor is newer: the entry's line says what it set)
-      // The 50-token scene hands over its replacement itself. It must not get a second map rule.
+      // Gift scenes (owner 2026-12-20): each gift's own scene hands over its seed's item (plan.songs), so a new plan
+      // sets no reward rule in any map and the entry says nothing ("gifts:" only when a rule or a clash is left)
       const gifts = giftsOf(stored);
-      const prize = gifts.get("skulltula_house_50");
-      if (prize && prize !== "Obj_Heart_Piece") assert.equal(stored.songs?.skulltula_house_50, prize);
+      for (const [key, item] of gifts) {
+        const g = GIFTS.find((x) => x.key === key);
+        if (g && !g.olds.every((o) => o === item)) assert.equal(stored.songs?.[key], item, `${key}: handed over by its own scene`);
+      }
       const { rules: want, conflicts } = giftRules("KakarikoVillage", gifts, stored.songs);
-      assert.equal(texts(game, "gifts:")[0], `gifts: ${GIFT_MAP} (KakarikoVillage): ${want.length} rules${conflicts.length ? `, ${conflicts.length} not told apart` : ""}`);
-      // (Progressive items, on in the cut: a gift's upgrade gives its family's next, here for nothing held)
-      const next = (item: string): string => giveFor(item, () => 0, !!S.rando_progressive);
-      assert.deepEqual(texts(game, "gift:"), want.map((r) => `gift: ${r.key} ${r.gives} -> ${next(r.item)}`));
-      assert.equal(texts(game, "gifts:").length, 1);
+      assert.deepEqual([want, conflicts], [[], []], "no gift rule left in Kakariko");
+      // (gifts are set once the seed is in force, after the check's read-back of every patched file, spread over frames)
+      await game.frames(1200);
+      assert.deepEqual(texts(game, "gifts:"), [], "no gift rule set");
+      assert.deepEqual(texts(game, "gift:"), []);
       assert.equal(game.paused, false);
       assert.equal(texts(game, "new seed:").length, 0);
       assert.deepEqual(plan(game), stored);   // not made again
@@ -556,14 +682,17 @@ export default {
       assert.deepEqual(cp.components.ModelInfo, { "DebugModelScale/X": 1.8, "DebugModelScale/Y": 1.8, "DebugModelScale/Z": 1.8 });
       assert.deepEqual(copyComponents(cp).ModelInfo, { DebugModelScale: { X: 1.8, Y: 1.8, Z: 1.8 } }, "Bug 332: the song model lacks the scale parent, declare the whole scale");
       assert.equal(cp.components.PouchContent?.ActorName, "Item_Ocarina_Fairy");
-      const options = copyOptions(cp);
+      const options = copyOptions(cp), OCARINA = "Work/Actor/Item_Ocarina_Fairy.engine__actor__ActorParam.gyml";
       assert.equal(options.from, "Item_ScrubBusinessSeed", "Bug 332: use a rotating item without copying the external token animation");
       assert.deepEqual(options.add, [{ ref: "PouchContentRef", from: cp.item }]);
+      assert.deepEqual("pouch" in options ? options.pouch : null, { AssignableItem: "", OcarinaTypeValue: 1, PouchCategory: "KeyItem", PouchSpecialDeal: "Ocarina",
+        PouchStockable: false, PouchTabCategory: "KeyItem", AdultEquipment: OCARINA, ChildEquipment: OCARINA }, "Bug 1056: not the button of the item it is made from; bug 1267: an ocarina, which the game puts on Link");
       assert.deepEqual(Object.keys(options.components), ["ModelInfo"]);
       game.fresh();
       await game.frames(1);
       log.info(`[measure] ${texts(game, "content: seed")[0] ?? "(no content line)"}; problems: ${(game.content?.problems ?? []).join("; ")}`);
       assert.equal(game.content?.error ?? null, null);
+      countedAsDeclared(game, assert);
     },
   },
 
@@ -576,11 +705,16 @@ export default {
       await game.start();
       game.enterMap(MAP_A);
       await game.frames(5);
-      assert.equal(texts(game, "told the player: Choose Closed or Open for the Door of Time").length, 1);
+      assert.deepEqual(texts(game, "told the player: Choose Closed or Open for the Door of Time"),
+        ["told the player: Choose Closed or Open for the Door of Time when songs are not shuffled."], "the reason, a notice of its own");
+      // (what to do, whole within what Longshot shows of a notice, test/noticefit.ts)
+      const how = texts(game, "told the player: This mod changes some of the game's files");
+      assert.deepEqual(how, ["told the player: This mod changes some of the game's files even without a seed, so play is held: close the game, change it in the launcher and start again."]);
+      assert.equal(newlyLost(how[0].slice("told the player: ".length)), "", how[0]);
       assert.equal(texts(game, "new seed:").length, 0);
     },
   },
-  "Fresh Custom keeps songs shuffled while Default keeps the original lessons": {
+  "Fresh Custom (mod.toml's row defaults) makes the Default preset's seed, with no preset notice (owner 2026-12-19)": {
     fake: true, run: async (game, assert) => {
       if (!world) { log.info("[skip] no local world"); return; }
       setUp(game, 78122, false);
@@ -591,13 +725,175 @@ export default {
       game.enterMap(MAP_A);
       await game.waitFor(() => !!plan(game) || texts(game, "no seed:").length > 0, 6000);
       assert.deepEqual(texts(game, "no seed:"), []);
-      const v = chosenSettings(id => id === "preset" ? 4 : undefined, false);
+      const v = presetSettings(4, false);
       assert.equal(v.rando_songs, 0);
       assert.equal(v.rando_ocarinas, 0);
-      const custom = { ...v, rando_songs: 3, rando_ocarinas: 1 };
-      assert.equal(plan(game)?.pouchBase, 0);
-      assert.equal(plan(game)?.options, encodeOptions(custom));
-      assert.equal(plan(game)?.st, settingsStamp(custom));
+      assert.equal(plan(game)?.options, encodeOptions(v));
+      assert.equal(plan(game)?.st, settingsStamp(v));
+      assert.deepEqual(texts(game, "told the player: Preset "), []);
+    },
+  },
+
+  // (owner 2026-12-20: presets are a suggestion, not a requirement. A preset fills in its rows; the seed is the rows')
+  // (in a new profile the launcher's edits were overwritten at the first start)
+  "A new profile: a preset chosen in the launcher keeps the rows changed there from mod.toml's defaults (Default + Open Forest)": {
+    fake: true, run: async (game, assert) => {
+      setUp(game, 78127, false);
+      launcherPreset(game, 4);
+      game.setSetting("openForest", true);
+      await game.start();
+      game.enterMap(MAP_A);
+      await game.waitFor(() => texts(game, "new seed:").length > 0 || texts(game, "no seed:").length > 0, 3000);
+      assert.equal(game.setting("openForest"), true);
+      const wanted = { ...presetSettings(4, false), rando_open_forest: 1 };
+      assert.equal(plan(game)?.options, encodeOptions(wanted));
+      assert.equal(plan(game)?.st, settingsStamp(wanted));
+      assert.equal(plan(game)?.pn, "Default (changed)");
+      assert.equal(game.setting("preset"), 4);
+      for (const [id, value] of Object.entries(presetRows(4))) if (id !== "openForest") assert.equal(game.setting(id), value, id);
+      assert.deepEqual(texts(game, "told the player: Preset"), startNotices(game, "Default", 1));
+    },
+  },
+
+  "A preset chosen in the launcher has its rows at the next start, and makes its seed (a new profile)": {
+    fake: true, run: async (game, assert) => {
+      setUp(game, 78123, false);
+      game.setSetting("seedHints", false);   // (mod.toml's default, there before the preset: Standard's value goes in)
+      launcherPreset(game, 2);
+      await game.start();
+      game.enterMap(MAP_A);
+      await game.waitFor(() => texts(game, "new seed:").length > 0 || texts(game, "no seed:").length > 0, 3000);
+      assert.deepEqual(texts(game, "no seed:"), []);
+      for (const [id, value] of Object.entries(presetRows(2))) assert.equal(game.setting(id), value, id);
+      assert.equal(game.setting("preset"), 2, "the Preset row stays Standard");
+      const standard = presetSettings(2, false);
+      assert.equal(plan(game)?.options, encodeOptions(standard), "the same seed as Standard made before");
+      assert.equal(plan(game)?.st, settingsStamp(standard));
+      assert.equal(plan(game)?.pn, "Standard");
+      assert.deepEqual(texts(game, "told the player: Preset"), startNotices(game, "Standard", 0));
+    },
+  },
+
+  "A preset chosen in the launcher keeps the rows changed there since the last start; the seed and the label say so": {
+    fake: true, run: async (game, assert) => {
+      setUp(game, 78124, false);
+      await game.start();   // (Custom: a snapshot of the rows is kept)
+      await game.frames(3);
+      assert.deepEqual(texts(game, "told the player: Preset"), []);
+      await game.turnOff();
+      launcherPreset(game, 1);   // (in the launcher, the game closed: Beginner, and then Gossip Stone hints off)
+      game.setSetting("seedHints", !presetRows(1).seedHints);
+      game.setSetting("seed", 78125);
+      await game.turnOn();
+      game.enterMap(MAP_A);
+      await game.waitFor(() => texts(game, "new seed:").length > 0 || texts(game, "no seed:").length > 0, 3000);
+      assert.deepEqual(texts(game, "no seed:"), []);
+      assert.equal(game.setting("seedHints"), !presetRows(1).seedHints, "the launcher's change kept");
+      for (const [id, value] of Object.entries(presetRows(1))) if (id !== "seedHints") assert.equal(game.setting(id), value, id);
+      const rows = chosenSettings(id => game.setting(id), false);
+      assert.equal(plan(game)?.st, settingsStamp(rows), "the seed is the rows'");
+      assert.notEqual(plan(game)?.st, settingsStamp(presetSettings(1, false)));
+      assert.equal(plan(game)?.pn, "Beginner (changed)");
+      assert.deepEqual(texts(game, "told the player: Preset"), startNotices(game, "Beginner", 1));
+    },
+  },
+
+  // (Custom, on a Longshot that fills presets in: DOCUMENTED, NOT CHOSEN. Longshot remembers the rows as they were when
+  //  Custom was left and puts them back when the player chooses Custom again (its settings service's restore_custom), so
+  //  a row changed under the preset is lost with it. mod.toml's Preset help says "Custom changes nothing", which is true
+  //  only on an older Longshot. The wording and the behaviour are the owner's to decide; this holds what a player gets.)
+  "A preset chosen in the Mods tab fills in its rows at once; every row stays changeable; Custom brings back the rows from before the preset": {
+    fake: true, run: async (game, assert) => {
+      rowsOpen(game);
+      setUp(game, 78126, false);
+      game.setSetting("mapsCompasses", 1);   // (the player's own under Custom: neither mod.toml's default nor Everything's)
+      assert.ok(presetRows(4).mapsCompasses !== 1 && presetRows(3).mapsCompasses !== 1);
+      await game.start();
+      await game.frames(3);
+      const rows = () => Object.fromEntries(presetRowIds().map(id => [id, game.setting(id)]));
+      const own = rows();
+      assert.equal(own.mapsCompasses, 1);
+      game.setSetting("preset", 3);
+      // (before the mod's listener runs: Longshot's own fill-in from mod.toml's presetValues is presetRows')
+      if (longshotFills(game)) for (const [id, value] of Object.entries(presetRows(3))) assert.equal(game.setting(id), value, "Longshot's fill-in: " + id);
+      await game.frames(3);
+      for (const [id, value] of Object.entries(presetRows(3))) assert.equal(game.setting(id), value, id);
+      assert.deepEqual(texts(game, "told the player: Preset"), ["told the player: " + PRESET_NOTICES.filled("Everything")]);
+      game.setSetting("openForest", !presetRows(3).openForest);   // (a row changed under the preset: kept)
+      await game.frames(3);
+      assert.equal(game.setting("openForest"), !presetRows(3).openForest);
+      assert.equal(game.setting("preset"), 3);
+      const before = rows();
+      assert.notDeepEqual(before, own);
+      game.setSetting("preset", 0);
+      await game.frames(3);
+      assert.equal(game.setting("preset"), 0);
+      if (longshotFills(game)) assert.deepEqual(rows(), own, "Custom: the rows as they were before Everything, the player's own among them");
+      else assert.deepEqual(rows(), before, "an older Longshot: Custom changes no row");
+      const after = rows();
+      // the next start: the preset was filled in already (the snapshot follows the Mods tab), so nothing is filled again
+      await game.turnOff();
+      await game.turnOn();
+      await game.frames(3);
+      assert.deepEqual(rows(), after);
+      assert.equal(texts(game, "told the player: Preset").length, 1);
+    },
+  },
+
+  // (only on a Longshot that fills presets in: an older one cannot tell this from a row never touched, and fills it in)
+  "A preset chosen in the launcher: a row put back to its earlier value there stays the player's at the next start": {
+    fake: true, run: async (game, assert) => {
+      if (!longshotFills(game)) { log.info("[skip] this Longshot fills no preset in itself"); return; }
+      setUp(game, 78128, false);
+      assert.notEqual(presetRows(1).openForest, presetRows(4).openForest);
+      launcherPreset(game, 1);
+      game.setSetting("openForest", presetRows(4).openForest);   // (back to mod.toml's default, after Beginner filled it in)
+      await game.start();
+      game.enterMap(MAP_A);
+      await game.waitFor(() => texts(game, "new seed:").length > 0 || texts(game, "no seed:").length > 0, 3000);
+      assert.deepEqual(texts(game, "no seed:"), []);
+      assert.equal(game.setting("openForest"), presetRows(4).openForest, "the start fills nothing in again");
+      for (const [id, value] of Object.entries(presetRows(1))) if (id !== "openForest") assert.equal(game.setting(id), value, id);
+      assert.equal(game.setting("preset"), 1);
+      assert.equal(plan(game)?.st, settingsStamp(chosenSettings(id => game.setting(id), false)), "the seed is the rows'");
+      assert.notEqual(plan(game)?.st, settingsStamp(presetSettings(1, false)));
+      assert.equal(plan(game)?.pn, "Beginner (changed)");
+      assert.deepEqual(texts(game, "told the player: Preset"), []);
+    },
+  },
+
+  // (DOCUMENTED, NOT CHOSEN, as the Mods tab's Custom above. A player may expect Custom to keep Default's rows
+  //  after Restore defaults. On a Longshot that fills presets in, the mod's own change of the Preset row away from
+  //  Custom makes Longshot remember the rows as Custom's (fixed.ts defaultsWrites), and the player's choice of Custom
+  //  puts them back. Until then the rows, and a seed made from them, are Default's.)
+  "Restore defaults from Custom fills in Default's rows; choosing Custom after it brings the player's earlier rows back": {
+    fake: true, run: async (game, assert) => {
+      rowsOpen(game);
+      setUp(game, 78129, false);
+      game.setSetting("ammoPickups", 1);
+      game.setSetting("openForest", true);
+      await game.start();
+      await game.frames(3);
+      const rows = () => Object.fromEntries(presetRowIds().map(id => [id, game.setting(id)]));
+      const own = rows();
+      assert.notDeepEqual(own, presetRows(4));
+      game.setSetting("resetSeedOptions", true);
+      await game.frames(8);
+      assert.equal(game.setting("preset"), 4);
+      assert.equal(game.setting("resetSeedOptions"), false);
+      assert.deepEqual(rows(), presetRows(4), "Restore defaults: Default's rows");
+      assert.deepEqual(texts(game, "told the player: Preset"), ["told the player: " + PRESET_NOTICES.filled("Default")]);
+      // (they stay Default's over a restart, while the Preset row stays Default)
+      await game.turnOff();
+      await game.turnOn();
+      await game.frames(3);
+      assert.equal(game.setting("preset"), 4);
+      assert.deepEqual(rows(), presetRows(4));
+      game.setSetting("preset", 0);
+      await game.frames(3);
+      assert.equal(game.setting("preset"), 0);
+      if (longshotFills(game)) assert.deepEqual(rows(), own, "Custom: the player's rows from before Restore defaults");
+      else assert.deepEqual(rows(), presetRows(4), "an older Longshot: Custom keeps Default's rows");
     },
   },
 
@@ -609,7 +905,7 @@ export default {
       for (const code of [undefined, "111011", "2110111", "311011131", "4110111310"])
         assert.equal(savedSettings(NEW_PLACEMENT, false, code).rando_scrubs, 0);
       for (const [mode, label] of ["Off", "Normal", "Cheap"].entries()) {
-        const values = { ...nextSeedDefaults(), rando_scrubs: mode };
+        const values = { ...nextSeedDefaults(), rando_gerudo_guards: 1, rando_scrubs: mode };   // (the guards on: the older code)
         const code = encodeOptions(values);
         assert.equal(code, "5000000000" + mode);
         assert.deepEqual(savedSettings(NEW_PLACEMENT, false, code), values);
@@ -621,7 +917,7 @@ export default {
   "Closed door: experimental plans round-trip with a player code": (_game, assert) => {
     const v = { ...nextSeedDefaults(), rando_open_door: 0 };
     assert.deepEqual(savedSettings(NEW_PLACEMENT, false, encodeOptions(v)), v);
-    assert.ok(seedSummary(81, settingsStamp(v), v).join(" ").includes("WW79-81-0" + encodeOptions(v)));
+    assert.ok(seedSummary(81, settingsStamp(v), v).join(" ").includes("WW88-81-0" + encodeOptions(v)));
   },
   "Phase one: both and mixed have distinct stamps and survive restart": (_game, assert) => {
     for (const free of [true, false]) {
@@ -629,8 +925,8 @@ export default {
       assert.ok(settingsStamp(values[0]) !== settingsStamp(values[1]));
       for (const v of values) {
         const code = encodeOptions(v);
-        assert.deepEqual(savedSettings(79, free, code), v);
-        assert.ok(seedSummary(81, settingsStamp(v), v).join(" ").includes("WW79-81-" + Number(free) + code));
+        assert.deepEqual(savedSettings(NEW_PLACEMENT, free, code), v);
+        assert.ok(seedSummary(81, settingsStamp(v), v).join(" ").includes("WW88-81-" + Number(free) + code));
       }
     }
   },
@@ -680,24 +976,27 @@ export default {
       game.setSetting("shopPrices", 2);
       // Older local preparations lack some selectable flows. Keep their
       // boot defaults but still test every alternate value in the codec.
-      const assets = PREPARED as {guardFlow?:boolean; swordFlow?:boolean; night?:unknown; fixes?:string[]} | null;
+      const assets = PREPARED as {guardFlow?:boolean; gerudoFlow?:boolean; swordFlow?:boolean; night?:unknown; fixes?:string[]} | null;
       const bootDefaults = new Set<string>();
       if (!assets?.fixes?.includes("door_story")) bootDefaults.add("requireLetter");
-      if (!assets?.guardFlow) bootDefaults.add("castleGuards");
       if (!assets?.swordFlow) bootDefaults.add("shuffleSwordShield");
       if (!assets?.night) bootDefaults.add("skulltulasByDay");
+      if (!assets?.guardFlow) bootDefaults.add("castleGuards");
+      if (!assets?.gerudoFlow) bootDefaults.add("gerudoGuards");
       for (const id of bootDefaults) game.setSetting(id, true);
       game.romfs.add(FLAG_FILE, madeFlags({ ...S, rando_open_door: 1, rando_letter: 2 }));
       await game.start();
       // Exercise the manifest and codec even on a checkout with no prepared guard flows.
-      // The meter is still in development. Its seed digit has no live menu row.
-      const read = (id: string) => id === "shuffleMagic" ? false : game.setting(id);
+      assert.equal(game.setting("shuffleMagic"), false);
+      const read = (id: string) => game.setting(id);
       const selected = chosenSettings(id => bootDefaults.has(id) ? false : read(id), false);
       const values = savedSettings(NEW_PLACEMENT, false, encodeOptions(selected));
       assert.deepEqual(values, selected);
       for (const key of ["rando_heart_pieces", "rando_skulltulas_day", "rando_soil_bottle", "rando_sword_shield",
-        "rando_open_deku", "rando_castle_guards", "rando_light_arrows", "rando_shop_shelves"])
+        "rando_open_deku", "rando_light_arrows", "rando_shop_shelves"])
         assert.equal(values[key], 0, key);
+      assert.equal(values.rando_castle_guards, 0, "castle guards off survives reload");
+      assert.equal(values.rando_gerudo_guards, 0, "Gerudo guards off: the menu's default, the original game");
       assert.equal(values.rando_skulltulas, 1);
       assert.equal(values.rando_letter, 2);
       assert.equal(values.rando_shops, 3);
@@ -715,8 +1014,9 @@ export default {
     },
   },
 
-  "Seed options survive a restart and stay attached to the current seed": {
+  "Seed options are stored with the seed made, as its options code": {
     fake: true, run: async (game, assert) => {
+      rowsOpen(game);
       setUp(game, 81);
       game.setSetting("doorOfTime", 1);
       game.setSetting("shuffleMasterSword", false);
@@ -729,6 +1029,7 @@ export default {
       game.setSetting("dungeonEntrances", 2);
       game.setSetting("shuffleBosses", false);
       game.setSetting("scrubs", 2);
+      game.setSetting("gerudoGuards", true);   // (on: the older code below; off is an R code)
       await game.start();
       game.enterMap(MAP_A);
       await game.waitFor(() => texts(game, "new seed:").length > 0 || texts(game, "no seed:").length > 0, 3000);
@@ -736,8 +1037,8 @@ export default {
       const p = plan(game)!;
       assert.equal(game.setting("openForest"), false);
       assert.equal(p.options, "7201000200210");
-      assert.equal(savedSettings(79, false, p.options).rando_open_deku, 1);
-      assert.equal(savedSettings(79, false, p.options).rando_open_forest, 0);
+      assert.equal(savedSettings(NEW_PLACEMENT, false, p.options).rando_open_deku, 1);
+      assert.equal(savedSettings(NEW_PLACEMENT, false, p.options).rando_open_forest, 0);
       assert.equal(savedSettings(NEW_PLACEMENT, false, "4201000201").rando_open_forest, 1);
       for (const old of ["111011", "2110111", "311011131"]) assert.deepEqual(savedSettings(NEW_PLACEMENT, false, old), cutSettings());
       for (const bad of ["320100040", "320100032", "32010003", "420100020", "4201000202", "5201000200", "52010002003"])
@@ -747,6 +1048,31 @@ export default {
       assert.equal(fromParts(toParts({ ...p, options: "130100" })), null);
       assert.equal(fromParts(toParts({ ...p, options: "220100" })), null);
       assert.equal(fromParts(toParts({ ...p, options: "2201002" })), null);
+    },
+  },
+
+  // (owner 2026-12-23: rows the player changed make a new seed at the next start, typed number or not. What this holds is
+  //  that a seed kept under a menu that differs from it reads its own options. Set up as test/alwaysreseed.test.ts
+  //  storedSeed does: the first start already finds the stored seed (the one the test above makes, built here) and no
+  //  record of the rows, as a profile from before the rule has it, so the seed is kept: src/seedchange.ts.)
+  "Seed options survive a restart and stay attached to the current seed": {
+    fake: true, run: async (game, assert) => {
+      rowsOpen(game);
+      setUp(game, 81);
+      const made = { ...cutSettings(), rando_open_door: 1, rando_master_sword: 0, rando_scrubs: 2, rando_ammo_pickups: 2, rando_rupee_fill: 0,
+        rando_infinite_ammo: 1, rando_hints: 0, rando_chest_size: 0, rando_keyrings: 0, rando_entrances: 2, rando_boss_shuffle: 0, rando_open_forest: 0 };
+      const pb = new PlanBuilder(81, settingsStamp(made), "test");
+      pb.pl = NEW_PLACEMENT;
+      pb.options = "7201000200210";
+      pb.fp = FP;
+      const p = pb.build(), parts = toParts(p);
+      for (let k = 0; k < PARTS; k++) game.setSetting(`plan${k}`, parts[k] ?? "");
+      // (the menu: other rows than the seed's)
+      game.setSetting("rupeeFill", false);
+      game.setSetting("infiniteAmmo", true);
+      game.setSetting("seedHints", false);
+      game.setSetting("chestSizes", false);
+      game.setSetting("gerudoGuards", true);
       game.setSetting("dungeonKeys", 1);
       game.setSetting("dungeonEntrances", 0);
       game.setSetting("shuffleBosses", true);
@@ -755,40 +1081,56 @@ export default {
       game.setSetting("scrubs", 0);
       game.setSetting("doorOfTime", 0);
       game.setSetting("shuffleMasterSword", true);
-      game.fresh();
+      await game.start();
       game.enterMap(MAP_A);
       await game.frames(40);
       assert.equal(plan(game)?.options, p.options);
       assert.equal(plan(game)?.st, p.st);
       assert.deepEqual(texts(game, "new seed:"), []);
       assert.ok(texts(game, "Active seed 81").some(l => l.includes(p.st)));
-      for (const line of ["Ammo pickups — Fill bag", "Open Forest — Off", "Door of Time — Open", "Shuffle Master Sword — Off"])
-        assert.ok(texts(game, line).length, line);
+      // (Ammo pickups works during a game: the row as it is now)
+      const told = toldSettings(game);
+      for (const line of ["Ammo pickups — Normal", "Open Forest — Off", "Door of Time — Open", "Shuffle Master Sword — Off"])
+        assert.ok(told.includes(line), line);
+      // (the start writes all it has to say in one frame, and Longshot drops a mod's lines beyond 100 a second, the last ones
+      //  first to go: the Seed ID, the data check. So the seed's settings take a few lines, each with its name and value whole)
+      const shown = seedSummary(81, p.st, made);
+      putLiveLines(shown, { ...made, rando_ammo_pickups: 0, rando_rupee_fill: 0, rando_infinite_ammo: 1 });   // (as the rows are now)
+      assert.deepEqual(shown.filter((l) => !told.includes(l)), [], "every line of the Seed tab is in the log");
+      const lines = game.logs.filter((l) => !l.text.startsWith("changed during the game") && shown.some((s) => l.text.includes(s)));
+      assert.ok(lines.length <= 12, `the seed's ${shown.length} lines take ${lines.length} of the log's 100 a second`);
+      assert.equal(texts(game, "Seed ID — ").length, 1, "the Seed ID is a line of its own");
       game.ui.host("wollie/willow-woods", "settings");
       game.gfx.setRenderer({ menuOpen:true });
       await game.frames(5);
-      const id = "WW79-81-0" + p.options;
+      const id = "WW88-81-0" + p.options;
       assert.ok(game.ui.text().includes(id) && game.ui.text().includes(p.st), game.ui.text());
       game.gfx.setRenderer({ menuOpen:false });
       game.ui.host(null);
       game.setSetting("noLogic", true);
       game.setSetting("dungeonKeys", 0);
       const custom = ["ammoPickups", "rupeeFill", "infiniteAmmo", "seedHints", "chestSizes", "dungeonKeys", "bossKeys", "mapsCompasses", "dungeonEntrances", "shuffleBosses", "openForest", "noLogic", "doorOfTime", "shuffleMasterSword", "scrubs"];
-      const remembered = custom.map(id => game.setting(id));
+      const own = custom.map(id => game.setting(id));   // (the player's rows under Custom, before Everything)
       game.setSetting("preset", 3);
       game.setSetting("resetSeedOptions", true);
       await game.frames(8);
       assert.equal(game.setting("preset"), 4);
       assert.equal(game.setting("resetSeedOptions"), false);
+      const defaults = presetRows(4);
+      assert.deepEqual(custom.map(id => game.setting(id)), custom.map(id => defaults[id]), "Restore defaults fills in the Default preset's rows");
       game.setSetting("preset", 0);
-      assert.deepEqual(custom.map(id => game.setting(id)), remembered);
-      assert.equal(game.setting("seed"), 81);
+      await game.frames(2);
+      // (owner 2026-12-20: Custom then keeps Default's rows. So it is on an older Longshot. One that fills presets in puts
+      //  the rows from before Everything back: documented, not chosen; see "Restore defaults from Custom ..." above)
+      assert.notDeepEqual(own, custom.map(id => defaults[id]));
+      assert.deepEqual(custom.map(id => game.setting(id)), longshotFills(game) ? own : custom.map(id => defaults[id]));
+      assert.notEqual(game.setting("seed"), 81, "the Seed number goes back to Random (owner 2026-12-21; seedrandom.test.ts)");
       assert.equal(plan(game)?.st, p.st);
       game.input.tapKey("F6");
       await game.frames(20);
       for (let i=0; i<4; i++) { game.ui.nav("tabNext"); await game.frames(10); }
       const view = game.ui.tree().map(w => game.ui.text(w.node)).join(" ");
-      assert.ok(view.includes(id) && view.includes("Active seed 81") && view.includes(p.st) && view.includes("Fill bag") && view.includes("Individual keys")
+      assert.ok(view.includes(id) && view.includes("Active seed 81") && view.includes(p.st) && view.includes("Ammo pickups — Normal") && view.includes("Individual keys")
         && view.includes("Open Forest — Off") && view.includes("Child only") && view.includes("Boss shuffle — Off")
         && view.includes("Scrubs — Cheap") && view.includes("Door of Time — Open") && view.includes("Shuffle Master Sword — Off"), view);
     },
@@ -811,22 +1153,16 @@ export default {
 
   "No Logic uses the full seed maker and survives changing the next seed setting": {
     fake: true, run: async (game, assert) => {
-      assert.equal(NEW_PLACEMENT, 79);
-      assert.equal(workerFile(79), "src/worker.ts");
+      rowsOpen(game);
+      assert.equal(NEW_PLACEMENT, 88);
+      assert.equal(workerFile(NEW_PLACEMENT), "src/worker.ts");
       assert.equal(cutSettings(NEW_PLACEMENT).rando_no_logic, 0);
       assert.equal(cutSettings(NEW_PLACEMENT, true).rando_no_logic, 1);
       if (!world) { log.info("[skip] no local world"); return; }
       setUp(game, 82401);
       game.setSetting("dungeonEntrances", 4);
       game.setSetting("openForest", true);
-      const queries = new Map<string, string[]>();
-      for (const lesson of LESSONS) for (const [file, event, param, , role] of lesson.targets) {
-        if (role === "ask" && param === "ActorName") queries.set(file, [...(queries.get(file) ?? []), event]);
-      }
-      for (const [file, names] of queries) {
-        assert.ok(names.length <= 3);
-        game.romfs.add(`Event/EventFlow/${file}.bfevfl.zs`, raceFlow(names));
-      }
+      game.setSetting("gerudoGuards", true);   // (on: the older code below; off is an R code)
       game.setSetting("standIn", false);
       game.setSetting("noDoors", true);
       game.setSetting("scrubs", 0); // This fixture has no Scrub sale flows.
@@ -839,11 +1175,20 @@ export default {
       const p = plan(game)!;
       assert.equal(p.mk, "makeSeed");
       assert.equal(p.nl, true);
-      assert.equal(p.st, settingsStamp({ ...nextSeedDefaults(true), rando_scrubs: 0, rando_open_forest: 1, rando_entrances: 4 }));
+      assert.equal(p.st, settingsStamp({ ...nextSeedDefaults(true), rando_scrubs: 0, rando_open_forest: 1, rando_entrances: 4, rando_gerudo_guards: 1 }));
       assert.equal(p.options, "60000004010");
       assert.ok(p.c.length > 50);
-      game.setSetting("noLogic", false);
+      // (owner 2026-12-23: No Logic turned off in the launcher would make a new seed at the next start. What is held
+      //  here is that a kept seed stays a No Logic seed whatever the menu says. A built plan has no Checks page for the
+      //  tracker's help, so the seed made above is kept the other way the rule keeps one: the mod turned off and on in
+      //  the running game, the row changed between; src/seedchange.ts leaves that change to the next start.)
       game.fresh();
+      await game.frames(2);
+      game.enterMap(MAP_B);
+      await game.frames(30);
+      await game.turnOff();
+      game.setSetting("noLogic", false);
+      await game.turnOn();
       await game.frames(2);
       assert.equal(plan(game)?.nl, true);
       assert.equal(plan(game)?.st, p.st);
@@ -854,7 +1199,7 @@ export default {
       await game.frames(20);
       const help = game.ui.tree().map(w => game.ui.text(w.node)).join(" ");
       assert.ok(help.includes("best effort") && help.includes("small keys") && help.includes("Boss Keys")
-        && help.includes("Nocturne") && help.includes("story") && help.includes("nuts scrub"), "No Logic needs a warning on the active tracker");
+        && help.includes("Nocturne") && help.includes("story") && help.includes("nuts and sticks scrubs")   /* because: wording approved 2026-12-23 */, "No Logic needs a warning on the active tracker");
       assert.ok(help.includes("Gossip Stones") && help.includes("way of the hero"), "explain missing hero hints");
     },
   },
@@ -904,13 +1249,14 @@ export default {
       // Dampe's race (the cut's placement turns Shuffle Dampe's Hookshot on): the prize as makeSeed's gives say
       assert.ok(p.rc, "the plan has Dampe's race");
       const race = raceInfo((tables as { consts: Record<string, unknown> }).consts);
-      const prize = racePrize(race, gives);
+      const prize = racePrize(race, gives, true);   // (by its own chest, whatever the prize: placement 81)
       assert.equal(p.rc!.f, prize.flag);
       assert.equal(p.rc!.q.length, prize.changed ? 3 : 0);   // (the made-up flow's three questions)
       log.info(`[measure] Dampe's race: the prize ${p.rc!.f}, ${p.rc!.q.length} questions routed`);
       game.fresh();
       await game.frames(5);
       assert.equal(game.content?.error ?? null, null);
+      countedAsDeclared(game, assert);
       // The settings-only fixture has no stored checks and never draws HelpBar.
       game.enterMap(MAP_B);
       await game.frames(30);
@@ -950,15 +1296,27 @@ export default {
 
   "a new seed number makes a new seed, which waits for the next restart": {
     fake: true, run: async (game, assert) => {
+      rowsOpen(game);
       await makeSeed(game, 1);
       const first = plan(game)!;
-      game.fresh();
+      // (the game serves its maps with seed 1's chests in them. The fake game lays a mod's change() over its fixture and
+      //  no placements patch, which the chests are since 2026-12-23: a start tells the patches, and the test serves the
+      //  fixture with them as the game would, test/served.ts. Unserved, each chest is a "mismatch" line of the check,
+      //  and with them the mod's lines pass Longshot's 100 a second: the "new seed:" line was dropped)
+      game.fresh(); rowsOpen(game);
+      await game.frames(1);
+      assert.deepEqual(servePatched(game, fixturePlacements()).left, [], "seed 1's chests served");
+      game.fresh(); rowsOpen(game);
       game.romfs.add(FLAG_FILE, madeFlags());
       await game.frames(1);
       game.enterMap(MAP_A);
       await game.frames(5);
+      assert.deepEqual(texts(game, "mismatch:"), [], "seed 1's chests read back as it says");
       game.setSetting("seed", 2);
-      await game.waitFor(() => texts(game, "new seed:").length > 0 || texts(game, "no seed:").length > 0, 3000);
+      // (the stored plan itself, not the log's line of it: the start's check beside it says in one second of this game what
+      //  takes several in the real one, and Longshot drops a mod's lines past 100 a second)
+      let n = 0;
+      await game.waitFor(() => (++n % 20 === 0 && plan(game)?.seed === 2) || texts(game, "no seed:").length > 0, 3000);
       assert.deepEqual(texts(game, "no seed:"), []);
       const second = plan(game)!;
       assert.equal(second.seed, 2);
@@ -972,8 +1330,9 @@ export default {
 
   "the world is the player's own game's: read once before the first seed and kept, the kept one used after; with a seed stored and no world kept, the stored seed is put away and the maps are read at the next start": {
     fake: true, timeout: 60000, run: async (game, assert) => {
+      rowsOpen(game);
       if (!world) { log.info("[skip] no reference world on this PC (tools/make_local.ts)"); return; }
-      const realGame = (): void => { game.romfs.add(FLAG_FILE, madeFlags()); game.romfs.add(RACE_FLOW, raceFlow()); };
+      const realGame = (): void => { game.romfs.add(FLAG_FILE, madeFlags()); game.romfs.add(RACE_FLOW, raceFlow()); addLessonFlows(game); };
       const made = async (): Promise<void> => {
         try {
           await game.waitFor(() => texts(game, "new seed:").length > 0 || texts(game, "no seed:").length > 0 || texts(game, "world: to be read again").length > 0, 9000);
@@ -998,6 +1357,10 @@ export default {
       const stored = game.storedData("profile")!;
       const head = stored[WORLD_KEY] as unknown as WorldHead;
       assert.deepEqual([head.files, head.actors], [world.files.length, world.files.reduce((n, f) => n + f.actors.length, 0)]);
+      // one line names what the seed was made from (the Seed ID carries none of it): two PCs compare it
+      const source = texts(game, "seed source:");
+      assert.equal(source.length, 1, "one line a seed made");
+      assert.match(source[0], new RegExp(`^seed source: seed 11, world ${head.hash}, data (rules65 [0-9a-f]{8} tables [0-9a-f]{8}|none), game \\S+, placement ${NEW_PLACEMENT}, mod \\d+\\.\\d+\\.\\d+, check [0-9a-f]{8}$`));
       const parts: WorldFile[][] = [];
       for (let i = 0; i < head.parts; i++) parts.push(stored[worldPartKey(i)] as unknown as WorldFile[]);
       for (const part of parts) assert.ok(JSON.stringify(part).length < 262144, "a part fits a stored value");
@@ -1006,12 +1369,15 @@ export default {
       log.info(`[measure] the world kept is the reference world: ${diffText(d)[1]}`);
       const first = plan(game)!;
       // start 2, seed 11 in force, the game's map files gone (nothing can be read): a new seed number is made from the kept world
-      game.fresh();
+      game.fresh(); rowsOpen(game);
       realGame();
       addTestPouch(game);   // Table still required even when the map cache is warm.
       await game.frames(1);
       game.enterMap(MAP_A);
-      await game.frames(5);
+      await game.frames(90);   // (past the start's second, as start 3 below: Longshot drops lines beyond 100 a second)
+      const from = game.logs.findIndex((l) => l.text.startsWith("content: ")), to = game.logs.findIndex((l) => l.text.startsWith("tracker: ready"));
+      assert.ok(from >= 0 && to > from, "the start's own lines, in one frame");
+      assert.ok(to - from + 1 <= 65, `${to - from + 1} lines in the start's one frame: Longshot drops those beyond 100 a second`);
       game.setSetting("seed", 12);
       // Longshot drops messages beyond 100 lines per second per mod.
       // Wait for the stored plan itself, then verify it loads on start 3.
@@ -1030,13 +1396,13 @@ export default {
       // start 3, seed 12 in force; the kept world is not to be used (the setting readMaps; another game build's is the
       // same to the entry: keptWorld, test/world.test.ts): the maps cannot be read with the seed's changes in them, so the
       // stored seed is put away and a restart asked for
-      game.fresh();
+      game.fresh(); rowsOpen(game);
       game.setSetting("readMaps", true);
       realGame();
       addRefGame(game);
       await game.frames(1);
       game.enterMap(MAP_A);
-      await game.frames(5);
+      await game.frames(90);   // (past the start's second: its lines are 100 and more, and Longshot drops those beyond 100 a second)
       game.setSetting("seed", 13);
       await made();
       assert.equal(texts(game, "world: to be read again (the setting readMaps), and seed 12 is stored").length, 1);
@@ -1044,7 +1410,7 @@ export default {
       assert.equal(plan(game), null, "the stored seed is put away");
       await game.waitFor(() => game.paused && texts(game, "play stopped").length > 0, 60);
       // start 4: no seed stored: the maps are read (the game's own), the seed made
-      game.fresh();
+      game.fresh(); rowsOpen(game);
       realGame();
       addRefGame(game);
       await game.frames(1);
@@ -1072,6 +1438,11 @@ export default {
       game.enterMap(MAP_A);
       await game.waitFor(() => texts(game, "told the player: Another randomizer mod").length > 0, 600);
       await game.waitFor(() => game.paused, 600);
+      // (the reason and what to do: two notices; what to do is one of noticefit.ts TOO_LONG)
+      const two = [texts(game, "told the player: Another randomizer mod"), texts(game, "told the player: This mod changes some of the game's files")];
+      assert.deepEqual(two.map((t) => t.length), [1, 1]);
+      assert.ok(two[1][0].endsWith("so play is held: turn one of them off (Mods, in the launcher's profile) and start again."), two[1][0]);
+      for (const [t] of two) assert.equal(newlyLost(t.slice("told the player: ".length)), "", t);
       // (the fake game names no holder; the real one does)
       assert.equal(texts(game, "rewards:").filter((t) => /holds the claim items\.rewards/.test(t)).length, 1);
       // without it: no word, the check gives the claim back
@@ -1115,12 +1486,18 @@ export default {
         await game.frames(1);
         game.enterMap(MAP_A);
         await game.frames(30);
+        await pastCheck(game);
       };
-      // a mod update changed the fixed settings: the save's seed stays, with a word to the player
+      // a mod update changed the stamp (it holds the build version): the save's seed stays. Nothing is said: no setting
+      // differs from the seed's own, and KEPT's advice ("change one of them again") would cost the player this seed.
+      // (Until 2026-12-23 this expected KEPT told once, by the stamp alone; a seed whose settings do differ is still
+      //  told: test/alwaysreseed.test.ts "Kept seeds", test/holdtold.test.ts.)
+      assert.ok(made.options !== undefined, "the plan says what it was made with");
       await restart({ ...made, st: "00000000" });
       assert.equal(texts(game, "new seed:").length, 0);
       assert.equal(game.paused, false);
-      assert.equal(texts(game, "told the player: This seed keeps its original settings").length, 1);
+      assert.equal(texts(game, "told the player: This seed keeps its original settings").length, 0);
+      assert.equal(texts(game, "seed 3 was made with other settings (00000000").length, 1);
       assert.equal(texts(game, "check:").length, 1);
       // made from other game files: not played, told, not made again over the save
       await restart({ ...made, fp: "ffffffff" });
@@ -1128,16 +1505,18 @@ export default {
       assert.equal(texts(game, "check:").length, 0);
       assert.equal(texts(game, "told the player: The game's files changed").length, 1);
       assert.equal(texts(game, "content: seed 3 was made from other game files").length, 1);   // (and nothing declared)
+      await game.frames(HELD_BY);
       assert.equal(game.paused, true, "play held: the files changed");
       // a plan this version cannot read (another plan version): told, not made again
       await restart(toParts({ ...made, v: 999 } as unknown as Plan));
       assert.equal(texts(game, "new seed:").length, 0);
       assert.equal(texts(game, "told the player: This seed was made by another version").length, 1);
+      await game.frames(HELD_BY);
       assert.equal(game.paused, true, "play held: a plan of another version");
     },
   },
 
-  "the budget: 950 chests go through the restart settings and are declared; 1200 are refused, nothing changed": {
+  "the budget: 940 chests go through the restart settings and are declared; 1200 are refused, nothing changed": {
     fake: true, run: async (game, assert) => {
       const maps = Array.from({ length: 20 }, (_, m) => `Budget${m}_Child`);
       const chests = maps.flatMap((map, m) => Array.from({ length: 60 }, (_, k) => ({
@@ -1146,17 +1525,20 @@ export default {
         maps: Object.fromEntries(maps.map((map) => [map, map.split("_")[0]])) });
       game.romfs.add(FLAG_FILE, madeFlags());
       game.setSetting("seed", 9);
-      const stored = (n: number): Plan => {
+      const stored = (n: number, apart: boolean): Plan => {
         const pb = new PlanBuilder(9, settingsStamp(S), "budget test");
         pb.fp = FP;
-        for (const c of chests.slice(0, n)) pb.chest(c.file, c.id, `Item_New${parseInt(c.id, 16) % 70}`, c.params.Drop__DropActor);
+        // (the chests are a declaration a map file, src/chestpatch.ts: `apart` gives each a map file of its own, so
+        //  that 940 of them are 940 declarations and 1200 are 1200, as they were before 2026-12-23)
+        for (const [k, c] of chests.slice(0, n).entries())
+          pb.chest(apart ? `Banc/Over${k}/Over${k}_Child_Dynamic.bcett.byml.zs` : c.file, c.id, `Item_New${parseInt(c.id, 16) % 70}`, c.params.Drop__DropActor);
         for (const g of GIFTS) pb.gift(g.key, "Item_New1");
         return pb.build();
       };
       await game.start();
-      // (950: the typed fixes this PC made take a declaration a file, 29 with stage E's Skulltulas)
-      for (const [n, ok] of [[950, true], [1200, false]] as const) {
-        const p = stored(n);
+      // (940: the typed fixes this PC made take a declaration a file, 37 with the lake's ring, and its catch one)
+      for (const [n, ok] of [[940, true], [1200, false]] as const) {
+        const p = stored(n, true);
         const parts = toParts(p);
         assert.ok(parts.filter((x) => x).length <= PARTS && parts.every((x) => x.length <= 4096));
         assert.deepEqual(fromParts(parts), JSON.parse(JSON.stringify(p)));
@@ -1168,6 +1550,7 @@ export default {
         if (ok) {
           assert.match(line, new RegExp(`declared: ${n} chests`));
           assert.equal(game.content?.error ?? null, null);
+          countedAsDeclared(game, assert);
         } else assert.match(line, /more than Longshot's 1024: nothing changed/);
       }
     },

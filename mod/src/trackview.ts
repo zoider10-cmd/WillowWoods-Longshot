@@ -10,7 +10,7 @@
 // check list's own (chests, gifts, shop, ...); no chapters.
 
 import { isGift, type Area, type Check } from "./checks.ts";
-import type { Logic } from "./rules.ts";
+import { KEY_DUNGEONS, STORY_WORDS, type Logic } from "./rules.ts";
 
 /** A check's state in the tracker: done, in logic now, or not yet (the logic's words say why). */
 export type TrackState = "done" | "in" | "locked";
@@ -35,17 +35,55 @@ export function needsText(l: Logic | undefined): string {
   return l.words.replace(/^Still asked for/, "Still needs") + (l.has?.length ? ` (has: ${l.has.join(", ")})` : "");
 }
 
+/** The widths of words already measured, by the function that measures them, kept from one check to the next; let go when
+ *  its type has another size (TWO is measured each time to see it) or when they are more than all rules together have. */
+const measured = new WeakMap<(word: string) => number, Map<string, number>>();
+const TWO = "a a", MEASURED_MOST = 1000;
+type Rows = (text: string, room: number) => number;
+/** The rows a text takes of the width `room`, by the widths of its words. */
+function rowsBy(wide: (word: string) => number): Rows {
+  let known = measured.get(wide);
+  const two = wide(TWO);
+  if (!known || known.get(TWO) !== two || known.size > MEASURED_MOST) measured.set(wide, known = new Map([[TWO, two]]));
+  const width = (word: string): number => { let w = known.get(word); if (w === undefined) known.set(word, w = wide(word)); return w; };
+  const space = two - 2 * width("a");
+  return (text, room) => {
+    let rows = 1, line = -space;
+    for (const word of text.split(" ")) {
+      const next = line + space + width(word);
+      if (line > 0 && next > room) { rows++; line = width(word); } else line = next;
+    }
+    return rows;
+  };
+}
+export const textRows = (text: string, room: number, wide: (word: string) => number): number => rowsBy(wide)(text, room);
+
+/** `text` whole where it takes no more than `most` rows of the width `room`; else up to the end of the last whole choice
+ *  (or, with no choice told yet, the last whole thing) after which " ..." still fits: never cut inside one, nor on "; or"
+ *  (bug 1156). `wide` measures a word: give the same function each time, so that no word is measured twice. */
+export function wholeChoices(text: string, most: number, room: number, wide: (word: string) => number): string {
+  const rows = rowsBy(wide);
+  if (rows(text, room) <= most) return text;
+  for (const end of ["; ", ", "])
+    for (let at = text.lastIndexOf(end); at > 0; at = text.lastIndexOf(end, at - 1)) {
+      const part = text.slice(0, at) + " ...";
+      if (rows(part, room) <= most) return part;
+    }
+  return text;
+}
+
 /** The kinds an area's checks come in, in the order they show. */
 // (Pieces of Heart and Heart Containers apart, the shops' shelves and the Gold Skulltulas each their own: the owner,
 //  2026-12-12, after the shops and drops came: "is everything included on the tracker?")
-export const KINDS = ["chest", "heart", "container", "gift", "shop", "skulltula", "pot", "other"] as const;
+export const KINDS = ["chest", "heart", "container", "reward", "gift", "shop", "skulltula", "pot", "other"] as const;
 export type Kind = (typeof KINDS)[number];
 export const KIND_NAMES: Record<Kind, string> = { chest: "Chests", heart: "Pieces of Heart", container: "Heart Containers",
-  gift: "Gifts", shop: "Shop shelves", skulltula: "Gold Skulltulas", pot: "Pots", other: "Other" };
+  reward: "Dungeon rewards", gift: "Gifts", shop: "Shop shelves", skulltula: "Gold Skulltulas", pot: "Pots", other: "Other" };
 
 /** A check's kind, by its name as checks.txt words it. */
 export function kindOf(c: Check): Kind {
   if (c.shelf) return "shop";
+  if (c.reward) return "reward";
   if (/chest/i.test(c.name)) return "chest";
   if (/^Piece of Heart/.test(c.name)) return "heart";
   if (/^Heart Container/.test(c.name)) return "container";
@@ -70,10 +108,21 @@ export function areaCounts(areas: readonly Area[], stateOf: (c: Check) => TrackS
   });
 }
 
-/** The areas in the order the left column lists them: Link's area first, then the rest in the seed's order. */
+/** An area's name as the list is sorted by: the Deku Tree, Jabu-Jabu and Ganon's Castle under their own letters, not
+ *  under "Inside" (the owner, 2026-12-26). */
+const sortName = (name: string): string => name.replace(/^Inside (?:the )?/, "").toLowerCase();
+/** The areas in the order the left column lists them: Link's area first, then the rest, the seed's order (their names')
+ *  with those three moved. */
 export function areaOrder<T extends { name: string }>(list: readonly T[], here: string | null): T[] {
-  const i = here === null ? -1 : list.findIndex((a) => a.name === here);
-  return i > 0 ? [list[i], ...list.slice(0, i), ...list.slice(i + 1)] : [...list];
+  const out = [...list], moved = out.filter((a) => a.name.startsWith("Inside "));
+  for (const a of moved) {
+    out.splice(out.indexOf(a), 1);
+    const key = sortName(a.name), at = out.findIndex((b) => sortName(b.name) > key);
+    out.splice(at < 0 ? out.length : at, 0, a);
+  }
+  const i = here === null ? -1 : out.findIndex((a) => a.name === here);
+  if (i > 0) out.unshift(...out.splice(i, 1));
+  return out;
 }
 
 /** The area of the checks in the map Link is in (its folder, the map's name to its first "_"), else null. */
@@ -113,6 +162,20 @@ export function groupsOf(area: Area, show: Show, stateOf: (c: Check) => TrackSta
   return [...by.values()].filter((g) => g.checks.length).sort((a, b) => KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind));
 }
 
+/** The line over an area's checks when Show is "In logic" and it has none: all are listed. One with every check done has
+ *  nothing to wait for (bug 1218; the done words wait for the owner's yes). */
+export const NONE_IN_LOGIC = {
+  waits: (n: number): string => `None in logic here yet; showing all ${n}`,
+  done: (n: number): string => `All ${n} done.`,
+  /** Every check left is gone for good (Kakariko's ten pots, the windmill chest of the first map: rules.ts earlierMap) */
+  gone: "Nothing in logic here now.",
+};
+export function noneInLogic(checks: readonly Check[], stateOf: (c: Check) => TrackState, logicOf: (c: Check) => Logic | undefined): string {
+  const left = checks.filter((c) => stateOf(c) !== "done");
+  if (!left.length) return NONE_IN_LOGIC.done(checks.length);
+  return left.every((c) => logicOf(c)?.words === STORY_WORDS.earlierMap) ? NONE_IN_LOGIC.gone : NONE_IN_LOGIC.waits(checks.length);
+}
+
 /** The rows of the right column: a kind's heading, or a check (alt: every other check shaded). */
 export type Row = { kind: Kind; done: number; total: number } | { check: Check; alt: boolean };
 export const rowKey = (r: Row): string => ("check" in r ? `c${r.check.id}` : `k${r.kind}`);
@@ -144,7 +207,7 @@ export const ITEM_ROWS: readonly (readonly Family[])[] = [
     fam("Bombs", ["Item_BombBag_Small", "Bomb Bag"], ["Item_BombBag_Medium", "Big Bomb Bag"], ["Item_BombBag_Large", "Biggest Bomb Bag"]),
     one("Item_Bombchu", "Bombchus"), one("Item_Boomerang", "Boomerang"),
     fam("Bow", ["Weapon_Range_Bow", "Fairy Bow"], ["Item_Quiver_Medium", "Big Quiver"], ["Item_Quiver_Large", "Biggest Quiver"]),
-    one("Item_Arrow_Fire", "Fire Arrows"), one("Item_DinFire", "Din's Fire")],
+    one("Item_Arrow_Fire", "Fire Arrows"), one("Item_Arrow_Light", "Light Arrows"), one("Item_DinFire", "Din's Fire")],
   [fam("Hookshot", ["Item_Hookshot", "Hookshot"], ["Item_Longshot", "Longshot"]), one("Item_Hammer", "Megaton Hammer"),
     one("Item_GlassTruth", "Lens of Truth"), fam("Ocarina", ["Item_Ocarina_Fairy", "Fairy Ocarina"], ["Item_Ocarina_Time", "Ocarina of Time"]),
     one("Item_Bottle", "Bottle"), one("Item_ZeldaLetter", "Zelda's Letter"), one("Item_Bottle_Letter", "Ruto's Letter"),
@@ -154,14 +217,14 @@ export const ITEM_ROWS: readonly (readonly Family[])[] = [
     fam("Scale", ["Item_Scale_Silver", "Silver Scale"], ["Item_Scale_Gold", "Golden Scale"]),
     fam("Wallet", ["Item_Wallet_Medium", "Adult's Wallet"], ["Item_Wallet_Large", "Giant's Wallet"]),
     one("Armor_Adult_HeavyBoot", "Iron Boots"), one("Armor_Adult_HoverBoot", "Hover Boots"), one("Armor_Adult_Goron", "Goron Tunic"),
-    one("Armor_Adult_Zora", "Zora Tunic"), one("Weapon_Shield_Mirror", "Mirror Shield")],
+    one("Armor_Adult_Zora", "Zora Tunic"), one("Weapon_Shield_Deku", "Deku Shield"), one("Weapon_Shield_Mirror", "Mirror Shield")],
   [one("Item_Melody_ZeldaLullaby", "Zelda's Lullaby"), one("Item_Melody_EponaSong", "Epona's Song"), one("Item_Melody_SariaSong", "Saria's Song"),
     one("Item_Melody_SunSong", "Sun's Song"), one("Item_Melody_TimeSong", "Song of Time"), one("Item_Melody_StormSong", "Song of Storms"),
     one("Item_Melody_ForestMinuet", "Minuet of Forest"), one("Item_Melody_FireBolero", "Bolero of Fire"), one("Item_Melody_WaterSerenade", "Serenade of Water"),
     one("Item_Melody_ShadowNocturne", "Nocturne of Shadow"), one("Item_Melody_SpiritRequiem", "Requiem of Spirit"), one("Item_Melody_LightPrelude", "Prelude of Light")],
   [one("Item_Stone_Forest", "Kokiri's Emerald"), one("Item_Stone_Fire", "Goron's Ruby"), one("Item_Stone_Water", "Zora's Sapphire"),
     one("Item_Medal_Forest", "Forest Medallion"), one("Item_Medal_Fire", "Fire Medallion"), one("Item_Medal_Water", "Water Medallion"),
-    one("Item_Medal_Shadow", "Shadow Medallion"), one("Item_Medal_Spirit", "Spirit Medallion")],
+    one("Item_Medal_Shadow", "Shadow Medallion"), one("Item_Medal_Spirit", "Spirit Medallion"), one("Item_Medal_Light", "Light Medallion")],
 ];
 export const ITEM_ROW_NAMES = ["Items", "", "Gear", "Songs", "Dungeon rewards"] as const;
 
@@ -184,7 +247,8 @@ export function cellOf(f: Family, had: (item: string) => boolean, count: (item: 
   return { item: shown.item, name: at < 0 ? f.name : shown.name, on: at >= 0, level: f.levels.length > 1 ? `${at + 1}/${f.levels.length}` : "" };
 }
 
-/** Each dungeon's keys the seed has checks for: small keys and the Boss Key, done of all (the logic's own count). */
+/** Each dungeon's keys the seed has checks for: small keys and the Boss Key, done of all (the logic's own count). In
+ *  the game's order of dungeons: the list's would tell where their keys lie (bug 1219). */
 export function keyRows(checks: readonly Check[], isDone: (id: string) => boolean): { dungeon: string; small: [number, number]; boss: [number, number] }[] {
   const by = new Map<string, { dungeon: string; small: [number, number]; boss: [number, number] }>();
   for (const c of checks) {
@@ -195,7 +259,8 @@ export function keyRows(checks: readonly Check[], isDone: (id: string) => boolea
     k[1]++;
     if (isDone(c.id)) k[0]++;
   }
-  return [...by.values()];
+  const at = (d: string): number => { const i = KEY_DUNGEONS.indexOf(d); return i < 0 ? KEY_DUNGEONS.length : i; };
+  return [...by.values()].sort((a, b) => at(a.dungeon) - at(b.dungeon));
 }
 
 // ---- the Hints tab ----
@@ -262,7 +327,8 @@ export function areaMap(checks: readonly Check[], w: number, h: number, pad: num
     const p = mapPlace(c);
     if (p) placed.push({ c, p }); else unplaced.push(c);
   }
-  if (!placed.length) return { dots: [], scale: 1, unplaced };
+  // (a picture lies as it does with marks on it: Link's is still to be drawn there)
+  if (!placed.length) return view ? { dots: [], scale: view.scale, unplaced, mid: [view.x, view.z] } : { dots: [], scale: 1, unplaced };
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
   for (const { p } of placed) {
     x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[2]); z1 = Math.max(z1, p[2]);
@@ -313,10 +379,11 @@ export function faintOf(d: MapDot, chosen: MapDot | null, dungeon: boolean): boo
 /** How a mark is drawn: its shape's size (half its width, px) and its paint, by its state. In logic: filled in the
  *  window's in-logic colour; not yet: an outline; done: a small dot in the done colour; faint: an outline in the
  *  border's colour (on another floor). */
-/** The marks' colours, as Willow Woods' tracker map had them (the owner, 2026-12-12): green in logic; the "other" mark a
+/** The marks' colours, as Willow Woods' tracker map had them (the owner, 2026-12-12): in logic as the lists
+ *  have it, where green is done (the owner, 2026-12-26; green until then); the "other" mark a
  *  circle with a dot in it (a pin's head). RING: the inset's outline of the close-up (the check chosen keeps the gold
  *  ring until the owner has tried it); LINK: Link's own point, a green triangle with a dark edge. */
-export const IN_LOGIC = "#3ecf6e";
+export const IN_LOGIC = "$warn";
 export const RING = "#35d0f0";
 export const PIN_R = 1.6;
 export const LINK = "#7cff5a";
@@ -391,11 +458,13 @@ export function scaleBar(scale: number, w: number): { metres: number; px: number
 export const ICON_NAME: Readonly<Record<string, string>> = { Item_GlassTruth: "Armor_GlassTruth", Item_Gauntlet_Goron: "Armor_Child_Gauntlet_Goron" };
 
 /** Our own drawing of an item: a shape and its colour. */
-export interface Drawn { shape: "note" | "stone" | "medal" | "hammer" | "magic"; color: string }
+export interface Drawn { shape: "note" | "stone" | "medal" | "hammer" | "magic" | "arrow" | "shield"; color: string }
 const note = (color: string): Drawn => ({ shape: "note", color });
-/** The items drawn by us: no icon file in the game, or one too big for a mod's images (the Hammer's). */
+/** The items drawn by us: no icon file in the game, or one too big for a mod's images (the Hammer's; the Light Arrows' and
+ *  the Deku Shield's, 0.4 MiB each, for which the other cells' icons leave no room). */
 export const DRAWN: Readonly<Record<string, Drawn>> = {
   Item_Hammer: { shape: "hammer", color: "#b9a37a" }, Item_MagicMeter: { shape: "magic", color: "#3fbf5f" },
+  Item_Arrow_Light: { shape: "arrow", color: "#f0e070" }, Weapon_Shield_Deku: { shape: "shield", color: "#a9743c" },
   Item_Melody_ZeldaLullaby: note("#c07ee0"), Item_Melody_EponaSong: note("#e0a050"), Item_Melody_SariaSong: note("#5fcf6f"),
   Item_Melody_SunSong: note("#f0d040"), Item_Melody_TimeSong: note("#6fa8f0"), Item_Melody_StormSong: note("#9aa4b4"),
   Item_Melody_ForestMinuet: note("#3fbf5f"), Item_Melody_FireBolero: note("#f05a3a"), Item_Melody_WaterSerenade: note("#4a8af0"),
@@ -404,7 +473,7 @@ export const DRAWN: Readonly<Record<string, Drawn>> = {
   Item_Stone_Water: { shape: "stone", color: "#4a8af0" },
   Item_Medal_Forest: { shape: "medal", color: "#3fbf5f" }, Item_Medal_Fire: { shape: "medal", color: "#f05a3a" },
   Item_Medal_Water: { shape: "medal", color: "#4a8af0" }, Item_Medal_Shadow: { shape: "medal", color: "#a060d0" },
-  Item_Medal_Spirit: { shape: "medal", color: "#f0a030" },
+  Item_Medal_Spirit: { shape: "medal", color: "#f0a030" }, Item_Medal_Light: { shape: "medal", color: "#f0e070" },
 };
 
 /** What a cell draws for an item: the game's icon by its file's name, or our drawing. */

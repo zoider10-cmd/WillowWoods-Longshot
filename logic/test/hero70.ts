@@ -1,3 +1,4 @@
+// @way2-check suite=rules needs=data seconds=4 why="hero hints and upgrades: nothing moves after the fill"
 import assert from "node:assert/strict";
 import { observe69, hintFacts } from "./observe69.ts";
 import { nextSeedDefaults, cutSettings } from "../../mod/src/fixed.ts";
@@ -47,8 +48,11 @@ for (const rando_heart_pieces of [0,1]) {
 }
 
 const optional = new Set<string>();
-for (const seed of [1, 14, 70, 2024, 92007, 830055]) {
-  const opts = seed === 1 || seed === 14 || seed === 70 ? { ...cutSettings(), rando_hints: 1 } : {
+// because: placement 82's rules (2026-12-23) place seed 70 otherwise, and its proof names no check now (required 0, as
+// some seeds always had); 71 has a proof. The castle's tower and the hot rooms (2026-12-24) did the same to seed 1: of
+// seeds 1 to 80 six name no check now, five did before. 2 has a proof
+for (const seed of [2, 14, 71, 2024, 92007, 830055]) {
+  const opts = seed === 2 || seed === 14 || seed === 71 ? { ...cutSettings(), rando_hints: 1 } : {
     ...nextSeedDefaults(), rando_hints: 1, rando_open_forest: Number(seed === 92007),
     rando_entrances: seed === 92007 ? 4 : 2, rando_boss_shuffle: 1 };
   const { out, sweep, made, prep } = observe69(seed, opts);
@@ -109,35 +113,26 @@ for (const item of ["Item_Hookshot", "Item_Range_Bow"]) assert.ok(optional.has(i
 const free = observe69(15, nextSeedDefaults(true));
 assert.ok(!free.out.decisions.hints.some(([, text]) => text.includes("way of the hero")));
 
-// The accepted fill precedes the shelf trade. Replay the final rewards,
-// including a new magic location that originally held filler.
-const lost: string[] = [];
-let relocatedRequired = false;
-for (const seed of [4, 2, 29, 8, 21, 28, 32, 39, 54]) {
+// The rewards the hero proof read are the seed's own: nothing is traded after the fill, magic on a shelf included
+// (placement 81; before it a second meter was moved off a shelf, and the proof had to follow it).
+// because: the Spirit Temple's hand chests ask the temple's rule and keys (2026-12-23): seed 61 is placed otherwise
+// and its proof names no check now (required 0); seed 62 has a proof and a meter on a shelf, as 61 had.
+// because: the rules of 2026-12-24 place seeds 28 and 29 otherwise and their proofs name no check now, as in 5 of seeds
+// 1 to 100 (8 of them before those rules); 27 and 30 have one. 62 has no meter on a shelf any more: 75 has two, and the
+// check now stops where none is left.
+let shelfMagic = 0;
+for (const seed of [4, 2, 30, 8, 10, 17, 27, 32, 62, 75]) {
   const {out, sweep, made, prep} = observe69(seed, { ...cutSettings(), rando_hints: 1, rando_magic: 1 });
   assert.ok(sweep);
   const {world, list, ids} = sweep;
-  const final = new Map([...out.decisions.gives, ...out.decisions.skullDrops, ...out.decisions.heartDrops]);
-  const moved = ids.filter((id, i) => id && world.vocab.names[list[i].item] === "Item_FairyBless_MPDouble"
-    && final.has(id) && final.get(id) !== "Item_FairyBless_MPDouble");
-  for (const id of moved) assert.ok(!prep.args.required?.has(id), "obsolete magic location still required");
-  const after = list.map((p, i) => {
-    const name = final.get(ids[i]);
-    if (!name || name === world.vocab.names[p.item].split("@")[0]) return p;
-    return {rule: p.rule, item: world.vocab.find(name)};
-  }).filter(p => p.item >= 0);
-  for (const [h, item] of final) {
-    if (item !== "Item_FairyBless_MPDouble" || ids.includes(h)) continue;
-    if (moved.length && prep.args.required?.has(h)) relocatedRequired = true;
-    const rule = made.needs.get(h);
-    assert.ok(rule);
-    after.push({rule: waysOf(rule).map(w => Int32Array.from(w.a, n => world.vocab.find(n))),
-      item: world.vocab.find(item)});
+  const final = new Map([...out.decisions.gives, ...out.decisions.skullDrops, ...out.decisions.heartDrops, ...out.decisions.potDrops]);
+  for (const [i, id] of ids.entries()) {
+    const item = world.vocab.names[list[i].item].split("@")[0];
+    if (!id || !final.has(id) || item === "Item_Token_Gold") continue;
+    assert.equal(final.get(id), item, seed + " " + id + " moved after the fill");
+    if (item === "Item_FairyBless_MPDouble" && made.place.shelves.has(id)) shelfMagic++;
   }
-  const before = collect(world, list).have, now = collect(world, after).have;
-  const missing = world.vocab.names.filter((_,i) => world.progression[i] && before[i] && !now[i]);
-  if (missing.length) lost.push(seed + " lost " + missing.length + " progression items");
-  if (!prep.args.required?.size) lost.push(seed + " missing hero proof");
+  assert.ok(prep.args.required?.size, seed + " missing hero proof");
 }
-assert.deepEqual(lost, [], "magic shelf trades and first meter");
-assert.ok(relocatedRequired, "missing required magic relocation case");
+assert.ok(shelfMagic > 0, "no meter on a shelf in these seeds: the case is not looked at");
+console.log("PASS nothing moves after the fill;", shelfMagic, "meters on shelves");

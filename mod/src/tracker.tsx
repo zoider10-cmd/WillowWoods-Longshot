@@ -22,7 +22,7 @@
 // counts replaced by "in logic"; the detail's way, hints and "Holds"; the key and the pause menu's button; Show kept
 // in the profile's storage under "tracker".
 
-import { Box, ButtonPrompt, Canvas, Icon, Image, List, Pressable, Text, Window, measure, mount, styles, useGame, useMemo, useState } from "longshot/ui";
+import { Box, ButtonPrompt, Canvas, Icon, Image, List, Pressable, Text, Window, measure, mount, styles, useEffect, useGame, useMemo, useRef, useState } from "longshot/ui";
 import type { Draw, DrawColor, Mounted, StyleId, UiNode } from "longshot/ui";
 import { Divider, Tabs } from "longshot/ui/kit";
 import { held, nativeItemEligible } from "longshot/items";
@@ -34,28 +34,43 @@ import player from "longshot/player";
 import settings from "longshot/settings";
 import { profile } from "longshot/storage";
 import log from "longshot/log";
-import { hintShort, hintsFor, itemWords, type Area, type Check, type Hint } from "./checks.ts";
+import { POT_FALLS, checkLabel, hintShort, hintsFor, listWords, ofBoss, rowHint, rowWord, type Area, type Check, type Hint } from "./checks.ts";
+import { LETTER } from "./bottles.ts";
 import { tracked } from "./checkspage.tsx";
-import { goThere, startGoThere } from "./goto.ts";
+import { TRACKER_KEY, trackerKey } from "./trackerkey.ts";
+import { huntLine } from "./triforcewin.ts";
+import { HOME_WORDS, goHome, goThere, homeAsks, homeGoes, mayGoHome, startGoThere } from "./goto.ts";
+import { mayHear } from "./seedplay.ts";
+// @driver-begin go-import
 import { goAllDrive } from "./goalldrive.ts";
-import { KEEP, backgroundFor, backgroundState, onPictureEvicted, pictureReady, pictureStats, pictureOf as mapPictureOf, pictureState, pictureWhy, type AreaPicture } from "./mapload.ts";
-import { SHOWS, SHOW_NAMES, KIND_NAMES, ITEM_ROWS, ITEM_ROW_NAMES, areaCounts, areaHere, areaOrder, cellOf, groupsOf, hintGroups, keyRows, stoneArea,
-  needsText, rowKey, rowsOf, totals, trackState, areaMap, folderOf, pictureBox, bottleOf, dotAt, faintOf, hintLine, markPaint, pictureOf, scaleBar,
+// @driver-end go-import
+import { KEEP, backgroundFor, backgroundState, noneShown, onPictureEvicted, pictureReady, pictureStats, pictureOf as mapPictureOf, pictureState, pictureWhy, type AreaPicture } from "./mapload.ts";
+import { SHOWS, SHOW_NAMES, KIND_NAMES, ITEM_ROWS, ITEM_ROW_NAMES, areaCounts, areaHere, areaOrder, cellOf, groupsOf, hintGroups, keyRows, kindOf, noneInLogic, NONE_IN_LOGIC, stoneArea,
+  needsText, textRows, wholeChoices, rowKey, rowsOf, totals, trackState, areaMap, folderOf, pictureBox, bottleOf, dotAt, faintOf, hintLine, markPaint, pictureOf, scaleBar,
   IN_LOGIC, LINK, PIN_R, RING, SEAM, cellsToBox, mapPlace, rectsInBox, toBox, zoomView,
   type AreaCount, type Drawn, type AreaMap, type Family, type MapDot, type MapMark, type Row, type Show, type TrackState } from "./trackview.ts";
 import { KEY_DUNGEONS, LOGIC_ITEMS } from "./rules.ts";
+import { SMALL_KEY, dungeonTitle, keyLabel, namedItem } from "./keys.ts";
 
-export const TRACKER_KEY = "tracker_open";
 import { BUILD_VERSION } from "./fixed.ts";
-export const TRACKER_TITLE = "Willow Woods tracker v" + BUILD_VERSION;
+import { DATA_CHECK_LABEL } from "./fp.ts";
+import { isPotCheck } from "./pots.ts";
+/** (Longshot puts the mod's name before it: "Willow Woods Randomizer: Tracker v0.0.5", bug 1050) */
+export const TRACKER_TITLE = "Tracker v" + BUILD_VERSION;
 const STORE_KEY = "tracker";   // (storage.profile: { show }; never the plan)
 
 const ZONE_ROW = 44;
 const ROW = 40;
 const TEXT = 21;
+const LINE_MID = 18;
 const SMALL = 17;
 const BAR = 14;
+/** The room under the Map tab's list for the mark that more rows follow */
+const MORE_H = 16;
 const EDGE = 22;
+/** An area's name of more letters than these is in smaller type beside a hint's word ("foolish"), which leaves it less
+ *  room (bug 1098); a shorter one too beside a longer word, "hero (Lon Lon Ranch)" (bug 1224) */
+const ZONE_LONG = 19;
 const MAP_W = 600;
 const MAP_H = 420;
 const LEGEND_H = 26;
@@ -69,9 +84,15 @@ export const INSET_BOX = { w: 132, h: 96, pad: 8 };
 //  2026-12-12: 97-112 fps with some 8,000 drawn against 137 closed); past it the overview's, bigger)
 const CANVAS_MOST = 4000;
 
+/** The room of Return home's question, and of a refusal, between the tabs, the keys' caps beside them (bug 1172)
+ *  and their buttons: longer words take a second line. */
+export const HOME_ASK_W = 570;
+export const HOME_REFUSED_W = 690;
+
 const s = styles({
   win: { padding: 0 },
   page: { flexDirection: "column", flexGrow: 1, flexShrink: 1, minSize: { height: 0 }, size: { width: "100%", height: "100%" }, background: "$card", fontSize: TEXT },
+  tabsRoom: { position: "relative", flexDirection: "column", flexGrow: 1, flexShrink: 1, minSize: { height: 0 }, size: { width: "100%", height: "100%" } },
   tabs: { flexGrow: 1, size: { width: "100%", height: "100%" }, background: "$card" },
   head: { flexDirection: "row", alignItems: "center", gap: 22, flexShrink: 0, padding: { left: EDGE, right: EDGE, top: 10, bottom: 10 } },
   stat: { flexDirection: "row", alignItems: "center", gap: 8 },
@@ -96,6 +117,7 @@ const s = styles({
   counts: { flexDirection: "row", flexShrink: 0 },
   bigText: { fontSize: 18, color: "$muted" },
   body: { flexDirection: "row", flexGrow: 1, flexShrink: 1, flexBasis: 0, minSize: { height: 0 }, margin: { top: 10 } },
+  noLogic: { flexShrink: 0, margin: { left: EDGE, right: EDGE, bottom: 6 } },
   left: { flexDirection: "column", size: { width: 470 }, flexShrink: 0, padding: { left: EDGE, right: 4, top: 10, bottom: 10 }, gap: 4 },
   list: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minSize: { height: 0 } },
   zone: { flexDirection: "column", justifyContent: "center", gap: 4, size: { height: ZONE_ROW }, margin: { right: BAR }, padding: { left: 8, right: 8 },
@@ -126,6 +148,11 @@ const s = styles({
   state: { size: { width: 26 }, flexShrink: 0, flexDirection: "row", justifyContent: "center", alignItems: "center" },
   stateGlyph: { fontSize: 20, fontWeight: "bold" },
   lineName: { flexGrow: 1, flexShrink: 1, minSize: { width: 0 }, fontSize: TEXT },
+  // (a name too long for its row, bug 1092: smaller type, and smaller still on two lines, in the row's one height)
+  lineMid: { fontSize: LINE_MID },
+  lineSmall: { fontSize: 15, lineHeight: { px: 18 } },
+  // (a row that goes on with the line above: set in)
+  lineMore: { margin: { left: 24 } },
   chip: { flexShrink: 0, maxSize: { width: 520 }, padding: { left: 12, right: 12, top: 2, bottom: 2 }, borderRadius: "$radius.pill",
     background: "$surfaceRaised", fontSize: SMALL },
   detailRule: { margin: { top: 4, right: BAR } },
@@ -134,11 +161,28 @@ const s = styles({
   detail: { flexDirection: "column", gap: 4, flexShrink: 0, margin: { top: 2, right: BAR }, padding: { left: 16, right: 16, top: 6, bottom: 8 },
     background: "$surfaceSunken", border: 2, borderColor: "$border", borderRadius: "$radius" },
   detailName: { fontSize: 23, fontWeight: "bold" },
+  detailSmall: { fontSize: 16, lineHeight: { px: 19 } },
   detailHow: { fontSize: 19, color: "$muted" },
+  detailWay: { fontSize: 19, color: "$muted", flexShrink: 0 },
   help: { flexDirection: "row", alignItems: "center", gap: 26, flexShrink: 0, padding: { left: EDGE, right: EDGE, top: 9, bottom: 9 },
     border: { top: 1 }, borderColor: "$border" },
+  // (Return home: over the free right end of the tabs' own strip, 52 high, so no tab loses a line of its room to it; its
+  //  middle a little above the strip's, so that Up from the tabs goes to it and Down never does)
+  //  (no gap between its two buttons: the tabs' strip runs under them, and the focus goes to what is nearest: bug 815)
+  home: { position: "absolute", inset: { right: EDGE, top: 5 }, flexDirection: "row", alignItems: "flexStart", background: "$card" },
+  // (its words, level with the buttons; a second line goes on below them, inside the strip, and moves neither)
+  homeSays: { flexDirection: "column", justifyContent: "center", flexShrink: 0, margin: { right: 10 }, minSize: { height: 37 } },
+  homeAsk: { maxSize: { width: HOME_ASK_W } },
+  homeRefused: { maxSize: { width: HOME_REFUSED_W } },
+  homeEnd: { size: { width: 150 }, justifyContent: "center" },
   helpItem: { flexDirection: "row", alignItems: "center", gap: 8 },
   helpText: { fontSize: 18, color: "$muted" },
+  helpWrap: { flexWrap: "wrap" },
+  // (a popped-out window has no ground of its own: what is not on a page lies on the bare game, bug 1157)
+  ground: { background: "$card" },
+  controls: { fontSize: 18, fontWeight: "bold", color: "$inkBright" },
+  // (behind everything in the window: a click on its blank parts)
+  behind: { position: "absolute", inset: { left: 0, top: 0, right: 0, bottom: 0 } },
   muted: { color: "$muted" },
   good: { color: "$good" },
   warn: { color: "$warn" },
@@ -146,21 +190,28 @@ const s = styles({
   accent: { color: "$accent" },
   // (the Items tab: rows of cells, each the game's own icon, dim until had)
   items: { flexDirection: "column", gap: 10, padding: { left: EDGE, right: EDGE, top: 14, bottom: 14 }, flexGrow: 1 },
+  // (beside the running game: room under them for the window's bar)
+  itemsTight: { gap: 3, padding: { left: EDGE, right: EDGE, top: 6, bottom: 4 } },
   itemRow: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
-  cell: { flexDirection: "column", alignItems: "center", gap: 2, size: { width: 112, height: 104 }, padding: { top: 6, bottom: 4, left: 4, right: 4 },
+  cell: { flexDirection: "column", alignItems: "center", size: { width: 112, height: 104 }, padding: { top: 3, bottom: 1, left: 2, right: 2 },
     borderRadius: "$radius", background: "$surfaceSunken", border: 2, borderColor: "#00000000" },
   cellOff: { opacity: 0.35 },
   cellIcon: { size: { width: 56, height: 56 } },
-  cellName: { fontSize: 14, color: "$ink" },
-  cellLevel: { fontSize: 14, color: "$accent", fontWeight: "bold" },
+  // (two lines for a long name, bug 1091: the level stands beside the picture, in the cell's corner, not under them)
+  cellName: { fontSize: 14, color: "$ink", textAlign: "center" },
+  cellLevel: { position: "absolute", inset: { right: 0, top: 2 }, fontSize: 14, color: "$accent", fontWeight: "bold" },
   keys: { flexDirection: "row", flexWrap: "wrap", gap: 18 },
   // (the Map tab: the area's checks beside the areas for the pad, the map and its legend on their right)
   mapBody: { flexDirection: "row", gap: 12, flexGrow: 1, flexShrink: 1, flexBasis: 0, minSize: { height: 0 } },
+  mapLeft: { flexDirection: "column", gap: 6, flexGrow: 1, flexShrink: 1, flexBasis: 0, minSize: { width: 0, height: 0 } },
   mapSide: { flexDirection: "column", gap: 4, flexShrink: 0 },
   mapCanvas: { size: { width: MAP_W, height: MAP_H }, flexShrink: 0 },
   mapLegend: { size: { width: MAP_W, height: LEGEND_H }, flexShrink: 0 },
-  // (the row's height, not its rows': an area of 12 rows (480 px) stood 4 px out of the 476 px row, the sweep of 2026-12-12)
-  mapList: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minSize: { width: 0, height: 0 }, size: { height: "100%" } },
+  // (the room left, not its rows': an area of 12 rows (480 px) stood 4 px out of the 476 px row, the sweep of 2026-12-12)
+  mapList: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minSize: { width: 0, height: 0 } },
+  mapRows: { flexDirection: "column", flexGrow: 1, flexShrink: 1, flexBasis: 0, minSize: { width: 0, height: 0 }, overflow: "hidden" },
+  mapMore: { flexDirection: "row", justifyContent: "center", alignItems: "center", flexGrow: 1, flexShrink: 0, minSize: { height: MORE_H }, margin: { right: BAR } },
+  mapMoreMark: { fontSize: 16, color: "$muted" },
 });
 
 // ---- what the window keeps: Show between openings, the checks whose "Holds" the player asked to see ----
@@ -179,11 +230,21 @@ function keepShow(show: Show): void {
 
 /** The checks whose item the player asked to see (this session; a new seed's ids are other ids). */
 const revealed = new Set<string>();
-/** What the "Holds" line says for a check: "?" until the player asks, then the item's words. Exported for the tests. */
+/** What the "Holds" line says for a check: "?" until the player asks, then the item's words (a progressive item's
+ *  "Progressive <Item>"). Exported for the tests. */
 export function holdsWords(id: string): string {
   if (!revealed.has(id)) return "?";
   const item = tracked.holds(id);
-  return item ? itemWords(item) : "nothing known";
+  if (!item) return "nothing known";
+  // (a dungeon's key, map or compass with its dungeon, which the seed's list says of its check: bug 1081)
+  if (item.startsWith("Item_Dungeon_")) {
+    const c = tracked.all().find((x) => x.id === id), named = namedItem(item, (c?.key ?? c?.dungeonItem)?.dungeon);
+    // (Key rings: its small keys are one item, in the words of the notice of one got: approved 2026-12-26)
+    if (named !== item) return item === SMALL_KEY && tracked.keyRings() ? keyLabel(named).replace(/Small Key$/, "key ring") : keyLabel(named);
+  }
+  // (a pot's drop where it is another thing or number than the item, checks.ts POT_FALLS: only then is the check looked up)
+  const pot = Object.prototype.hasOwnProperty.call(POT_FALLS, item) && tracked.all().some((c) => c.id === id && isPotCheck(c));
+  return listWords(item, tracked.progressive(), pot);   // (a progressive item: "Progressive Bomb Bag", owner 12-20)
 }
 export function reveal(id: string, on = true): void {
   if (on) revealed.add(id); else revealed.delete(id);
@@ -233,8 +294,112 @@ function popOutOn(): boolean {
   try { return settings.get("trackerPopOut") === true; } catch { return false; }
 }
 
+// With the pop-out box on, the game runs beside the open tracker and keeps its input (the owner, 2026-12-23: "keep it
+// running when its popped out"). A mod is told nothing of its window being out: Longshot keeps that to itself (no
+// property, no event, the same size and layout; nightly 1859), so the setting decides, in the picture or out. It opens
+// without the controls (Link keeps the keys and the pad), and a click on it gives it them, as any window's. Mounting the
+// window again would bring one popped out back into the picture, so its input is never taken back either.
+/** The open tracker holds the game and keeps its input: as it always has, unless its pop-out box is on. */
+const holdsGame = (): boolean => !popOutOn();
+
+// Beside the running game a click on the tracker gives it the controls, and its line says how Link gets them back.
+// Longshot has no event for a window's focus, and a control's Focus and Blur do not tell it (moving between two controls
+// blurs one, a click on the game blurs none, and a window without the focus can still get a Focus). What tells it:
+// - onHelp gives the help of the control in focus, or of the one under the pointer, only while its window has the focus,
+//   and "" once it has not. So each control's help is its name here (`told`; a floating window shows none): a name is
+//   the tracker's hand, and "" the game's, unless the tabs' strip has the focus (focusAt null), which has no help.
+// - onHelp speaks when the control changes, not its words alone: with the strip in focus, "" after "" is the window's
+//   focus come or gone (unless a tab was just chosen or a control left: the focus moving about in it).
+// - What only the player's hand makes: a press, a row, a tab, the map, the blank behind it all, the title bar dragged.
+// - The game reading the pad again, for what is missed (a list in focus gone with its tab, by the tabs' key to the Items
+//   tab, which has no control: Longshot tells nothing more of it): the line goes with Link's first step at the latest.
+//   Popped out, the pad is the game's all along: a player with it in hand has Link, and no line.
+let controls: "game" | "asked" | "tracker" = "game";
+let controlsAt = 0;
+let handled = false;   // (since it opened: useUntilHandled)
+let focusAt: string | null = null;   // (the control in focus by its name; null: none, or the strip)
+let windowHas = false;   // (the window has the focus, the pad read or not)
+let helpWas = "";
+let movedAt = -100;      // (the frame of the last tab chosen or control left)
+const MOVED_FRAMES = 8;
+const ASKED_FRAMES = 10;   // (the pad's read may lag the click: a press held longer than this is Link's)
+function tookControls(): void {
+  windowHas = true;
+  if (holdsGame() || controls === "tracker") return;
+  controls = "asked";
+  handled = true;
+  controlsAt = frameNow;
+}
+/** Each frame, with whether the game reads a press or a pushed stick now */
+function followControls(read: boolean): void {
+  if (controls === "tracker") { if (read) controls = "game"; }
+  else if (controls === "asked") {
+    if (!read) controls = "tracker";
+    else if (frameNow - controlsAt > ASKED_FRAMES) controls = "game";
+  }
+}
+/** The window's onHelp */
+function helpTold(help: string): void {
+  const was = helpWas;
+  helpWas = help;
+  if (help) { tookControls(); return; }
+  if (focusAt === null) {
+    if (!windowHas) { tookControls(); return; }
+    if (was || frameNow - movedAt <= MOVED_FRAMES) return;   // (the pointer off a control, or the focus on its way)
+  }
+  windowHas = false;
+  controls = "game";
+}
+/** A control's props that let onHelp tell the focus, with its own onFocus if any (that alone where the tracker holds
+ *  the game) */
+function told(name: string, onFocus?: () => void): { help?: string; onFocus?: () => void; onBlur?: () => void } {
+  if (holdsGame()) return onFocus ? { onFocus } : {};
+  return { help: name, onFocus: () => { focusAt = name; onFocus?.(); }, onBlur: () => { movedAt = frameNow; if (focusAt === name) focusAt = null; } };
+}
+/** tookControls for a control's event, or none where the tracker holds the game: nothing more asked of Longshot then */
+const taking = (): (() => void) | undefined => (holdsGame() ? undefined : tookControls);
+/** Whether the areas list takes the focus with the window's (autoFocus), so that its pop-out box pressed first of all
+ *  is told too. Until the tracker first has the controls only: later a control gone would send the focus here. */
+const useUntilHandled = (): boolean => useGame(() => !holdsGame() && !handled);
+const canvasTaking = (): ((e: { kind: string }) => void) | undefined => (holdsGame() ? undefined : (e) => { if (e.kind === "down") tookControls(); });
+/** Whether to say it: "Click the game ..." */
+const useControlsLine = (): boolean => useGame(() => controls === "tracker" && !holdsGame());
+// The mouse is the game's as the tracker opens, and no mod can take it alone (Longshot, nightlies 1992 to 2012): it lets
+// the mouse go only for a window that takes the keys and the pad as well (api menu_input.rs window_has_input; not with
+// passInput), a system window opens without the focus (host/display.c SW_SHOWNA), and pointer.capture stops the camera
+// but shows no pointer and brings no click. So the tracker only says how to use it, by its window's focus and not by the
+// pad's read: popped out and clicked it has the mouse while the pad plays on.
+/** Whether to say it: "Click here ..." */
+const useMouseLine = (): boolean => useGame(() => !windowHas && !holdsGame());
+
+/** With the game running beside the tracker, how often what is drawn of the game is read, ms: all of it on the same
+ *  frame, so a tab is drawn again twice a second at most (the Map tab's canvas, thousands of rectangles, is sent whole
+ *  each time: at each half metre Link ran, up to 5 ms of script a time, where Longshot warns a mod) */
+const PACE_MS = 500;
+/** useGame, read at that pace while the game runs beside the tracker, each frame while the tracker holds it. `of`: what
+ *  the reading is of; another one is read at once. */
+function usePaced<T>(read: () => T, of = ""): T {
+  const last = useRef<{ beat: number; of: string; value: T } | null>(null);
+  return useGame(() => {
+    const beat = Math.floor(time.now() / PACE_MS), was = last.current;
+    if (was && was.beat === beat && was.of === of && !holdsGame()) return was.value;
+    const value = read();
+    last.current = { beat, of, value };
+    return value;
+  });
+}
+
+/** The tracker's line while it has the controls beside the running game (wording: the owner, 2026-12-23) */
+export const CONTROLS_WORDS = "Click the game to control Link again.";
+/** The tracker's line while the game has the mouse. Wording approved 2026-12-27. */
+export const MOUSE_WORDS = "Click here to use the tracker";
 /** The tracker's words at the title screen */
 export const TITLE_WORDS = "Load a save: the tracker shows its seed's checks once you are in the game.";
+
+/** Whether the tab keys stand beside the tabs (pure): a controller's shoulders, or Q and R, which turn a window's tabs only
+ *  while they are shown (bug 1172). Beside the running game (not `holds`) only while the tracker has the controls: until
+ *  then they are Link's. */
+export const showsTabKeys = (holds: boolean, hasControls: boolean): boolean => holds || hasControls;
 
 function Tracker({ onClose }: { onClose: () => void }): UiNode {
   const [tab, setTab] = useState(tabNow);
@@ -242,20 +407,67 @@ function Tracker({ onClose }: { onClose: () => void }): UiNode {
   // (at the title, nothing of a seed until a save is loaded: the last one's checks may not be the save's; the owner,
   //  2026-12-12)
   const atTitle = useGame(() => { try { return state().mode === "title"; } catch { return false; } });
+  const listed = useGame(() => tracked.areas().length > 0);
+  const line = useControlsLine();
   return (
     <Window title={TRACKER_TITLE} width={1520} height={880} style={s.win} closeOn={TRACKER_KEY} onClose={onClose}
-      popOut={popOut} popOutOnTop={popOut}>
-      {atTitle ? <Box style={s.head}><Text style={s.muted}>{TITLE_WORDS}</Text></Box> : <Tabs style={s.tabs} titles={TAB_TITLES} selected={tab} onChange={(i) => { tabNow = i; setTab(i); }}>
+      popOut={popOut} popOutOnTop={popOut} onMove={taking()}>
+      {popOut ? <Canvas style={s.behind} onPointer={(e) => { if (e.kind === "down") tookControls(); }} /> : null}
+      {popOut ? <Box style={s.behind} onHelp={(h) => helpTold(h.help)} /> : null}
+      {atTitle ? <Box style={[s.head, popOut ? s.ground : null]}><Text style={s.muted}>{TITLE_WORDS}</Text></Box> : <Box style={s.tabsRoom}><Tabs style={s.tabs} titles={TAB_TITLES} selected={tab} prompts={showsTabKeys(!popOut, line)} onChange={(i) => { focusAt = null; movedAt = frameNow; tookControls(); askingFor = null; tabNow = i; setTab(i); }}>
         <Box style={s.page}>{tab === 0 ? <ChecksTab /> : null}</Box>
         <Box style={s.page}>{tab === 1 ? <MapTab /> : null}</Box>
         <Box style={s.page}>{tab === 2 ? <ItemsTab /> : null}</Box>
         <Box style={s.page}>{tab === 3 ? <HintsTab /> : null}</Box>
-        <Box style={s.page}>{tab === 4 ? <Box style={{flexDirection:"column", gap:16, padding:24}}>
-          {currentSeed.map(line => <Text key={line}>{line}</Text>)}
-          <Text style={s.muted}>{currentSeed.length ? "Change options in Mods before choosing a new seed number. This seed keeps its settings." : "No active seed."}</Text>
-        </Box> : null}</Box>
-      </Tabs>}
+        <Box style={s.page}>{tab === 4 ? <SeedTab /> : null}</Box>
+      </Tabs><HomeLine key={`home${tab}`} /></Box>}
+      {popOut ? <BesideBar tips={!atTitle && listed && tab < 2} play={!atTitle} /> : null}
     </Window>
+  );
+}
+
+/** What a press on Return home or Warp here was refused with, said beside the tabs for REFUSED_MS: a notice of the game's
+ *  lies behind this window, and of a long one its second line was not seen (bug 821). Beside a running game, where the
+ *  window may be popped out, the notice is shown too. */
+const REFUSED_MS = 10000;
+let refused: { text: string; at: number } | null = null;
+const refusal = (text: string): boolean => { refused = { text, at: time.now() }; return trackerOpen() && holdsGame(); };
+const refusalNow = (): string => (refused && time.now() - refused.at < REFUSED_MS ? refused.text : "");
+
+/** Return home, on every tab: a button of its own, not a check's (it stays where Warp here is not shown). It asks once
+ *  (in a dungeon, whether to go to that dungeon's entrance), on "Stay here", which stands where the button stood: a double
+ *  click stays. Where Link can't go the reason is said at the first press. Only in the seed's own save. (Made anew with
+ *  each tab: the focus goes on to the new tab's own controls, and an open question goes.) */
+function HomeLine(): UiNode {
+  const [at, setAt] = useState<"button" | "asking" | "stayed">("button");
+  const age = useGame(() => { try { return mayHear() ? state().age ?? null : null; } catch { return null; } });
+  const question = useGame(() => { try { return age ? homeAsks(age) : ""; } catch { return ""; } });
+  const yes = useGame(() => { try { return homeGoes(); } catch { return HOME_WORDS.go; } });
+  const no = useGame(refusalNow);
+  // (Warp here refused while it asks: the question ends, and the refusal stands beside the button)
+  useEffect(() => { if (at === "asking" && refusalNow()) setAt("button"); }, [at, no]);
+  const says = no ? <Box key="says" style={s.homeSays}><Text style={[s.helpText, s.homeRefused, s.warn]}>{no}</Text></Box> : null;
+  if (!age) return says ? <Box style={s.home}>{says}</Box> : null;   // (Warp here's)
+  const answer = (go: boolean): void => {
+    refused = null;
+    tookControls();
+    setAt("stayed");
+    log.info(`tracker: Return home: ${go ? "go" : "stay"}`);
+    if (go && goHome(refusal)) closeTracker();
+  };
+  if (at === "asking" && !no) return (
+    <Box style={s.home}>
+      <Box key="says" style={s.homeSays}><Text style={[s.helpText, s.homeAsk]}>{question}</Text></Box>
+      <Pressable key="go" focusKey="home:go" {...told("home:go", buttonsFocused)} style={s.segItem} label={yes} onPress={() => answer(true)}><Text style={s.segText}>{yes}</Text></Pressable>
+      <Pressable key="stay" focusKey="home:stay" {...told("home:stay", buttonsFocused)} style={[s.segItem, s.homeEnd]} label={HOME_WORDS.stay} autoFocus onPress={() => answer(false)}><Text style={s.segText}>{HOME_WORDS.stay}</Text></Pressable>
+    </Box>
+  );
+  return (
+    <Box style={s.home}>
+      {says}
+      <Pressable key="home" focusKey="home" {...told("home", buttonsFocused)} {...(at === "stayed" ? { autoFocus: true } : null)} style={[s.segItem, s.homeEnd]} label={HOME_WORDS.button}
+        onPress={() => { tookControls(); if (mayGoHome(refusal)) { refused = null; setAt("asking"); } }}><Text style={s.segText}>{HOME_WORDS.button}</Text></Pressable>
+    </Box>
   );
 }
 
@@ -264,8 +476,49 @@ function Tracker({ onClose }: { onClose: () => void }): UiNode {
 /** A row of the Hints tab: a group's heading, or a hint */
 type HintRow = { title: string; n: number } | { hint: Hint; alt: boolean };
 
+/** How wide a line of the Seed tab's list may be before it is broken, virtual px: a row's text has 1438, and on a picture
+ *  480 px high, where no text is drawn under 11 px, the same words take a sixth more. */
+const SEED_LINE_W = 1200;
+/** The Seed tab's lines as its list's rows, which are all one height: a line too wide for one goes on in the next, its
+ *  words as they are, broken after a comma (not one in brackets). `more`: a row that goes on with the line above. */
+function seedRows(lines: readonly string[]): { text: string; more: boolean }[] {
+  const fits = (text: string): boolean => measure(text, s.lineName).width <= SEED_LINE_W;
+  return lines.flatMap((line) => {
+    if (fits(line)) return [{ text: line, more: false }];
+    const rows: string[] = [];
+    for (const part of line.split(/(?<=,) (?![^(]*\))/)) {
+      const last = rows.length - 1;
+      if (last >= 0 && fits(rows[last] + " " + part)) rows[last] += " " + part;
+      else rows.push(part);
+    }
+    return rows.map((text, i) => ({ text, more: i > 0 }));
+  });
+}
+
+function SeedTab(): UiNode {
+  const [selected, setSelected] = useState(0);
+  // Keep the sharing details visible even when the list extends beyond the window.
+  const id = currentSeed.find(line => line.startsWith("Seed ID — "));
+  const check = currentSeed.find(line => line.startsWith(DATA_CHECK_LABEL + " "));
+  const options = currentSeed.slice(2).filter(line => line !== id && line !== check);
+  const rows = useMemo(() => seedRows(options), [options.join("\n")]);   // (a setting changed during the game: the same list, another line)
+  if (!currentSeed.length) return <Box style={s.head}><Text style={s.muted}>No active seed.</Text></Box>;
+  return (
+    <Box style={[s.page, { padding: 24, gap: 12 }]}>
+      <Text>{currentSeed[0]}</Text>
+      <Text>{currentSeed[1]}</Text>
+      {id ? <Text>{id}</Text> : null}
+      {check ? <Text style={s.muted}>{check}</Text> : null}
+      <List items={rows} itemSize={ROW} style={s.list} focusKey="seedOptions" selected={selected}
+        keyOf={(_, i) => String(i)} {...told("seedOptions")} onPress={taking()} onChange={(i) => { tookControls(); setSelected(i); }}
+        render={(line, i) => <Box style={[s.line, i === selected ? s.lineOn : null]}><Text style={[s.lineName, line.more ? s.lineMore : null]}>{line.text}</Text></Box>} />
+      <Text style={s.muted}>Most settings are changed in the launcher, with the game closed. Most changes make a new seed.</Text>
+    </Box>
+  );
+}
+
 function HintsTab(): UiNode {
-  useGame(() => tracked.version());   // (drawn again when a stone is heard or a save loaded)
+  usePaced(() => tracked.version());   // (drawn again when a stone is heard or a save loaded)
   const hints = tracked.hints();
   const total = tracked.allHints().length;
   const areas = tracked.areas();
@@ -277,7 +530,7 @@ function HintsTab(): UiNode {
   const [at, setAt] = useState(kept.hintAt);
   if (!rows.length)
     return <Box style={s.head}><Text style={s.muted}>{!areas.length ? tracked.why() : total
-      ? `No hint heard yet: ${total} hints, each shown once a Gossip Stone that says it is heard.` : "This seed has no hints."}</Text></Box>;
+      ? `No hints yet. Talk to Gossip Stones: this seed has ${total} hints, and each one you hear is kept here.` : "This seed has no hints."}</Text></Box>;
   const sel = Math.min(at, rows.length - 1);
   return (
     <Box style={s.right}>
@@ -287,7 +540,7 @@ function HintsTab(): UiNode {
       </Box>
       <List items={rows} itemSize={ROW} style={s.list} focusKey="hints" selected={sel}
         keyOf={(r, i) => ("hint" in r ? `h${r.hint.stone}` : `g${i}`)}
-        onChange={(i) => { kept.hintAt = i; setAt(i); }}
+        {...told("hints")} onPress={taking()} onChange={(i) => { tookControls(); kept.hintAt = i; setAt(i); }}
         render={(r, i) => "hint" in r ? (
           <Box style={[s.line, r.alt ? s.lineAlt : null, i === sel ? s.lineOn : null]}>
             <Box style={s.state}>{r.hint.kind === "way" ? <Icon name="star" style={s.accent} /> : r.hint.kind === "barren"
@@ -314,6 +567,10 @@ const LOGIC_SET = new Set(LOGIC_ITEMS);
 /** Whether Link has an item now: the logic's reading for its items (a bottle, magic: as the logic knows them), the
  *  pouch's for the rest */
 function hasItem(item: string): boolean {
+  if (item === LETTER && tracked.letterShown()) return true;   // (had, as Zelda's once the guard has it: bug 1207)
+  if (item === "Item_ZeldaLetter" && gateFromStart) return countOf(item) > 0;   // (the open gate tells nothing: bug 1209. Nor
+  // does the guard take the letter then: the game's ShowItemReplaceEventParam of Npc_Hylia_Soldier_003 bars his showing scene, the
+  // one place of the game's flows that takes it, once the gate's flag is on, and here it is from the start)
   if (LOGIC_SET.has(item) && item !== "Item_Token_Gold") return tracked.count(item) > 0;
   try { return (held(item) ?? 0) > 0; } catch { return false; }
 }
@@ -321,16 +578,24 @@ function countOf(item: string): number {
   try { return held(item) ?? 0; } catch { return 0; }
 }
 
-const DUNGEON_NAMES: Record<string, string> = Object.fromEntries(KEY_DUNGEONS.map((d) => [d, d.replace(/([a-z])([A-Z])/g, "$1 $2")]));
+/** A dungeon's name in KEYS FOUND: the keys' own words (keys.ts), not its folder's letters ("Inside Ganon Castle"). */
+export const keyDungeonName = (folder: string): string => dungeonTitle(folder);
+
+/** A dungeon's line there: its small keys found of all, or its key ring (`rings`, the seed's setting), and its Boss Key. */
+export function keysFoundLine(k: ReturnType<typeof keyRows>[number], rings: boolean): string {
+  const small = !rings ? `${k.small[0]}/${k.small[1]} small` : k.small[1] ? `key ring: ${k.small[0] ? "found" : "not yet"}` : "";
+  const boss = k.boss[1] ? `Boss Key ${k.boss[0] ? "found" : "not yet"}` : "";
+  return `${keyDungeonName(k.dungeon)}: ${[small, boss].filter(Boolean).join(", ")}`;
+}
 
 function ItemsTab(): UiNode {
   // (read again once a second while it shows, and when the logic moved: some sixty reads of the pouch)
-  const version = useGame(() => tracked.version());
+  const version = usePaced(() => tracked.version());
   const second = useGame(() => Math.floor(time.now() / 1000));
   const cells = ITEM_ROWS.map((row) => row.map((f) => ({ f, c: cellOf(f, hasItem, countOf) })));
   const keys = keyRows(tracked.all(), tracked.isDone);
   return (
-    <Box style={s.items}>
+    <Box style={[s.items, holdsGame() ? null : s.itemsTight]}>
       {cells.map((row, r) => (
         <Box key={`row${r}`} style={{ flexDirection: "column", gap: 4 }}>
           {ITEM_ROW_NAMES[r] ? <Text style={s.groupText}>{ITEM_ROW_NAMES[r].toUpperCase()}</Text> : null}
@@ -341,7 +606,7 @@ function ItemsTab(): UiNode {
         <Box style={{ flexDirection: "column", gap: 4 }}>
           <Text style={s.groupText}>KEYS FOUND</Text>
           <Box style={s.keys}>
-            {keys.map((k) => <Text key={k.dungeon} style={s.helpText}>{`${DUNGEON_NAMES[k.dungeon] ?? k.dungeon}: ${k.small[0]}/${k.small[1]} small${k.boss[1] ? `, Boss Key ${k.boss[0] ? "found" : "not yet"}` : ""}`}</Text>)}
+            {keys.map((k) => <Text key={k.dungeon} style={s.helpText}>{keysFoundLine(k, tracked.keyRings())}</Text>)}
           </Box>
         </Box>
       ) : null}
@@ -361,8 +626,8 @@ function ItemCell({ f, c }: { f: Family; c: ReturnType<typeof cellOf>; at: numbe
   return (
     <Box style={[s.cell, c.on ? null : s.cellOff]}>
       {"icon" in pic ? <Icon item={pic.icon} style={s.cellIcon} />
-        : <Canvas style={s.cellIcon} onDraw={(d) => drawItem(d, pic.drawn, !c.on)} />}
-      <Text style={s.cellName} maxLines={1}>{name}</Text>
+        : <Canvas style={s.cellIcon} onDraw={(d) => drawItem(d, pic.drawn, !c.on)} onPointer={canvasTaking()} />}
+      <Text style={s.cellName} maxLines={2}>{name}</Text>
       {level ? <Text style={s.cellLevel}>{level}</Text> : null}
     </Box>
   );
@@ -385,6 +650,13 @@ export function drawItem(d: Draw, x: Drawn, off = false): void {
   } else if (x.shape === "medal") {
     d.circle({ x: 28, y: 28, r: 21, fill: c, stroke: ink, lineWidth: 2 });
     d.circle({ x: 28, y: 28, r: 12, fill: faint("#ffffff30"), stroke: ink, lineWidth: 1.5 });
+  } else if (x.shape === "arrow") {
+    d.path({ points: [[14, 39], [36, 17], [39, 20], [17, 42]], closed: true, fill: faint("#8a6a44") });
+    d.path({ points: [[48, 8], [44, 25], [31, 12]], closed: true, fill: c, stroke: ink, lineWidth: 2 });
+    d.path({ points: [[8, 38], [16, 34], [22, 40], [18, 48]], closed: true, fill: c, stroke: ink, lineWidth: 1.5 });
+  } else if (x.shape === "shield") {
+    d.path({ points: [[12, 8], [28, 5], [44, 8], [46, 28], [38, 44], [28, 51], [18, 44], [10, 28]], closed: true, fill: c, stroke: ink, lineWidth: 2 });
+    d.path({ points: [[28, 12], [36, 24], [28, 40], [20, 24]], closed: true, fill: faint("#c0392b"), stroke: ink, lineWidth: 1.5 });
   } else if (x.shape === "hammer") {
     d.rect({ x: 25, y: 18, w: 6, h: 34, radius: 2, fill: faint("#8a6a44") });
     d.rect({ x: 8, y: 6, w: 40, h: 16, radius: 3, fill: c, stroke: ink, lineWidth: 2 });
@@ -394,34 +666,35 @@ export function drawItem(d: Draw, x: Drawn, off = false): void {
   }
 }
 
-function ChecksTab(): UiNode {
-  const version = useGame(() => tracked.version());
+export function ChecksTab(): UiNode {
+  const version = usePaced(() => tracked.version());
   const here = useGame(() => { try { return state().map ?? null; } catch { return null; } });
   const [show, setShow] = useState<Show>(loadShow);
-  // (kept by the module too: the window made again opens where it was)
-  const [zone, setZoneNow] = useState<string | null>(kept.checksZone);
-  const [at, setAtNow] = useState(kept.checksAt);
-  const setZone = (z: string | null): void => { kept.checksZone = z; setZoneNow(z); };
-  const setAt = (a: { i: number; key: string }): void => { kept.checksAt = a; setAtNow(a); };
+  const { zone, at, setZone, setAt } = useChoice();
   const [focusIn, setFocusNow] = useState<string | null>(null);
   // (the list that took the focus last stays lit: its Blur comes with each draw; a button taking it (Reveal, Warp,
   //  Show) puts the lists out, so one ring shows at a time: the owner, 2026-12-12)
   const setFocusIn = (f: (was: string | null) => string | null): void => { const n = f(litNow); if (n !== litNow) { litNow = n; log.info(`tracker: the focus in the ${String(n)} list`); setFocusNow(n); } };
   litSet = setFocusIn;
   const [, setTick] = useState(0);
+  const [side, setSide] = useSide();
   const areas = tracked.areas();
   const link = useMemo(() => areaHere(areas, here), [areas, here]);
   const list = useMemo(() => areaOrder(areaCounts(areas, stateOf), link), [version, areas, link]);
-  if (!areas.length) return <Box style={s.head}><Text style={s.muted}>{tracked.why()}</Text></Box>;
-  const chosen = zone ?? link ?? list[0].name;
+  const chosen = zone ?? link ?? list[0]?.name;
   const area = areas.find((a) => a.name === chosen) ?? areas[0];
+  const linkFloor = usePaced(() => (area && floorOf(area, linkHeight(area))?.name) ?? "", `${chosen}|${here}`);
+  if (!areas.length) return <Box style={s.head}><Text style={s.muted}>{tracked.why()}</Text></Box>;
   // (In logic with nothing in logic here: the area's checks all listed, the not-yet ones locked, so a check is always
   //  chosen and Go there there; the owner, 2026-12-12)
   const inRows = rowsOf(groupsOf(area, show, stateOf));
   const allShown = show === "in" && !inRows.length && area.checks.length > 0;
   const rows = allShown ? rowsOf(groupsOf(area, "all", stateOf)) : inRows;
-  const atRow = rows.findIndex((r) => rowKey(r) === at.key);
-  const sel = atRow >= 0 ? atRow : Math.max(0, Math.min(at.i, rows.length - 1));
+  // (the one chosen; one Show hides now: the row at its place, or as with none chosen when it was chosen on the map; none
+  //  chosen in this area: the first in logic, else the first row; on Link's floor when he stands on one, as the map's)
+  const mine = at.area === area.name, atRow = mine ? rows.findIndex((r) => rowKey(r) === at.key) : -1;
+  const sel = atRow >= 0 ? atRow : mine && at.i >= 0 ? Math.max(0, Math.min(at.i, rows.length - 1))
+    : firstRow(rows, linkFloor ? floorOf(area, linkHeight(area))?.checks : undefined);
   const pickRow = rows.findIndex((r, i) => i >= sel && "check" in r);
   const picked = pickRow < 0 ? null : (rows[pickRow] as { check: Check }).check;
   const all = totals(list);
@@ -431,12 +704,13 @@ function ChecksTab(): UiNode {
       <Box style={s.head}>
         <Stat icon="check" tone={s.good} n={all.done} of={`/${all.total}`} />
         <Stat icon="star" tone={s.warn} n={all.inLogic} of="in logic" />
+        {huntLine() ? <Text style={s.statOf}>{huntLine()}</Text> : null}
         <Box style={s.grow} />
         <Text style={s.helpText}>Show</Text>
         <Box style={s.seg}>
           {SHOWS.map((sh) => (
             <Pressable key={sh} focusKey={`show:${sh}`} style={[s.segItem, show === sh ? s.segOn : null]} label={`Show: ${SHOW_NAMES[sh]}`}
-              onFocus={buttonsFocused} onPress={() => { setShow(sh); keepShow(sh); }}>
+              {...told(`show:${sh}`, buttonsFocused)} onPress={() => { tookControls(); askingFor = null; setShow(sh); keepShow(sh); }}>
               {show === sh ? <Icon name="check" style={s.segCheck} /> : null}
               <Text style={show === sh ? s.segTextOn : s.segText}>{SHOW_NAMES[sh]}</Text>
             </Pressable>
@@ -448,21 +722,21 @@ function ChecksTab(): UiNode {
         <Counts done={all.done} inLogic={all.inLogic} total={all.total} style={s.bigText} words />
       </Box>
       <Box style={s.body}>
-        <Zones list={list} chosen={area.name} link={link} lit={focusIn === "areas"} onFocusIn={setFocusIn} onChoose={(name) => { setZone(name); setAt({ i: 0, key: "" }); }} />
+        <Zones list={list} chosen={area.name} link={link} lit={focusIn === "areas"} onFocusIn={setFocusIn} onChoose={(name) => { askingFor = null; setZone(name); setAt(NONE); }} />
         <Divider vertical />
-        <Box style={s.right}>
+        <Box style={s.right} onLayout={setSide}>
           <Box style={s.title}>
             <Text style={s.titleText} maxLines={1}>{area.name}</Text>
             {count ? <Text style={s.titleNote} maxLines={1}>{`${count.done} done · ${count.inLogic} in logic · ${count.total - count.done - count.inLogic} not yet`}</Text> : null}
           </Box>
-          {allShown ? <Text style={s.helpText} maxLines={1}>{`None in logic here yet; showing all ${area.checks.length}`}</Text> : null}
+          {allShown ? <Text style={s.helpText} maxLines={1}>{noneInLogic(area.checks, stateOf, (c) => tracked.logicOf(c.id))}</Text> : null}
           {rows.length ? (
             <List items={rows} itemSize={ROW} style={s.list} focusKey="checks" selected={sel} keyOf={rowKey}
-              onFocus={() => setFocusIn(() => "checks")}
-              onChange={(i, r) => { focusMoved(); setAt({ i, key: rowKey(r) }); }}
+              {...told("checks", () => setFocusIn(() => "checks"))} onPress={taking()}
+              onChange={(i, r) => { tookControls(); focusMoved(); askingFor = null; setAt({ area: area.name, i, key: rowKey(r) }); }}
               render={(r, i) => <CheckRow r={r} on={i === pickRow} lit={focusIn === "checks"} />} />
-          ) : <Box style={s.list}><Text style={s.muted}>{show === "in" ? "Nothing in logic here now." : "Nothing to show here with this choice."}</Text></Box>}
-          {picked ? <Detail c={picked} holds={holdsWords(picked.id)} version={version} redraw={() => setTick((n) => n + 1)} /> : null}
+          ) : <Box style={s.list}><Text style={s.muted}>{show === "in" ? NONE_IN_LOGIC.gone : NOTHING_HERE}</Text></Box>}
+          {picked ? <Detail c={picked} holds={holdsWords(picked.id)} version={version} redraw={() => setTick((n) => n + 1)} side={side} /> : null}
         </Box>
       </Box>
       <HelpBar />
@@ -470,29 +744,33 @@ function ChecksTab(): UiNode {
   );
 }
 
+/** Said for a list without a row: a Show with none in the area, a dungeon's floor without a check on the Map tab */
+const NOTHING_HERE = "Nothing to show here with this choice.";
+
 /** The left column: the areas, each with its counts and bar (Link's marked, a hint's word under its name) */
 function Zones({ list, chosen, link, onChoose, focusKey = "areas", lit = true, onFocusIn }: { list: AreaCount[]; chosen: string;
     link: string | null; onChoose: (name: string) => void; focusKey?: string; lit?: boolean;
     onFocusIn?: (f: (was: string | null) => string | null) => void }): UiNode {
   const hints = tracked.hints();
+  const first = useUntilHandled();
   return (
     <Box style={s.left}>
       <Text style={s.helpText} maxLines={1}>Area: done / in logic / all checks</Text>
-      <List items={list} itemSize={ZONE_ROW} style={s.list} focusKey={focusKey}
+      <List items={list} itemSize={ZONE_ROW} style={s.list} focusKey={focusKey} {...(first ? { autoFocus: true } : null)}
         selected={Math.max(0, list.findIndex((x) => x.name === chosen))}
         keyOf={(x) => x.name}
-        onFocus={() => onFocusIn?.(() => "areas")}
-        onChange={(_i, x) => onChoose(x.name)}
+        {...told(focusKey, () => onFocusIn?.(() => "areas"))} onPress={taking()}
+        onChange={(_i, x) => { tookControls(); onChoose(x.name); }}
         render={(x, i) => {
-          const h = hintsFor(hints, x.name)[0];
+          const h = rowHint(hintsFor(hints, x.name)), word = h ? rowWord(h) : "";
           return (
             <Box style={[s.zone, i % 2 ? s.lineAlt : null, x.name === chosen ? ZONE_MARK[rowMark(true, lit)!] : null]}>
               <Box style={s.zoneTop}>
                 {x.name === link ? <Box style={s.zoneMark}><Icon name="person" style={s.accent} /></Box>
                   : x.done === x.total ? <Box style={s.zoneMark}><Icon name="check" style={s.good} /></Box>
                     : <Box style={s.zoneMark} />}
-                <Text style={s.zoneName} maxLines={1}>{x.name}</Text>
-                {h ? <Text style={[s.zoneCount, h.kind === "barren" ? s.muted : s.accent]} maxLines={1}>{h.kind === "way" ? "hero" : h.kind === "barren" ? "foolish" : "hint"}</Text> : null}
+                <Text style={[s.zoneName, h && (x.name.length > ZONE_LONG || x.name.length + word.length > ZONE_LONG + "foolish".length) ? s.lineMid : null]} maxLines={1}>{x.name}</Text>
+                {h ? <Text style={[s.zoneCount, h.kind === "barren" ? s.muted : s.accent]} maxLines={1}>{word}</Text> : null}
                 <Counts done={x.done} inLogic={x.inLogic} total={x.total} style={s.zoneCount} />
               </Box>
               <Bar done={x.done} inLogic={x.inLogic} total={x.total} thin />
@@ -520,21 +798,54 @@ function CheckRow({ r, on, lit = true }: { r: Row; on: boolean; lit?: boolean })
       {st === "done" ? <Box style={s.state}><Icon name="check" style={s.good} /></Box>
         : st === "in" ? <Box style={s.state}><Text style={[s.stateGlyph, s.warn]}>{"◆"}</Text></Box>
           : <Box style={s.state}><Icon name="lock" style={s.muted} /></Box>}
-      <Text style={[s.lineName, st === "done" ? s.muted : null]} maxLines={1}>{c.name}</Text>
+      <Text style={[s.lineName, st === "done" ? s.muted : null]} maxLines={1}>{checkLabel(c)}</Text>
       <Text style={[s.chip, st === "done" ? s.good : st === "in" ? s.warn : s.danger]} maxLines={1}>
         {st === "done" ? "Done" : needsText(l)}</Text>
     </Box>
   );
 }
 
+/** The room of the chosen check's name on the Map tab, beside its two buttons: a wider one is in small type, on two lines
+ *  of the same height (bug 1092) */
+const DETAIL_NAME_W = 510;
+/** The right side as the window opens, till its own size is told, and what of its width is not a line of the details' */
+const SIDE = { width: 1040, height: 716 };
+const SIDE_BESIDE = 18 + EDGE + 36;
+const helpWide = (word: string): number => measure(word, s.helpText).width, wayWide = (word: string): number => measure(word, s.detailWay).width;
+/** The most rows the details say a check's needs in, and the rows of the Checks tab's list that they leave in a window
+ *  made small or with large menus (bug 1156): there LIST_REST and the way's own rows go off too. Two they have always.
+ *  On the Map tab, whose map is one size, only what is left beside it: MAP_REST is what the rest of that side takes, then
+ *  a row of floors, a hint and the item's line or question, each when it is there. */
+const NEEDS_ROWS = 6;
+const MAP_REST = 208 + LEGEND_H + 4 + MAP_H;
+const LIST_KEEPS = 5 * ROW, LIST_REST = 208;
+const FLOORS_H = 16, HINT_H = 52, REVEAL_H = 46;
+
+/** What a width goes to and fro by as others change, which is no change (useSide, MapChecks) */
+const FLICKER = 2;
+/** The right side's size. Its width goes to and fro by one as the lists beside it change, which is no news: told each time,
+ *  the tab was drawn again between the presses of a held button, and some were lost. */
+function useSide(): [typeof SIDE, (now: typeof SIDE) => void] {
+  const [side, setSide] = useState(SIDE);
+  return [side, (z) => setSide((was) => (Math.abs(was.width - z.width) > FLICKER || Math.abs(was.height - z.height) > FLICKER ? z : was))];
+}
+
 /** The check chosen, in full: its state and what it needs, its way and the hints that name its area when there are
  *  any, the item once revealed, and Warp here (cheat) with what it does (its props carry what may change, so it is
  *  drawn again when they do) */
-function Detail({ c, holds, redraw }: { c: Check; holds: string; version: number; redraw: () => void }): UiNode {
+function Detail({ c, holds, redraw, wayApart, side, floors }: { c: Check; holds: string; version: number; redraw: () => void;
+    wayApart?: boolean; side: { width: number; height: number }; floors?: boolean }): UiNode {
   const st = stateOf(c), l = tracked.logicOf(c.id);
-  const hs = hintsFor(tracked.hints(), c.area).map(hintShort);
-  if (c.id !== detailId) { detailId = c.id; focusMoved(); }
+  const words = st === "done" ? "Done" : st === "in" ? `In logic now${c.ages === "C" ? " (as a child)" : c.ages === "A" ? " (as an adult)" : ""}` : needsText(l);
+  const hs = c.elsewhere ? [] : hintsFor(tracked.hints(), c.area).map(hintShort);
+  const name = checkLabel(c), long = useMemo(() => measure(name, s.detailName).width, [name]) > DETAIL_NAME_W;
+  if (c.id !== detailId) { detailId = c.id; focusMoved(); if (askingFor !== c.id) askingFor = null; }
   const asking = askingFor === c.id;
+  const rowH = useMemo(() => measure("A", s.helpText).height, []), wide = side.width - SIDE_BESIDE;
+  const wayH = useMemo(() => (wayApart || !c.way ? 0 : 4 + textRows(`Way: ${c.way}`, wide, wayWide) * measure("A", s.detailWay).height), [c.way, wide, wayApart]);
+  const left = side.height - (wayApart ? MAP_REST : LIST_REST + LIST_KEEPS + wayH) - (floors ? FLOORS_H : 0) - (hs.length ? HINT_H : 0) - (asking || revealed.has(c.id) ? REVEAL_H : 0);
+  const rows = Math.min(NEEDS_ROWS, Math.max(2, Math.floor(left / rowH)));
+  const state = useMemo(() => wholeChoices(words, rows, wide, helpWide), [words, rows, wide]);
   return (
     <>
       <Divider style={s.detailRule} />
@@ -543,19 +854,24 @@ function Detail({ c, holds, redraw }: { c: Check; holds: string; version: number
             input is the arrows, Enter, A, B and Esc: the pad's Y (Square) and the keyboard's Y never reach a mod's
             Window (Longshot's docs/modding/ui.md; host/nn_hid.c)) */}
         <Box style={s.detailTop}>
-          <Text style={[s.detailName, s.detailNameGrow]} maxLines={1}>{c.name}</Text>
+          <Text style={[s.detailName, s.detailNameGrow, long ? s.detailSmall : null]} maxLines={2}>{name}</Text>
           <RevealButton c={c} redraw={redraw} />
           <WarpButton c={c} st={st} />
         </Box>
-        <Text style={[s.helpText, st === "done" ? s.good : st === "in" ? s.warn : s.danger]} maxLines={2}>
-          {st === "done" ? "Done" : st === "in" ? `In logic now${c.ages === "C" ? " (as a child)" : c.ages === "A" ? " (as an adult)" : ""}` : needsText(l)}</Text>
-        {c.way ? <Text style={s.detailHow} maxLines={2}>{`Way: ${c.way}`}</Text> : null}
+        <Text style={[s.helpText, st === "done" ? s.good : st === "in" ? s.warn : s.danger]} maxLines={rows}>{state}</Text>
+        {wayApart ? null : <Way c={c} />}
         {hs.length ? <Text style={s.detailHow} maxLines={2}>{`Hint: ${hs.join("; ")}`}</Text> : null}
         {asking ? <RevealAsk c={c} redraw={redraw} /> : revealed.has(c.id) ? <Text style={s.detailHow} maxLines={1}>{`Holds: ${holds}`}</Text> : null}
         <Text style={s.detailHow} maxLines={1}>{warpWords(st)}</Text>
       </Box>
     </>
   );
+}
+
+/** The way to a check, whole: its end is where the thing is (bug 721; the longest is four lines under the Checks tab's
+ *  list). On the Map tab it stands under the narrow list, which gives way: the map beside it is one size. */
+function Way({ c }: { c: Check }): UiNode {
+  return c.way ? <Text style={s.detailWay}>{`Way: ${c.way}`}</Text> : null;
 }
 
 /** Warp here on a check out of logic (the owner, 2026-12-12: a debug and cheat tool, allowed, said so): false, only
@@ -585,9 +901,10 @@ function WarpButton({ c, st }: { c: Check; st: TrackState }): UiNode {
   const out = st !== "in" && st !== "done";
   return (
     <Pressable focusKey="warp" style={s.segItem} disabled={out && !WARP_OUT_OF_LOGIC}
-      label={`Warp here (cheat): ${c.name}${out ? " (not in logic yet)" : ""}`}
-      onFocus={() => { focusMoved(); buttonsFocused(); }}
+      label={`Warp here (cheat): ${checkLabel(c)}${out ? " (not in logic yet)" : ""}`}
+      {...told("warp", () => { focusMoved(); buttonsFocused(); })}
       onPress={() => {
+        tookControls();
         if (frameNow - warpFrom < WARP_GUARD) { log.info(`tracker: a press on Warp ignored (${frameNow - warpFrom} frames after the focus moved)`); return; }
         goTo(c);
       }}>
@@ -599,12 +916,16 @@ function WarpButton({ c, st }: { c: Check; st: TrackState }): UiNode {
 /** Warp pressed: the tracker closed when Link is on his way (the game takes him once it runs) */
 export function goTo(c: Check, via = "its button"): boolean {
   log.info(`tracker: Warp here: ${c.name} (${via})`);
-  const going = goThere(c);
+  refused = null;
+  const going = goThere(c, refusal);
   if (going) closeTracker();
   return going;
 }
 
-/** The check whose Reveal is asking "are you sure" (one at a time), and the session's "don't ask again" */
+/** The check whose Reveal is asking "are you sure" (one at a time), and the session's "don't ask again". Forgotten in the press
+ *  itself that chooses another check, area, floor, Show or tab, and with the window made anew (mountTracker), so it never
+ *  comes back by itself with the cursor on "Yes" (bug 1174). Not in an effect's cleanup: that runs only once the next tab
+ *  is drawn, with the question on it when the same check is chosen there. */
 let askingFor: string | null = null;
 let revealNoAsk = false;
 /** The chosen check's Reveal item (spoiler): asks once (or not, after "don't ask again"), then the Holds line; pressed
@@ -613,7 +934,8 @@ function RevealButton({ c, redraw }: { c: Check; redraw: () => void }): UiNode {
   const shown = revealed.has(c.id);
   return (
     <Pressable focusKey="reveal" style={s.segItem} label={shown ? "Hide the item" : "Reveal item (spoiler)"}
-      onFocus={buttonsFocused} onPress={() => {
+      {...told("reveal", buttonsFocused)} onPress={() => {
+        tookControls();
         // (the state as it is at the press: a handler of an earlier draw may be the one called)
         if (revealed.has(c.id)) { reveal(c.id, false); log.info(`tracker: ${c.name}: item hidden`); }
         else if (revealNoAsk) { reveal(c.id, true); log.info(`tracker: ${c.name}: item revealed`); }
@@ -627,6 +949,7 @@ function RevealButton({ c, redraw }: { c: Check; redraw: () => void }): UiNode {
 }
 function RevealAsk({ c, redraw }: { c: Check; redraw: () => void }): UiNode {
   const answer = (yes: boolean, always = false): void => {
+    tookControls();
     askingFor = null;
     if (always) revealNoAsk = true;
     if (yes) { reveal(c.id, true); log.info(`tracker: ${c.name}: item revealed${always ? " (no more asking this session)" : ""}`); }
@@ -635,16 +958,16 @@ function RevealAsk({ c, redraw }: { c: Check; redraw: () => void }): UiNode {
   return (
     <Box style={s.detailTop}>
       <Text style={[s.detailHow, s.detailNameGrow]} maxLines={1}>Reveal the item? This is a spoiler for this check.</Text>
-      <Pressable focusKey="reveal:yes" style={s.segItem} label="Yes, reveal it" autoFocus onPress={() => answer(true)}><Text style={s.segText}>Yes</Text></Pressable>
-      <Pressable focusKey="reveal:always" style={s.segItem} label="Yes, and don't ask again this session" onPress={() => answer(true, true)}><Text style={s.segText}>Yes, don't ask again</Text></Pressable>
-      <Pressable focusKey="reveal:no" style={s.segItem} label="No" onPress={() => answer(false)}><Text style={s.segText}>No</Text></Pressable>
+      <Pressable focusKey="reveal:yes" {...told("reveal:yes")} style={s.segItem} label="Yes, reveal it" autoFocus onPress={() => answer(true)}><Text style={s.segText}>Yes</Text></Pressable>
+      <Pressable focusKey="reveal:always" {...told("reveal:always")} style={s.segItem} label="Yes, and don't ask again this session" onPress={() => answer(true, true)}><Text style={s.segText}>Yes, don't ask again</Text></Pressable>
+      <Pressable focusKey="reveal:no" {...told("reveal:no")} style={s.segItem} label="No" onPress={() => answer(false)}><Text style={s.segText}>No</Text></Pressable>
     </Box>
   );
 }
 
 // ---- the Map tab: the area chosen as our own drawing, a mark a check where it lies, coloured by its state ----
 
-import { dungeonLevels } from "./floors.ts";
+import { dungeonLevels, floorAt, floorToOpen, type Level } from "./floors.ts";
 const DUNGEON_SET = new Set<string>(KEY_DUNGEONS);
 /** Each area's map, made once for its checks (the area's list of checks the same: a new seed's are new lists). */
 const mapCache = new Map<string, { checks: readonly Check[]; pic: AreaPicture | null; map: AreaMap & { ground: Ground | null; off: Check[] } }>();
@@ -822,33 +1145,46 @@ function linkMark(d: Draw, x: number, y: number, r: number): void {
   d.path({ points: [[x, y - r], [x + r * 0.9, y + r * 0.7], [x - r * 0.9, y + r * 0.7]], closed: true, fill: LINK, stroke: "#0a0a0a", lineWidth: 2 });
 }
 
-/** The legend line over the map, as Willow Woods' had it: north, the shapes, then the states */
-function drawLegend(d: Draw, dungeon: boolean): void {
-  let x = 10;
+/** The legend line over the map, as Willow Woods' had it: north, the shapes, then the states. With all of its words it is
+ *  longer than the map is wide (bug 1098): then the room between them is less, and the type a little smaller. */
+function drawLegend(d: Draw, dungeon: boolean, pots = false): void {
   const y = LEGEND_H / 2;
-  d.text("Map: north is up", { x, y: y - 9, size: 15, color: "$muted" });
-  x += d.measure("Map: north is up", { size: 15 }).width + 18;
-  const item = (draw: () => void, words: string): void => {
-    draw();
-    d.text(words, { x: x + 12, y: y - 9, size: 15, color: "$muted" });
-    x += 12 + d.measure(words, { size: 15 }).width + 16;
-  };
-  for (const [mark, words] of [["chest", "chest"], ["skulltula", "Skulltula"], ["other", "other"]] as const)  // (no pot: pots not shuffled)
-    item(() => { shape(d, mark, x + 3, y, 5, null, "$muted"); if (mark === "other") d.circle({ x: x + 3, y, r: PIN_R, fill: "$muted" }); }, words);
-  x += 6;
-  item(() => shape(d, "other", x + 3, y, 5, IN_LOGIC, null), "in logic");
-  item(() => shape(d, "other", x + 3, y, 5, "#00000080", "$ink"), "not yet");
-  item(() => d.circle({ x: x + 3, y, r: 3.5, fill: "$muted" }), "done");
-  if (dungeon) item(() => shape(d, "other", x + 3, y, 5, null, "$border"), "another floor");
+  const north = "Map: north is up";
+  // (a pot only where the list has pots: Pot shuffle, src/pots.ts)
+  const items: [draw: (x: number) => void, words: string][] = [];
+  for (const [mark, words] of [["chest", "chest"], ["skulltula", "Skulltula"], ...(pots ? [["pot", "pot"]] as const : []), ["other", "other"]] as const)
+    items.push([(x) => { shape(d, mark, x, y, 5, null, "$muted"); if (mark === "other") d.circle({ x, y, r: PIN_R, fill: "$muted" }); }, words]);
+  const states = items.length;
+  items.push([(x) => shape(d, "other", x, y, 5, IN_LOGIC, null), "in logic"],
+    [(x) => shape(d, "other", x, y, 5, "#00000080", "$ink"), "not yet"],
+    [(x) => d.circle({ x, y, r: 3.5, fill: "$muted" }), "done"]);
+  if (dungeon) items.push([(x) => shape(d, "other", x, y, 5, null, "$border"), "another floor"]);
+  const wide = (size: number): number => [north, ...items.map((i) => i[1])].reduce((n, words) => n + d.measure(words, { size }).width, 10 + items.length * 12);
+  const size = [15, 14].find((n) => wide(n) + items.length * 7 <= MAP_W - 4) ?? 13;
+  const gap = Math.min(16, Math.floor((MAP_W - 4 - wide(size)) / items.length));
+  let x = 10;
+  d.text(north, { x, y: y - 9, size, color: "$muted" });
+  x += d.measure(north, { size }).width + gap;
+  items.forEach(([draw, words], i) => {
+    if (i === states && gap === 16) x += 6;
+    draw(x + 3);
+    d.text(words, { x: x + 12, y: y - 9, size, color: "$muted" });
+    x += 12 + d.measure(words, { size }).width + gap;
+  });
 }
 
-function MapTab(): UiNode {
-  const version = useGame(() => tracked.version());
+/** The Map tab: why there is no list, or the map. The list can come while the tab is open, and a component's hooks are
+ *  the same each time it renders, so the map's are its own component's. */
+export function MapTab(): UiNode {
+  const version = usePaced(() => tracked.version());
+  if (!tracked.areas().length) return <Box style={s.head}><Text style={s.muted}>{tracked.why()}</Text></Box>;
+  return <AreaMapTab version={version} />;
+}
+
+function AreaMapTab({ version }: { version: number }): UiNode {
   const here = useGame(() => { try { return state().map ?? null; } catch { return null; } });
-  const [zone, setZoneNow] = useState<string | null>(kept.mapZone);
-  const [pick, setPickNow] = useState<string | null>(kept.mapPick);
-  const setZone = (z: string | null): void => { kept.mapZone = z; setZoneNow(z); };
-  const setPick = (p: string | null): void => { kept.mapPick = p; setPickNow(p); };
+  const [side, setSide] = useSide();
+  const { zone, at: choiceAt, setZone, setAt } = useChoice();
   const [focusIn, setFocusNow] = useState<string | null>(null);
   // (the list that took the focus last stays lit: its Blur comes with each draw; a button taking it (Reveal, Warp,
   //  Show) puts the lists out, so one ring shows at a time: the owner, 2026-12-12)
@@ -858,46 +1194,93 @@ function MapTab(): UiNode {
   const areas = tracked.areas();
   const link = useMemo(() => areaHere(areas, here), [areas, here]);
   const list = useMemo(() => areaOrder(areaCounts(areas, stateOf), link), [version, areas, link]);
-  if (!areas.length) return <Box style={s.head}><Text style={s.muted}>{tracked.why()}</Text></Box>;
+// @driver-begin zone
   const shot = useGame(() => shotZone);   // (tests only: the setting trackerShots' "cycle")
-  const chosen = shot ?? zone ?? link ?? list[0].name;
+// @driver-end zone
+  const chosen =
+// @driver-begin zone-value
+    shot ??
+// @driver-end zone-value
+    zone ?? link ?? list[0].name;
   const area = areas.find((a) => a.name === chosen) ?? areas[0];
+  // (the area's checks kind by kind, in logic first, as the Checks tab's All; the one chosen, null none in this area. A
+  //  kind's line chosen on the Checks tab: its first check, the one shown there)
+  const inOrder = groupsOf(area, "all", stateOf).flatMap((g) => g.checks);
+  const pick = choiceAt.area !== area.name ? null
+    : inOrder.find((c) => choiceAt.key === `c${c.id}` || choiceAt.key === `k${kindOf(c)}`)?.id ?? null;
+  // (with none chosen: the first in logic, else the first, as on the Checks tab)
+  const first = inOrder[Math.max(0, firstIn(inOrder))]?.id ?? null;
+  const setPick = (id: string): void => setAt({ area: area.name, i: -1, key: `c${id}` });
   const folder = folderOf(area.checks);
   // (drawn again when this area's picture changes, not when another is made in the background)
   useGame(() => (folder ? pictureState(folder) : ""));
   const pic = folder ? mapPictureOf(folder) : null;
+  useEffect(() => noneShown, []);
   const why = folder ? pictureWhy(folder) : "no place";
   const dungeon = !!folder && DUNGEON_SET.has(folder);
   const levels = useGame(() => dungeon && folder ? dungeonLevels(folder, area.checks) : null);
-  const [choice, setChoice] = useState<{ area: string; name: string } | null>(null);
-  const level = choice?.area === area.name ? levels?.find(f => f.name === choice.name) : undefined;
+  // (the player's own choice of a floor, null All floors; until there is one, the floor of the check chosen (All floors for
+  //  a check on none that has a picture), and once Link stands on another than when it was chosen, or with none chosen,
+  //  the floor the dungeon opened on, Link's, else the first in logic's: it follows Link from floor to floor and else
+  //  stays, whatever is done meanwhile. The check stays chosen, its floor shown or not)
+  const [choice, setChoice] = useState<{ area: string; name: string | null } | null>(null);
+  const opened = useRef<{ area: string; name: string | null } | null>(null);
+  const linkFloor = usePaced(() => {
+    try {
+      if (!levels?.length || !folder || !here || here.split("_")[0] !== folder) return "";
+      const y = markerPoint(marker, here, player.state()?.position)?.y;
+      return y === undefined ? "" : floorAt(levels, y)?.name ?? "";
+    } catch { return ""; }
+  }, `${folder}|${here}|${levels?.length ?? 0}`);
+  const chose = choice?.area === area.name;
+  const drawnOn = (id: string | null): string | null => levels?.find((f) => f.art && f.checks.some((c) => c.id === id))?.name ?? null;
+  const onDrawn = !!levels?.some((f) => f.name === linkFloor && f.art);
+  if (levels?.length && !chose && (opened.current?.area !== area.name || onDrawn))
+    opened.current = { area: area.name, name: onDrawn || drawnOn(first) ? floorToOpen(levels, linkFloor, first, c => stateOf(c) === "done")?.name ?? null : null };
+  const walked = onDrawn && linkFloor !== floorOf(area, choiceAt.y ?? null)?.name;
+  const levelName = chose ? choice!.name : pick !== null && !walked ? drawnOn(pick)
+    : opened.current?.area === area.name ? opened.current.name : null;
+  const level = levelName === null ? undefined : levels?.find(f => f.name === levelName);
+  const pickCheck = (id: string): void => { askingFor = null; setPick(id); };
   const art = level?.art;
   const shownArea = useMemo(() => level ? { name: area.name, checks: level.checks } : area, [area, level]);
   const map = useMemo(() => {
     if (!level) return mapOf(area, pic);
     const view = art ? { x: art.x, z: art.z, scale: Math.min(MAP_W / art.width, MAP_H / art.height) } : undefined;
     // The boss arena shares a floor number but can sit outside the pictured rooms.
-    const off = art ? level.checks.filter(c => c.name.startsWith("Heart Container, ")) : [];
+    const off = art ? level.checks.filter(ofBoss) : [];
     const dots = areaMap(level.checks.filter(c => !off.includes(c)), MAP_W, MAP_H, MAP_PAD, view);
     return { ...dots, ground: art ? { native: true, colors: [], rects: [] } : null, off };
   }, [area, level, pic]);
   const offCount = map.off.length;
   const estimateHeight = dungeon && !levels?.length;
-  // (the list beside the map, for the pad: the area's checks kind by kind, in logic first, as the Checks tab's All)
-  const checks = groupsOf(shownArea, "all", stateOf).flatMap((g) => g.checks);
+  // (the list beside the map, for the pad: the area's checks, or the floor's)
+  const checks = level ? groupsOf(shownArea, "all", stateOf).flatMap((g) => g.checks) : inOrder;
+// @driver-begin pick
   const shotPicked = useGame(() => shotPick);   // (tests only: trackerShots' "perf")
-  const at = Math.max(0, checks.findIndex((c) => c.id === (shotPicked ?? pick)));
-  const picked = checks[at] ?? null;
+// @driver-end pick
+  const pickAt = checks.findIndex((c) => c.id === (
+// @driver-begin pick-value
+    shotPicked ??
+// @driver-end pick-value
+    pick));
+  // (-1: the one chosen is on another floor than the one shown)
+  const at = pickAt >= 0 || pick !== null ? pickAt : Math.max(0, firstIn(checks));
+  // (a floor without a check, none chosen: the first of the area, as on the Checks tab)
+  const picked = checks[at] ?? inOrder.find((c) => c.id === (pick ?? first)) ?? null;
   const zoomed = level ? null : zoomOf(area, pic, picked);
   const shown = zoomed ?? map;
-  // (Link's point, when his map is the area's folder: one read a frame while the Map tab shows, to the half metre)
-  const linkAt = useGame(() => {
+  // (Link's point, when his map is the area's folder: one read a frame while the Map tab shows, to the half metre; twice
+  //  a second with the game running beside it)
+  const linkAt = usePaced(() => {
     try {
       if (!folder || !here || here.split("_")[0] !== folder) return "";
-      const p = markerPoint(marker, here, player.state()?.position);
+      const live = player.state()?.position, p = markerPoint(marker, here, live);
+      // (beside the running game: where he was last read stays his mark while he is not, in the game's own pause menu)
+      if (live && !holdsGame()) marker.paused = { map: here, x: live.x, y: live.y, z: live.z };
       return p ? `${Math.round(p.x * 2) / 2} ${Math.round(p.z * 2) / 2}` : "";
     } catch { return ""; }
-  });
+  }, `${folder}|${here}`);
   const count = list.find((z) => z.name === area.name);
   // (the map's canvas made again only when what it draws changed: a canvas of typed rectangles is sent whole each
   //  time it is drawn)
@@ -906,11 +1289,12 @@ function MapTab(): UiNode {
     const linkPos = linkAt ? linkAt.split(" ").map(Number) as [number, number] : null;
     const marks = (
       <Canvas style={s.mapCanvas} cursor="pointer"
-        onDraw={(d) => drawMap(d, shown, pickedId, estimateHeight, stateOf, level ? null : linkPos, offCount)}
+        onDraw={(d) => drawMap(d, shown, pickedId, estimateHeight, stateOf, level && level.name !== linkFloor ? null : linkPos, offCount)}
         onPointer={(e) => {
           if (e.kind !== "down") return;
+          tookControls();
           const i = dotAt(shown.dots, e.x, e.y);
-          if (i >= 0) setPick(shown.dots[i].check.id);
+          if (i >= 0) pickCheck(shown.dots[i].check.id);
         }} />
     );
     if (level) {
@@ -936,14 +1320,14 @@ function MapTab(): UiNode {
       })}
       {marks}
     </Box>;
-  }, [shown, pic, pickedId, estimateHeight, linkAt, version, offCount]);
+  }, [shown, pic, pickedId, estimateHeight, linkAt, linkFloor, version, offCount]);
   const pickedOff = !!picked && map.off.some((c) => c.id === picked.id);
   return (
     <>
       <Box style={s.body}>
-        <Zones list={list} chosen={area.name} link={link} focusKey="map:areas" lit={focusIn === "areas"} onFocusIn={setFocusIn} onChoose={(name) => { setZone(name); setChoice(null); setPick(null); }} />
+        <Zones list={list} chosen={area.name} link={link} focusKey="map:areas" lit={focusIn === "areas"} onFocusIn={setFocusIn} onChoose={(name) => { askingFor = null; setZone(name); setChoice(null); setAt(NONE); }} />
         <Divider vertical />
-        <Box style={s.right}>
+        <Box style={s.right} onLayout={setSide}>
           <Box style={s.title}>
             <Text style={s.titleText} maxLines={1}>{area.name}</Text>
             {level ? <Text style={s.titleNote}>{level.name + " · " + checks.length + (checks.length === 1 ? " check" : " checks") + (pickedOff ? " · boss room on list only" : art ? "" : " · markers only")}</Text>
@@ -954,24 +1338,31 @@ function MapTab(): UiNode {
               const selected = f ? level === f : !level;
               const name = f?.name ?? "All floors";
               return <Pressable key={name} focusKey={"floor:" + (f?.name ?? "all")} label={name}
-                style={[s.segItem, { padding: { left: 8, right: 8, top: 4, bottom: 4 } }, selected ? s.segOn : null]} onFocus={buttonsFocused}
-                onPress={() => { setChoice(f ? { area: area.name, name: f.name } : null); setPick(null); }}>
+                style={[s.segItem, { padding: { left: 8, right: 8, top: 4, bottom: 4 } }, selected ? s.segOn : null]} {...told("floor:" + (f?.name ?? "all"), buttonsFocused)}
+                onPress={() => {
+                  tookControls(); askingFor = null; setChoice({ area: area.name, name: f?.name ?? null });
+                  // (the check shown stays the one chosen where the floor has it, else the floor's first in logic, or first)
+                  const on = f ? groupsOf({ name: area.name, checks: f.checks }, "all", stateOf).flatMap((g) => g.checks) : inOrder;
+                  const next = on.find((c) => c.id === pickedId) ?? on[Math.max(0, firstIn(on))];
+                  if (next) setPick(next.id);
+                }}>
                 <Text style={selected ? s.segTextOn : s.segText}>{name}</Text>
               </Pressable>;
             })}
-          </Box> : <Text style={s.helpText} maxLines={1}>{pic ? `The game's map of the area, read from your game; north up${pickedOff ? `; ${picked!.name}: not on this picture` : zoomed ? "; close by the check chosen, the whole in the corner" : ""}`
+          </Box> : <Text style={s.helpText} maxLines={1}>{pic ? `The game's map of the area, read from your game; north up${pickedOff ? `; ${checkLabel(picked!)}: not on this picture` : zoomed ? "; close by the check chosen, the whole in the corner" : ""}`
             : why === "loading" ? "Map picture being made... (the checks' places meanwhile)" : dungeon ? "All checks · north up" : "Where the checks are, north up (the game has no map picture of this place)"}</Text>}
           <Box style={s.mapBody}>
-            <List items={checks} itemSize={ROW} style={s.mapList} focusKey="map:checks" selected={at} keyOf={(c) => c.id}
-              onFocus={() => setFocusIn(() => "checks")}
-              onChange={(_i, c) => { focusMoved(); setPick(c.id); }}
-              render={(c, i) => <MapRow c={c} on={i === at} alt={i % 2 === 1} lit={focusIn === "checks"} />} />
+            <Box style={s.mapLeft}>
+              {checks.length ? <MapChecks checks={checks} at={at} lit={focusIn === "checks"} version={version} onFocusIn={() => setFocusIn(() => "checks")} onPick={pickCheck} />
+                : <Box style={s.mapRows}><Text style={s.muted}>{NOTHING_HERE}</Text></Box>}
+              {picked ? <Way c={picked} /> : null}
+            </Box>
             <Box style={s.mapSide}>
-              <Canvas style={s.mapLegend} onDraw={(d) => drawLegend(d, estimateHeight)} />
+              <Canvas style={s.mapLegend} onDraw={(d) => drawLegend(d, estimateHeight, checks.some(isPotCheck))} onPointer={canvasTaking()} />
               {mapCanvas}
             </Box>
           </Box>
-          {picked ? <Detail c={picked} holds={holdsWords(picked.id)} version={version} redraw={() => setTick((n) => n + 1)} /> : null}
+          {picked ? <Detail c={picked} holds={holdsWords(picked.id)} version={version} redraw={() => setTick((n) => n + 1)} wayApart side={side} floors={!!levels?.length} /> : null}
         </Box>
       </Box>
       <HelpBar />
@@ -979,31 +1370,101 @@ function MapTab(): UiNode {
   );
 }
 
-/** A row of the Map tab's list: its state's mark and its name (the words are the detail's) */
-function MapRow({ c, on, alt, lit = true }: { c: Check; on: boolean; alt: boolean; lit?: boolean }): UiNode {
-  const st = stateOf(c);
+/** The rows past those in view that Longshot names in a List's range (its crates/ui: "with some to spare", counted from the
+ *  view alone, never cut at the list's end) */
+const RANGE_SPARE = 4;
+/** What a row of the Map tab's list has beside its name: its edges, paddings and mark, and the scroll bar's room */
+const ROW_BESIDE = BAR + 4 + 16 + 26 + 10;
+
+/** The Map tab's list of checks. One longer than its room is as high as its whole rows, so none is cut where it opens,
+ *  with a mark under it while more follow (bug 1107): the List's own scroll bar shows for the mouse alone. For the frame in
+ *  which its room has shrunk and the rows are not counted anew yet it gives way, so nothing stands over the box's edge. */
+function MapChecks({ checks, at, lit, onFocusIn, onPick }: { checks: Check[]; at: number; lit: boolean; version: number;
+    onFocusIn: () => void; onPick: (id: string) => void }): UiNode {
+  const [room, setRoom] = useState({ width: 0, height: 0 });
+  const [, setEnd] = useState(0);
+  const end = useRef(0);   // (the rows down to the view's lower edge)
+  const long = room.height > 0 && checks.length * ROW > room.height;
+  const rows = Math.max(1, Math.floor((room.height - MORE_H) / ROW));
+  // (a check whose way takes more lines makes the list lower once it is chosen, and the row chosen was then below its
+  //  edge: a List brings its row into view when `selected` changes alone, so it is told the row before it and then it again)
+  const [again, setAgain] = useState(false);
+  useEffect(() => { if (long && at > 0) setAgain(true); }, [rows]);
+  useEffect(() => { if (again) setAgain(false); }, [again]);
+  const more = (last: number): boolean => last < checks.length;
+  // (at -1, the check chosen on another floor: a List made anew. The old one keeps the row last stepped to with none
+  //  told: it would press that row at a click on its blank or at Enter, and tell no change when it is clicked. The new
+  //  one takes the cursor, once, if the old one had it)
+  const none = useRef({ was: false, lists: 0, focus: false });
+  if (at < 0 && !none.current.was) none.current = { was: true, lists: none.current.lists + 1, focus: lit && askingFor === null };
+  none.current.was = at < 0;
+  useEffect(() => { none.current.focus = false; }, [none.current.lists]);
+  return (
+    <Box style={s.mapRows} onLayout={(z) => { if (Math.abs(z.width - room.width) > FLICKER || z.height !== room.height) setRoom({ width: z.width, height: z.height }); }}>
+      <List key={none.current.lists} {...(none.current.focus ? { autoFocus: true } : null)} items={checks} itemSize={ROW} style={long ? { size: { height: rows * ROW }, minSize: { height: 0 }, flexShrink: 1 } : s.mapList} focusKey="map:checks" selected={at < 0 ? undefined : again && at ? at - 1 : at} keyOf={(c) => c.id}
+        {...told("map:checks", onFocusIn)} onPress={taking()}
+        onRange={(r) => { const was = more(end.current); end.current = r.last - RANGE_SPARE; if (more(end.current) !== was) setEnd(end.current); }}
+        onChange={(i, c) => {
+          tookControls(); focusMoved();
+          // (told the row before for a moment, the List steps from there: the step is made from the row chosen)
+          const off = i - (at - 1);
+          onPick(again && at > 0 && Math.abs(off) === 1 ? checks[Math.min(checks.length - 1, at + off)].id : c.id);
+        }}
+        render={(c, i) => <MapRow c={c} on={i === at} alt={i % 2 === 1} lit={lit} room={room.width - ROW_BESIDE} />} />
+      {long && more(end.current) ? <Box style={s.mapMore}><Icon name="chevron-down" style={s.mapMoreMark} /></Box> : null}
+    </Box>
+  );
+}
+
+/** A row of the Map tab's list: its state's mark and its name (the words are the detail's); one wider than its `room` in
+ *  smaller type, at last on two lines */
+function MapRow({ c, on, alt, room, lit = true }: { c: Check; on: boolean; alt: boolean; room: number; lit?: boolean }): UiNode {
+  const st = stateOf(c), name = checkLabel(c);
+  const width = useMemo(() => measure(name, s.lineName).width, [name]);
   return (
     <Box style={[s.line, s.rowBox, alt ? s.lineAlt : null, on ? MARK_STYLE[rowMark(true, lit)!] : null]}>
       {st === "done" ? <Box style={s.state}><Icon name="check" style={s.good} /></Box>
         : st === "in" ? <Box style={s.state}><Text style={[s.stateGlyph, s.warn]}>{"◆"}</Text></Box>
           : <Box style={s.state}><Icon name="lock" style={s.muted} /></Box>}
-      <Text style={[s.lineName, st === "done" ? s.muted : null]} maxLines={1}>{c.name}</Text>
+      <Text style={[s.lineName, width <= room ? null : width * LINE_MID / TEXT < room ? s.lineMid : s.lineSmall, st === "done" ? s.muted : null]} maxLines={2}>{name}</Text>
     </Box>
   );
 }
 
-/** The bottom bar of the Checks and Map tabs */
+/** The bottom bar of the Checks and Map tabs (beside the running game: BesideBar, the window's own) */
 function HelpBar(): UiNode {
   return (
     <>
-    {activeNoLogic ? <Text style={s.helpText}>No Logic — Gossip Stones give no “way of the hero” hints. “In logic” is best effort. It skips small keys, some Boss Keys, the Nocturne door, the nuts scrub’s Bomb Bag and some story gift requirements.</Text> : null}
-    <Box style={s.help}>
+    {activeNoLogic ? <Text style={[s.helpText, s.noLogic]}>No Logic — Gossip Stones give no “way of the hero” hints. “In logic” is best effort. It skips small keys, some Boss Keys, the Nocturne door, the nuts and sticks scrubs’ Bomb Bag and some story gift requirements.</Text> : null}
+    {holdsGame() ? <Box style={s.help}>
       <Box style={s.helpItem}><ButtonPrompt action="updown" /><Text style={s.helpText}>Choose a check</Text></Box>
       <Box style={s.helpItem}><ButtonPrompt action="leftright" /><Text style={s.helpText}>Areas ← · → to the buttons</Text></Box>
       <Box style={s.helpItem}><ButtonPrompt action="confirm" /><Text style={s.helpText}>Press a button</Text></Box>
       <Box style={s.helpItem}><ButtonPrompt action="back" /><Text style={s.helpText}>Close</Text></Box>
-    </Box>
+    </Box> : null}
     </>
+  );
+}
+
+/** The bottom bar beside the running game: the tracker's key, which works at any time (`tips`: on the Checks and Map
+ *  tabs), and while the tracker has the controls what else works then and, on every tab, the line that says how Link gets
+ *  them back. Never Back, which only puts a popped out one back in the picture. The window's, not a tab's, so a tab
+ *  being drawn does not take it away for a moment. In a narrow window its parts go on to more lines. `play`: not at the
+ *  title, where there is nothing to use: while the game has the mouse the line says how to use the tracker, and its place
+ *  is kept when neither line stands, so that nothing over it moves at a click. */
+function BesideBar({ tips, play }: { tips: boolean; play: boolean }): UiNode {
+  const line = useControlsLine();
+  const mouse = useMouseLine();
+  const key = tips ? trackerKey() : null;
+  if (!key && !line && !play) return null;
+  return (
+    <Box style={[s.help, s.helpWrap, s.ground]}>
+      {line ? <Text style={s.controls}>{CONTROLS_WORDS}</Text> : play ? <Text style={s.helpText}>{mouse ? MOUSE_WORDS : " "}</Text> : null}
+      {key ? <Box style={s.helpItem}><ButtonPrompt action="key" keyName={key} /><Text style={s.helpText}>Close</Text></Box> : null}
+      {line && tips ? <Box style={s.helpItem}><ButtonPrompt action="updown" /><Text style={s.helpText}>Choose a check</Text></Box> : null}
+      {line && tips ? <Box style={s.helpItem}><ButtonPrompt action="leftright" /><Text style={s.helpText}>Areas ← · → to the buttons</Text></Box> : null}
+      {line && tips ? <Box style={s.helpItem}><ButtonPrompt action="confirm" /><Text style={s.helpText}>Press a button</Text></Box> : null}
+    </Box>
   );
 }
 
@@ -1018,8 +1479,63 @@ let litSet: ((f: (was: string | null) => string | null) => void) | null = null;
 /** A button took the focus: no list's row ringed, the game's own ring on the button the only one */
 function buttonsFocused(): void { litSet?.(() => "buttons"); }
 
-/** What the tabs had chosen, kept while the game runs: the window made again opens where it was */
-const kept = { hintAt: 0, checksZone: null as string | null, checksAt: { i: 0, key: "" }, mapZone: null as string | null, mapPick: null as string | null };
+/** The check chosen, in its area: its row's key (rowKey; a kind's line too), and its row on the Checks tab, -1 when it was
+ *  chosen on the map. `y`: Link's height in that dungeon then (null: he was not in it). */
+interface Choice { area: string; i: number; key: string; y?: number | null }
+const NONE: Choice = { area: "", i: -1, key: "" };
+/** What the tabs had chosen, kept while the game runs: the window made again opens where it was. One area (null: Link's)
+ *  and one check for the Checks tab and the Map tab (bug 1189) */
+const kept = { hintAt: 0, zone: null as string | null, at: NONE };
+/** Link's height in an area that is a dungeon, null when he is elsewhere or it can't be told (held: where he stood last) */
+function linkHeight(area: Area): number | null {
+  try {
+    const folder = folderOf(area.checks), here = state().map;
+    if (!folder || !DUNGEON_SET.has(folder) || !here || here.split("_")[0] !== folder) return null;
+    return markerPoint(marker, here, player.state()?.position)?.y ?? null;
+  } catch { return null; }
+}
+/** An area's floor at a height, of those with a picture */
+const floorOf = (area: Area, y: number | null): Level | undefined => {
+  const f = y === null ? undefined : floorAt(dungeonLevels(folderOf(area.checks)!, area.checks), y);
+  return f?.art ? f : undefined;
+};
+/** The Checks tab's row with none chosen: the first in logic, else the first row; of `floor`'s checks when it has a row */
+function firstRow(rows: readonly Row[], floor?: readonly Check[]): number {
+  const ids = floor && new Set(floor.map((c) => c.id));
+  const near = rows.flatMap((r, i) => ("check" in r && (!ids || ids.has(r.check.id)) ? [i] : []));
+  if (ids && !near.length) return firstRow(rows);
+  return near.find((i) => stateOf((rows[i] as { check: Check }).check) === "in") ?? (ids ? near[0] : 0);
+}
+/** The area Link was in last (the page's; a map with no checks is none), and whether he has come to another since the area
+ *  or the check was chosen: the tracker is then opened on his (the owner, 2026-12-26). An open window keeps the choice. */
+let lastArea: string | null = null, wentOn = false;
+let areaMemo: { map: string | null; areas: readonly Area[]; name: string | null } | null = null;
+function watchArea(map: string | null): void {
+  const areas = tracked.areas();
+  if (!areaMemo || areaMemo.map !== map || areaMemo.areas !== areas) areaMemo = { map, areas, name: areaHere(areas, map) };
+  const name = areaMemo.name;
+  if (name === null || name === lastArea) return;
+  if (lastArea !== null) wentOn = true;
+  lastArea = name;
+}
+/** What is chosen is chosen where Link is now */
+function choseHere(): void {
+  try { watchArea(state().map ?? null); } catch { /* (not in play: as last seen) */ }
+  wentOn = false;
+}
+/** That area and check, for the tab that is drawn */
+function useChoice(): { zone: string | null; at: Choice; setZone(z: string): void; setAt(a: Choice): void } {
+  const [zone, setZoneNow] = useState(kept.zone);
+  const [at, setAtNow] = useState(kept.at);
+  return { zone, at, setZone: (z) => { choseHere(); kept.zone = z; setZoneNow(z); }, setAt: (a) => {
+    choseHere();
+    const area = a.key ? tracked.areas().find((x) => x.name === a.area) : undefined;
+    kept.at = area ? { ...a, y: linkHeight(area) } : a;
+    setAtNow(kept.at);
+  } };
+}
+/** The first check in logic of a list, -1 for none */
+const firstIn = (checks: readonly Check[]): number => checks.findIndex((c) => stateOf(c) === "in");
 
 // ---- opening and closing ----
 
@@ -1028,7 +1544,8 @@ let openedAt = 0;
 export const trackerOpen = (): boolean => win?.isMounted === true;
 // Focus can leave the window between frames. Keep this pause through a focus remount,
 // and release only our own handle, including when the UI closes without a callback.
-type Point = { x: number; z: number };
+// With the pop-out box on there is none (holdsGame); turned on while the tracker is open, it is let go.
+type Point = { x: number; y?: number; z: number };
 type Marker = { paused: (Point & { map: string | null }) | null };
 const marker: Marker = { paused: null };
 /** A teleport or map change invalidates the point recorded when the world stopped. */
@@ -1039,10 +1556,10 @@ export function markerPoint(state: Marker, here: string, live?: Point | null): P
 }
 let trackerPause: ReturnType<typeof pause> | null = null;
 function syncPause(): void {
-  if (!trackerOpen()) {
+  if (!trackerOpen() || !holdsGame()) {
     trackerPause?.release();
     trackerPause = null;
-    marker.paused = null;
+    if (!trackerOpen()) marker.paused = null;
     rememberPause(null);
   } else if (!trackerPause) {
     const s = state();
@@ -1051,14 +1568,40 @@ function syncPause(): void {
       const p = player.state()?.position;
       trackerPause = pause();
       rememberPause(s);
-      marker.paused = p ? { map: s.map ?? null, x: p.x, z: p.z } : null;
+      marker.paused = p ? { map: s.map ?? null, x: p.x, y: p.y, z: p.z } : null;
     }
   }
 }
+/** Whether the window was mounted to hold the game, with the controls (holdsGame then) */
+let mountedHolding = true;
+/** The window mounted: with the controls when it holds the game, without them beside the running game */
+function mountTracker(): void {
+  mountedHolding = holdsGame();
+  controls = "game";
+  handled = false;
+  focusAt = null;
+  windowHas = false;
+  helpWas = "";
+  askingFor = null;   // (a question left open is not asked again: bug 1174)
+  win = mount(<Tracker onClose={closeTracker} />, { open: true, focus: mountedHolding });
+  openedAt = frameNow;
+}
+/** The pop-out box turned on or off with the tracker open: mounted again, where it was (kept), as the setting now says.
+ *  No call takes the focus from a window; turned on, it was in the picture, so none popped out is lost. */
+function followSetting(): void {
+  if (!trackerOpen() || mountedHolding === holdsGame()) return;
+  win?.unmount();
+  mountTracker();
+}
 export function openTracker(): void {
   if (trackerOpen()) return;
-  win = mount(<Tracker onClose={closeTracker} />, { open: true, focus: true });
-  openedAt = frameNow;
+  try { watchArea(state().map ?? null); } catch { /* (not in play: as last seen) */ }
+  if (wentOn) {   // (a check looked up for the very place he went to stays; on a map with no checks, where he was last)
+    kept.zone = areaMemo?.name ? null : lastArea;
+    if (kept.at.area !== lastArea) kept.at = NONE;
+    wentOn = false;
+  }
+  mountTracker();
   syncPause();
   log.info("tracker: opened");
 }
@@ -1083,22 +1626,34 @@ function padPressedNow(): boolean {
   padWas = now;
   return fresh;
 }
-/** Each frame: the tracker open but the game reading the pad again takes the input back */
+/** Each frame: the tracker open but the game reading the pad again takes the input back (not with the pop-out box on:
+ *  the player plays on beside it) */
 export function retakeInput(): boolean {
   frameNow++;
   const fresh = padPressedNow();
-  if (!fresh || !trackerOpen() || frameNow - openedAt < PAD_GRACE) return false;
+  followControls(padWas);
+  if (!fresh || !trackerOpen() || frameNow - openedAt < PAD_GRACE || !holdsGame()) return false;
   log.info("tracker: the game had the input again (a click outside it): taken back");
   win?.unmount();
-  win = mount(<Tracker onClose={closeTracker} />, { open: true, focus: true });
-  openedAt = frameNow;
+  mountTracker();
   return true;
 }
 export function closeTracker(): void {
   if (win) log.info("tracker: closed");
+  refused = null;
   win?.unmount();
   win = null;
   syncPause();
+}
+/** Whether the pause menu's button closes the tracker (pure): it is open, and the game runs beside it (the pop-out box on).
+ *  It has not the controls then, and a controller has nothing else to close it with (bug 755). */
+export const buttonCloses = (open: boolean, holds: boolean): boolean => open && !holds;
+/** The pause menu's button added, and what a press does (`menu`, `t`: the tests' own; the fake game cannot press it). */
+export function addTrackerButton(
+  menu: { addButton(button: { label: string }): { pressed: { on(fn: () => void): unknown } } } = pauseMenu,
+  t = { isOpen: trackerOpen, holds: holdsGame, open: openTracker, close: closeTracker },
+): void {
+  menu.addButton({ label: "Tracker" }).pressed.on(() => { if (buttonCloses(t.isOpen(), t.holds())) t.close(); else t.open(); });
 }
 export function toggleTracker(): void {
   if (trackerOpen()) closeTracker(); else openTracker();
@@ -1108,8 +1663,10 @@ let started = false;
 /** The key and the pause menu's button (once, at the entry's start). */
 let currentSeed: readonly string[] = [];
 let activeNoLogic = false;
-export function startTracker(summary: readonly string[] = [], noLogic = false): void {
+let gateFromStart = false;   // (the seed in force has Letter for Kakariko Off: its gate is open and no letter was shown)
+export function startTracker(summary: readonly string[] = [], noLogic = false, gateOpen = false): void {
   activeNoLogic = noLogic;
+  gateFromStart = gateOpen;
   currentSeed = summary;
   if (started) return;
   started = true;
@@ -1119,7 +1676,7 @@ export function startTracker(summary: readonly string[] = [], noLogic = false): 
     log.warn(`tracker: its key not bound: ${e instanceof Error ? e.message : String(e)}`);
   }
   try {
-    pauseMenu.addButton({ label: "Tracker" }).pressed.on(openTracker);
+    addTrackerButton();
   } catch (e) {
     // (two buttons for every mod together: Longshot's own menu button may hold one, another mod the other)
     log.info(`tracker: no pause menu button (${e instanceof Error ? e.message : String(e)}): its key opens it`);
@@ -1129,17 +1686,22 @@ export function startTracker(summary: readonly string[] = [], noLogic = false): 
   // (the Map tab's pictures made in the background: Link's area, then the ones beside it; his map looked at twice a second)
   let frames = 0;
   update.on(() => {
+    followSetting();
     if (win || trackerPause) syncPause();
     retakeInput();
     if (++frames % 30) return;
     let map: string | null = null;
     try { map = state().map ?? null; } catch { map = null; }
+    watchArea(map);
     if (map) backgroundFor(map.split("_")[0]);
   });
+// @driver-begin shots
   const shots = String(settings.get("trackerShots") ?? "").split(",").map((x) => x.trim()).filter(Boolean);
   if (shots.length) shotsDrive(shots);
+// @driver-end shots
 }
 
+// @driver-begin shot-drives
 /** Tests only: the area the Map tab shows (trackerShots' "cycle"), over the one chosen */
 let shotZone: string | null = null;
 let shotPick: string | null = null;
@@ -1256,3 +1818,4 @@ function shotsDrive(shots: readonly string[]): void {
     }
   });
 }
+// @driver-end shot-drives
