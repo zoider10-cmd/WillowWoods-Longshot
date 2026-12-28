@@ -1,3 +1,4 @@
+import { flagHash } from "./flags.ts";
 // The tracker window's rules, apart from its drawing (tracker.tsx): the areas' counts, an area's checks kind by kind and
 // in the order they show, each check's state and its words ("Still needs: ..."), Show's choice, and the area Link is in.
 // Pure, so the tests run it alone.
@@ -380,10 +381,14 @@ export function faintOf(d: MapDot, chosen: MapDot | null, dungeon: boolean): boo
  *  window's in-logic colour; not yet: an outline; done: a small dot in the done colour; faint: an outline in the
  *  border's colour (on another floor). */
 /** The marks' colours, as Willow Woods' tracker map had them (the owner, 2026-12-12): in logic as the lists
- *  have it, where green is done (the owner, 2026-12-26; green until then); the "other" mark a
+ *  have it, where green is done (the owner, 2026-12-26): bright blue with a white edge (the owner, 2026-12-28: the gold
+ *  was hard to see on the game's tan and orange maps), IN_WORDS a lighter blue for words and glyphs on the window's
+ *  dark ground; the "other" mark a
  *  circle with a dot in it (a pin's head). RING: the inset's outline of the close-up (the check chosen keeps the gold
  *  ring until the owner has tried it); LINK: Link's own point, a green triangle with a dark edge. */
-export const IN_LOGIC = "$warn";
+export const IN_LOGIC = "#008cff";
+export const IN_EDGE = "#ffffff";
+export const IN_WORDS = "#4dabff";
 export const RING = "#35d0f0";
 export const PIN_R = 1.6;
 export const LINK = "#7cff5a";
@@ -397,7 +402,8 @@ export function markPaint(mark: MapMark, st: TrackState, faint: boolean): { r: n
   const r = mark === "chest" ? 6 : mark === "skulltula" ? 8 : mark === "pot" ? 4.5 : 6.5;
   if (st === "done") return { r: 3.5, fill: faint ? "$border" : "$muted", stroke: null };
   if (faint) return { r, fill: null, stroke: "$border" };
-  return st === "in" ? { r, fill: IN_LOGIC, stroke: "#000000c0" } : { r, fill: "#00000080", stroke: "$ink" };
+  // (a little larger, so the fill keeps its size inside the white edge)
+  return st === "in" ? { r: r + 0.8, fill: IN_LOGIC, stroke: IN_EDGE } : { r, fill: "#00000080", stroke: "$ink" };
 }
 
 /** The close-up's view (the owner, 2026-12-12, as Willow Woods' map: zoomed on the check chosen): `factor` times the
@@ -488,9 +494,43 @@ export const BOTTLES: readonly (readonly [string, string])[] = [["Item_Bottle_Fi
   ["Item_Bottle_RedPotion", "Red Potion"], ["Item_Bottle_GreenPotion", "Green Potion"], ["Item_Bottle_BluePotion", "Blue Potion"],
   ["Item_Bottle_Milk", "Lon Lon Milk"], ["Item_Bottle_HalfMilk", "Half Milk"], ["Item_Bottle", "Empty"]];
 
-/** The Bottle cell: how many bottles Link holds (Ruto's Letter apart: its own cell), and the first one's contents (its
- *  icon and words); none held: the empty bottle's. */
-export function bottleOf(count: (item: string) => number, eligible?: (item: string) => boolean | null): { item: string; contents: string; n: number } {
+// Bug 1290. The wheel knows whether a kind exists, but several slots may hold that kind.
+const slotFields = [..."ABCDE"].flatMap(s =>
+  ["IsValid", "BottleItem"].map(k => "PlayerStatus.AssignableItem.BottleInfo.Bottle" + s + "." + k));
+const sealedLetter = flagHash("Letter");
+const bottleKinds = BOTTLES.map(([id]) => flagHash(id === "Item_Bottle" ? "Empty" :
+  id === "Item_Bottle_Milk" ? "MaxMilk" : id.slice("Item_Bottle_".length)));
+type BottleReader = (names: string[]) => readonly (number | null)[];
+
+function fromBottleSlots(read: BottleReader) {
+  const values = read(slotFields);
+  if (values.length !== slotFields.length) return null;
+  let n = 0, first = -1, mixed = false;
+  for (let i = 0; i < values.length; i += 2) {
+    const valid = values[i], kind = values[i + 1];
+    if ((valid !== 0 && valid !== 1) || typeof kind !== "number") return null;
+    if (kind === sealedLetter) continue;
+    const rank = bottleKinds.indexOf(kind);
+    if (rank < 0) return null;
+    if (!valid) continue;
+    if (first < 0) first = rank;
+    else if (rank !== first) mixed = true;
+    n++;
+  }
+  // Mixed contents have no shared label. The multiplier counts bottles.
+  if (mixed) return { item: "Item_Bottle", contents: "", n };
+  const [item, contents] = BOTTLES[first < 0 ? BOTTLES.length - 1 : first];
+  return { item, contents, n };
+}
+
+export function bottleOf(count: (item: string) => number, eligible?: (item: string) => boolean | null,
+                         read?: BottleReader): { item: string; contents: string; n: number } {
+  if (read) {
+    try {
+      const slots = fromBottleSlots(read);
+      if (slots) return slots;
+    } catch { /* If the flag service is unavailable, use the pouch and wheel together. */ }
+  }
   let n = 0, first: readonly [string, string] | null = null;
   for (const b of BOTTLES) {
     // The wheel only proves presence. Prefer a positive pouch count, including duplicates.

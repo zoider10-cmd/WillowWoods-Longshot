@@ -3,7 +3,7 @@
 id = "wollie/willow-woods"
 name = "Willow Woods Randomizer"
 description = "A randomizer for Ocarina of Time: items, songs and more are shuffled to new places in every seed. Most settings are new and not fully tested. Those marked Experimental are the riskiest."
-version = "0.0.5"
+version = "0.0.6"
 license = "GPL-3.0-or-later"
 sourceCode = "https://github.com/zoider10-cmd/WillowWoods-Longshot"
 api = "0.1"

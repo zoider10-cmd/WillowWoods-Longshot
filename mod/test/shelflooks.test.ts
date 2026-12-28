@@ -9,7 +9,7 @@ import { giftHash } from "../src/gifts.ts";
 import { TRIFORCE_ITEM } from "../src/triforce.ts";
 import { PARTS, PlanBuilder, toParts, type Plan } from "../src/plan.ts";
 import type { KeysPlan } from "../src/keys.ts";
-import { ACTOR_REF, SHOP_PARAM, fitTables, heldShops, planShops, rowOf, shelfActorDecl, shelfActorId, shopDeclarations, type SeedShops, type ShelfPlan, type ShopIO, type ShopPlan } from "../src/shops.ts";
+import { ACTOR_REF, SHOP_PARAM, fitTables, heldShops, placed, planShops, rowOf, shelfActorDecl, shelfActorId, shopDeclarations, type SeedShops, type ShelfPlan, type ShopIO, type ShopPlan } from "../src/shops.ts";
 import { shownShelves } from "../src/shelflooks.ts";
 import { SHELF_LIFT, SHELF_LOOKS, modelItems, shelfModels } from "../src/models.ts";
 import { actorPath } from "../src/drops.ts";
@@ -83,6 +83,44 @@ const lifted = (outs: Outs, hash: string): unknown => outs.filter(([p]) => p.sta
 }).find((o) => o.hash === `0x${hash}` && o.path === "Translate/1")?.value;
 
 export default {
+  "bug 1275: the Slingshot stands in its own pose on the shelf and over Link's head": {
+    fake: true, run: (_game, assert) => {
+      const sling: ShelfPlan = { ...base, id: "general_2", item: "Item_Range_SlingShot", flag: "~B", lift: 0.15, turn: [0, 1.57, 1.57] };
+      const plan = planOf([sling]);
+      for (const own of [false, true]) {
+        const sh = shownShelves(plan, own)!, s = sh.S[0], d = shelfActorDecl(s);
+        assert.equal(d.from, "Shop_Weapon_Shield_Deku", "missing the shared item pose");
+        for (const ref of ["ASInfoRef", "AnimationRef", "ModelInfoRef", "PouchContentRef"]) {
+          assert.deepEqual(d.add!.filter(a => a.ref === ref).map(a => a.from), [sling.item]);
+        }
+        assert.deepEqual(placed(sh, [0, "1", 0, 2, [0, 1.57, 0]]), { y: 2.22, rot: null });
+        assert.equal(s.price, sling.price);
+        assert.equal(s.flag, sling.flag);
+      }
+      assert.deepEqual(sling.turn, [0, 1.57, 1.57], "the saved shelf stays as rolled");
+    },
+  },
+  "bug 1275: the largest stick bag fits above Link's hands and between the shelves": {
+    fake: true, run: (_game, assert) => {
+      const bag: ShelfPlan = { ...base, id: "general_6", item: "Item_StickBag_Large", flag: "~C", lift: 0.04 };
+      for (const own of [false, true]) {
+        const sh = shownShelves(planOf([bag]), own)!, s = sh.S[0], d = shelfActorDecl(s);
+        const model = d.add!.find(a => a.ref === "ModelInfoRef")!;
+        const pouch = d.add!.find(a => a.ref === "PouchContentRef")!;
+        const scale = s.scale ?? 1, held = Number(pouch.set?.["GetDemoOffsetPos/Y"] ?? 0.2);
+        assert.ok(held + 0.57 * scale <= 0.45, "bag clips the top of the shop's award shot");
+        assert.ok(held - 0.037 * scale > 0, "bag in his hands");
+        assert.ok(s.lift! + 0.57 * scale < 0.49 && s.lift! - 0.037 * scale >= 0, "bag crosses a shelf");
+        assert.deepEqual(model.set, SCALE(scale));
+        assert.deepEqual(rowOf(sh, s).DebugModelScale, SCALE(scale).DebugModelScale);
+        assert.equal(model.from, bag.item);
+        assert.equal(pouch.from, bag.item);
+        assert.equal(s.price, bag.price);
+        assert.equal(s.flag, bag.flag);
+      }
+      assert.equal(bag.scale, undefined, "the saved shelf stays as rolled");
+    },
+  },
   // Bugs 1267 and 1268, on a shelf: a ware's pouch row is the item's under the shelf's own name, and what the game puts in
   // Link's hands is what that row names for his age, else an actor of the name he got. The ocarinas' and the Master Sword's
   // rows name none, so a shelf's says the real thing itself. (By the rows; what he then holds only the game tells.)

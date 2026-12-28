@@ -1,3 +1,4 @@
+import { flagHash } from "../src/flags.ts";
 // The tracker window (tracker.tsx, trackview.ts): its rules alone on made-up checks (the areas' counts, an area's
 // checks kind by kind in logic / not yet / done, "Still needs: ..." words, the hints matched to areas, what a check holds
 // kept apart), the real maker's hints matched to its areas, and the window in the fake game: opened by its key and by
@@ -709,8 +710,8 @@ export default {
         [false, true, false, false, false]);
       assert.ok(Math.abs(top.height - g1.height) > MAP_FLOOR);
       // the paint: in logic filled in the in-logic colour, not yet an outline, done a small dot, faint the border's outline
-      assert.equal(IN_LOGIC, "$warn", "the colour the lists have for what can be done now (the owner, 2026-12-26)");
-      assert.deepEqual(markPaint("chest", "in", false), { r: 6, fill: IN_LOGIC, stroke: "#000000c0" });
+      assert.equal(IN_LOGIC, "#008cff", "bright blue, which the game's maps do not have (the owner, 2026-12-28)");
+      assert.deepEqual(markPaint("chest", "in", false), { r: 6.8, fill: IN_LOGIC, stroke: "#ffffff" });
       assert.deepEqual(markPaint("skulltula", "locked", false), { r: 8, fill: "#00000080", stroke: "$ink" });
       assert.deepEqual(markPaint("pot", "done", false), { r: 3.5, fill: "$muted", stroke: null });
       assert.deepEqual(markPaint("other", "locked", true), { r: 6.5, fill: null, stroke: "$border" });
@@ -1425,7 +1426,7 @@ export default {
       log.info(`[measure] ${others.filter((c) => same(c.fill, now)).length} in logic, ${others.filter((c) => same(c.stroke, ink)).length} not yet`);
       assert.ok(others.every((c) => same(c.stroke, ink) || same(c.fill, now)), "the others not yet (an outline) or in logic");
       const pins = draw().filter((c) => c.op === "circle" && Math.abs(Number(c.r) - PIN_R) < 0.01).length;
-      assert.equal(pins, marks().filter((c) => c.op === "circle" && c.r === 6.5).length, "an \"other\" mark a pin's dot");
+      assert.equal(pins, marks().filter((c) => c.op === "circle" && (c.r === 6.5 || Math.abs(Number(c.r) - markPaint("other", "in", false).r) < 0.01)).length, "an \"other\" mark a pin's dot");
       const ring = (): Cmd | undefined => draw().find((c) => c.op === "circle" && c.r === 13);
       assert.ok(same(ring()?.stroke, gold), "the check chosen ringed (gold, until the owner chooses)");
       // a click in the map's middle: the mark there (if any within 16 px) chosen and shown in full, Holds hidden
@@ -1588,6 +1589,23 @@ export default {
       assert.equal(hintLine("They say that the Lost Woods is on the way of the hero."), "The Lost Woods is on the way of the hero.");
       assert.equal(hintLine("They say that it is foolish to look in Hyrule Field."), "It is foolish to look in Hyrule Field.");
     },
+  },
+
+  "bug 1290: count bottle slots, separate the Letter and use a plain bottle for mixed contents": (_game, assert) => {
+    const read = (...slots: string[]) => (names: string[]) => names.map(name => {
+      const i = [..."ABCDE"].findIndex(s => name.startsWith("PlayerStatus.AssignableItem.BottleInfo.Bottle" + s + "."));
+      if (i < 0) return null;
+      return name.endsWith(".IsValid") ? Number(!!slots[i]) : flagHash(slots[i] || "Empty");
+    });
+    const show = (...slots: string[]) => bottleOf(() => 0, () => false, read(...slots));
+    assert.deepEqual(show(...Array(5).fill("Empty")), { item: "Item_Bottle", contents: "Empty", n: 5 });
+    assert.equal(show("Letter").n, 0);
+    assert.deepEqual(show("Fish", "", "Fish"), { item: "Item_Bottle_Fish", contents: "Fish", n: 2 });
+    assert.deepEqual(show("Letter", "Fish", "Fish", "RedPotion", "Empty"), { item: "Item_Bottle", contents: "", n: 4 });
+    assert.equal(show("Empty", "Fish").contents, "");
+    assert.equal(show("MaxMilk").contents, "Lon Lon Milk");
+    for (const bad of [() => [1, null], read("Unknown"), () => { throw Error("unavailable"); }])
+      assert.equal(bottleOf(k => k === "Item_Bottle" ? 2 : 0, undefined, bad).n, 2);
   },
 
   "Bottle contents from the wheel when the pouch reads zero": (_game, assert) => {

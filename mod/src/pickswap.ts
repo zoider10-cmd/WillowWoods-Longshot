@@ -1,3 +1,4 @@
+import { trackReceipts } from "./pickmarks.ts";
 import { earnedPickup, grantPrize as grant, grantResolved, onItsWay, startOnWay } from "./holders.ts";
 // Stage B: a Gold Skulltula's pick-up taken gives the seed's item. Each pick-up is an item() of the mod's own, a copy of
 // the token (declare_drops.ts): when Link takes one, the pouch adds it under its own name, and once its get scene is
@@ -234,6 +235,7 @@ export function startPickSwaps(items: readonly string[], looks: readonly string[
   sources.forEach((s, k) => { if (/^[0-9a-f]{16}$/.test(s) && items[k] && !byItsCheck(items[k]!) && usesSkullScene(items[k]!) && !pickOfSource.has(s)) pickOfSource.set(s, k); });
   // (a Skulltula's blue rupee, drops.ts blueRupees, is its place's too: the arrows' pick-up comes first and stands for both)
   const placeOf = new Map(places.filter((p) => looks[p.look] && !byItsCheck(looks[p.look]!)).map((p) => [p.id, p]));
+  trackReceipts(seed, pickOfSource.keys(), placeOf.keys());
   const paid = new PaidChecks({
     ids: [...new Set([...pickOfSource.keys(), ...placeOf.keys()])],
     done: placed,

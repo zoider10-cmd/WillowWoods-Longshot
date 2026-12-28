@@ -50,6 +50,19 @@ async function handed(game: FakeGame, none: () => boolean): Promise<() => Node[]
 }
 
 export default {
+  "pure: bug 1283: Continue on the first visible menu frame cannot put the sign over Load": { fake: true, run: (_game, assert) => {
+    // The menu appeared at 1559 and 1563 on 4.2. The word waits until 1600.
+    for (const first of [1559, 1563, INTRO_END - 1, INTRO_END]) {
+      const t = titleWatch();
+      const step = (frame: number, a = false, b = false) => t({ title: true, frame, a, b });
+      step(0);
+      assert.equal(step(first, true), false);
+      assert.equal(step(first + 1), false, "the file list opened at " + first);
+      assert.equal(step(INTRO_END + 120), false);
+      assert.equal(step(INTRO_END + 121, false, true), true, "back to title");
+    }
+  } },
+
   // ---- a game run on 4.2 ----
   "Title picture: a fresh start: not over the intro's landscape, though the title's flag is set; there with the logo": { fake: true, run: async (game, assert) => {
     // (the game sets UI_Debug_IsOpenedTitle as its title graph starts, under the intro; the menu and the logo come at

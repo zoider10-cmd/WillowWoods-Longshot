@@ -45,6 +45,8 @@ export function pictureBox(s: { width: number; height: number; scale: number }):
 /** The sixtieth of a second of the start at which the menu and the logo come up when nothing skips the intro (1559 and 1563 in two
  *  starts on 4.2 at 60), with a little room; a later title's intro, in sixtieths from its start. */
 export const INTRO_END = 1600, INTRO_FRAMES = 900;
+// Bug 1283. The menu can accept Continue before our extra margin for showing the word has elapsed.
+const MENU_FIRST = 1559;
 /** A title out of a film is one once its load flag has been on for so many sixtieths without a break. */
 export const FILM_FRAMES = 1800;
 /** A film is still the last thing played this many sixtieths into a load or a pause (a real load takes far longer). */
@@ -77,7 +79,9 @@ export function titleWatch(): (f: TitleFrame) => boolean {
       if (f.frame - loadingFrom >= FILM_FRAMES) film = false;
     }
     if (f.frame < introEnd) {
-      if (pressA || pressB) introEnd = f.frame;   // (skipped: the press is no choice of the title's)
+      // A in the margin may have opened Load. Keep the word away until B in that case.
+      if (pressA && f.frame >= introEnd - (INTRO_END - MENU_FIRST)) deep = 1;
+      if (pressA || pressB) introEnd = f.frame;
       return false;
     }
     if (pressA) deep = 1;   // (one step: a second A is a choice in it, or Cancel back to the title; the next B shows it)

@@ -408,10 +408,10 @@ export const displayOf = (s: ShelfPlan) => (s.o ? null : shelfDisplay(s.item));
  *  that graph (shelfKit), here as the content module declares a shelf, so a seed made before shows them too. */
 const WORN_PAIR: ReadonlySet<string> = new Set(["Item_Gauntlet_Silver", "Item_Gauntlet_Gold"]);
 
-type ShelfDecl = { id: string; from: string; add?: { ref: string; from: string; set?: Record<string, number> }[]; components: Record<string, unknown>; rows: Record<string, unknown> };
+type ShelfDecl = { id: string; from: string; add?: { ref: string; from: string; set?: Record<string, number | Record<string, number>> }[]; components: Record<string, unknown>; rows: Record<string, unknown> };
 /** what a shelf's actor copies, and the components it gets from other actors */
 function shelfKit(s: ShelfPlan): { from: string; adds: (readonly [string, string])[] } {
-  const posed = !!displayOf(s) || WORN_PAIR.has(s.item);
+  const posed = !!displayOf(s) || WORN_PAIR.has(s.item) || s.item === "Item_Range_SlingShot";
   const adds = [...addsOf(s)].filter(([ref]) => !posed || !(POSE_REFS as readonly string[]).includes(ref));
   // Inherit the shared Item_Common graph from the shield shelf. Its actual
   // animations, appearance and pouch content must all come from the sold item.
@@ -438,6 +438,20 @@ export function pieceShelfBase(s: ShelfPlan, k: number): ShelfDecl {
     components: {}, rows: { GameActorInfo: { IsRespawn: false } } };
 }
 
+/** Bug 1275. The same model is lifted over Link's hands. The large bag reaches 0.57 m above
+ *  its origin, plus 0.2 m of empty space. Give it the shelf's size and leave just a small gap.
+ *  Set the size on the added component itself, never change a component twice. */
+function shelfAdd(s: ShelfPlan, [ref, from]: readonly [string, string]) {
+  if (ref === "PouchContentRef") {
+    if (s.o) return { ref, from, set: HELD_LOW };
+    if (s.item === "Item_StickBag_Large") return { ref, from, set: { "GetDemoOffsetPos/Y": 0.06 } };
+  }
+  if (ref === "ModelInfoRef" && s.item === "Item_StickBag_Large" && s.scale) {
+    return { ref, from, set: { DebugModelScale: { X: s.scale, Y: s.scale, Z: s.scale } } };
+  }
+  return { ref, from };
+}
+
 /** a shelf actor's declaration (actor()'s argument). `base`: for a piece's shelf, the game name actor() gave its base */
 export function shelfActorDecl(s: ShelfPlan, base?: string): ShelfDecl {
   const kit = shelfKit(s);
@@ -447,7 +461,7 @@ export function shelfActorDecl(s: ShelfPlan, base?: string): ShelfDecl {
     id: shelfActorId(s.id),
     from: s.tp ? base! : kit.from,
     // (ours is held up from its base: the pouch content is the sold item's but for that height)
-    ...(adds.length ? { add: adds.map(([ref, from]) => ({ ref, from, ...(s.o && ref === "PouchContentRef" ? { set: HELD_LOW } : {}) })) } : {}),
+    ...(adds.length ? { add: adds.map(a => shelfAdd(s, a)) } : {}),
     components: componentsOf(s),
     rows: { GameActorInfo: { IsRespawn: false } },
   };

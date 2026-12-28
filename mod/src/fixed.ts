@@ -240,7 +240,7 @@ export function needSaved(hunt: number, need: number): number {
   return hunt > 0 && need > 0 && need * NEED_STEP < COUNTS[hunt] ? need : 0;
 }
 export { NEW_PLACEMENT };
-export const BUILD_VERSION = "0.0.5";
+export const BUILD_VERSION = "0.0.6";
 
 /**
  * The settings that work during a game (owner 2026-12-22): ammo.ts and crawl.ts read the rows as they are now, whatever

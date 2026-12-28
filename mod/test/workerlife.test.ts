@@ -22,7 +22,7 @@ export default {
   },
   "report version: build and placement travel with the settings stamp": (_game, assert) => {
     const stamp = settingsStamp({ example: 1 });
-    assert.ok(stamp.startsWith("0.0.5-p" + NEW_PLACEMENT + "-"), stamp);
+    assert.ok(stamp.startsWith("0.0.6-p" + NEW_PLACEMENT + "-"), stamp);
     assert.ok(stamp !== settingsStamp({ example: 2 }));
   },
   "grant result: dropped and known are not newly obtained items": (_game, assert) => {

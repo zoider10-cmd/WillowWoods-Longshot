@@ -28,7 +28,7 @@ import { Divider, Tabs } from "longshot/ui/kit";
 import { held, nativeItemEligible } from "longshot/items";
 import time from "longshot/time";
 import { action, pad } from "longshot/input";
-import { pause, pauseMenu, update } from "longshot/game";
+import { flags, pause, pauseMenu, update } from "longshot/game";
 import { rememberPause, trackerState as state } from "./trackerpause.ts";
 import player from "longshot/player";
 import settings from "longshot/settings";
@@ -47,7 +47,7 @@ import { goAllDrive } from "./goalldrive.ts";
 import { KEEP, backgroundFor, backgroundState, noneShown, onPictureEvicted, pictureReady, pictureStats, pictureOf as mapPictureOf, pictureState, pictureWhy, type AreaPicture } from "./mapload.ts";
 import { SHOWS, SHOW_NAMES, KIND_NAMES, ITEM_ROWS, ITEM_ROW_NAMES, areaCounts, areaHere, areaOrder, cellOf, groupsOf, hintGroups, keyRows, kindOf, noneInLogic, NONE_IN_LOGIC, stoneArea,
   needsText, textRows, wholeChoices, rowKey, rowsOf, totals, trackState, areaMap, folderOf, pictureBox, bottleOf, dotAt, faintOf, hintLine, markPaint, pictureOf, scaleBar,
-  IN_LOGIC, LINK, PIN_R, RING, SEAM, cellsToBox, mapPlace, rectsInBox, toBox, zoomView,
+  IN_EDGE, IN_LOGIC, IN_WORDS, LINK, PIN_R, RING, SEAM, cellsToBox, mapPlace, rectsInBox, toBox, zoomView,
   type AreaCount, type Drawn, type AreaMap, type Family, type MapDot, type MapMark, type Row, type Show, type TrackState } from "./trackview.ts";
 import { KEY_DUNGEONS, LOGIC_ITEMS } from "./rules.ts";
 import { SMALL_KEY, dungeonTitle, keyLabel, namedItem } from "./keys.ts";
@@ -55,7 +55,7 @@ import { SMALL_KEY, dungeonTitle, keyLabel, namedItem } from "./keys.ts";
 import { BUILD_VERSION } from "./fixed.ts";
 import { DATA_CHECK_LABEL } from "./fp.ts";
 import { isPotCheck } from "./pots.ts";
-/** (Longshot puts the mod's name before it: "Willow Woods Randomizer: Tracker v0.0.5", bug 1050) */
+/** (Longshot puts the mod's name before it: "Willow Woods Randomizer: Tracker v0.0.6", bug 1050) */
 export const TRACKER_TITLE = "Tracker v" + BUILD_VERSION;
 const STORE_KEY = "tracker";   // (storage.profile: { show }; never the plan)
 
@@ -113,7 +113,7 @@ const s = styles({
   trackThin: { size: { height: 4 }, borderRadius: 2, background: "$border" },
   fill: { position: "absolute", inset: { left: 0, top: 0 } },
   fillDone: { background: "$good" },
-  fillIn: { background: "$warn" },
+  fillIn: { background: IN_LOGIC },
   counts: { flexDirection: "row", flexShrink: 0 },
   bigText: { fontSize: 18, color: "$muted" },
   body: { flexDirection: "row", flexGrow: 1, flexShrink: 1, flexBasis: 0, minSize: { height: 0 }, margin: { top: 10 } },
@@ -186,6 +186,7 @@ const s = styles({
   muted: { color: "$muted" },
   good: { color: "$good" },
   warn: { color: "$warn" },
+  inLogic: { color: IN_WORDS },
   danger: { color: "$danger" },
   accent: { color: "$accent" },
   // (the Items tab: rows of cells, each the game's own icon, dim until had)
@@ -264,7 +265,7 @@ function Stat({ icon, tone, n, of }: { icon: "check" | "star"; tone: unknown; n:
   );
 }
 
-/** A bar: done (green), in logic (mustard), the rest the track's */
+/** A bar: done (green), in logic (blue, as on the map), the rest the track's */
 function Bar({ done, inLogic, total, thin }: { done: number; inLogic: number; total: number; thin?: boolean }): UiNode {
   const fill = (n: number): object => ({ size: { width: `${total ? (100 * n) / total : 0}%`, height: "100%" }, borderRadius: thin ? 2 : 5 });
   return (
@@ -280,7 +281,7 @@ function Counts({ done, inLogic, total, style, words }: { done: number; inLogic:
     <Box style={s.counts}>
       <Text style={[style as never, s.good]}>{words ? `${done} done` : String(done)}</Text>
       <Text style={style as never}>{words ? " · " : "/"}</Text>
-      <Text style={[style as never, s.warn]}>{words ? `${inLogic} in logic` : String(inLogic)}</Text>
+      <Text style={[style as never, s.inLogic]}>{words ? `${inLogic} in logic` : String(inLogic)}</Text>
       <Text style={style as never}>{words ? ` · ${total} checks` : `/${total}`}</Text>
     </Box>
   );
@@ -616,17 +617,19 @@ function ItemsTab(): UiNode {
 
 function ItemCell({ f, c }: { f: Family; c: ReturnType<typeof cellOf>; at: number }): UiNode {
   // (the Bottle: what the first one holds, and how many when more than one)
-  let item = c.item, name = c.name, level = c.level;
+  let on = c.on, item = c.item, name = c.name, level = c.level;
   if (f.name === "Bottle") {
-    const b = bottleOf(countOf, nativeItemEligible);
+    const b = bottleOf(countOf, nativeItemEligible, names => flags.getMany(names));
     item = b.item;
-    if (b.n) { name = `Bottle: ${b.contents}`; level = b.n > 1 ? `x${b.n}` : ""; }
+    on = b.n > 0;
+    if (on && b.contents) name = `Bottle: ${b.contents}`;
+    level = b.n > 1 ? `x${b.n}` : "";
   }
   const pic = pictureOf(item);
   return (
-    <Box style={[s.cell, c.on ? null : s.cellOff]}>
+    <Box style={[s.cell, on ? null : s.cellOff]}>
       {"icon" in pic ? <Icon item={pic.icon} style={s.cellIcon} />
-        : <Canvas style={s.cellIcon} onDraw={(d) => drawItem(d, pic.drawn, !c.on)} onPointer={canvasTaking()} />}
+        : <Canvas style={s.cellIcon} onDraw={(d) => drawItem(d, pic.drawn, !on)} onPointer={canvasTaking()} />}
       <Text style={s.cellName} maxLines={2}>{name}</Text>
       {level ? <Text style={s.cellLevel}>{level}</Text> : null}
     </Box>
@@ -703,7 +706,7 @@ export function ChecksTab(): UiNode {
     <>
       <Box style={s.head}>
         <Stat icon="check" tone={s.good} n={all.done} of={`/${all.total}`} />
-        <Stat icon="star" tone={s.warn} n={all.inLogic} of="in logic" />
+        <Stat icon="star" tone={s.inLogic} n={all.inLogic} of="in logic" />
         {huntLine() ? <Text style={s.statOf}>{huntLine()}</Text> : null}
         <Box style={s.grow} />
         <Text style={s.helpText}>Show</Text>
@@ -796,10 +799,10 @@ function CheckRow({ r, on, lit = true }: { r: Row; on: boolean; lit?: boolean })
   return (
     <Box style={[s.line, s.rowBox, r.alt ? s.lineAlt : null, on ? MARK_STYLE[rowMark(true, lit)!] : null]}>
       {st === "done" ? <Box style={s.state}><Icon name="check" style={s.good} /></Box>
-        : st === "in" ? <Box style={s.state}><Text style={[s.stateGlyph, s.warn]}>{"◆"}</Text></Box>
+        : st === "in" ? <Box style={s.state}><Text style={[s.stateGlyph, s.inLogic]}>{"◆"}</Text></Box>
           : <Box style={s.state}><Icon name="lock" style={s.muted} /></Box>}
       <Text style={[s.lineName, st === "done" ? s.muted : null]} maxLines={1}>{checkLabel(c)}</Text>
-      <Text style={[s.chip, st === "done" ? s.good : st === "in" ? s.warn : s.danger]} maxLines={1}>
+      <Text style={[s.chip, st === "done" ? s.good : st === "in" ? s.inLogic : s.danger]} maxLines={1}>
         {st === "done" ? "Done" : needsText(l)}</Text>
     </Box>
   );
@@ -858,7 +861,7 @@ function Detail({ c, holds, redraw, wayApart, side, floors }: { c: Check; holds:
           <RevealButton c={c} redraw={redraw} />
           <WarpButton c={c} st={st} />
         </Box>
-        <Text style={[s.helpText, st === "done" ? s.good : st === "in" ? s.warn : s.danger]} maxLines={rows}>{state}</Text>
+        <Text style={[s.helpText, st === "done" ? s.good : st === "in" ? s.inLogic : s.danger]} maxLines={rows}>{state}</Text>
         {wayApart ? null : <Way c={c} />}
         {hs.length ? <Text style={s.detailHow} maxLines={2}>{`Hint: ${hs.join("; ")}`}</Text> : null}
         {asking ? <RevealAsk c={c} redraw={redraw} /> : revealed.has(c.id) ? <Text style={s.detailHow} maxLines={1}>{`Holds: ${holds}`}</Text> : null}
@@ -1155,7 +1158,7 @@ function drawLegend(d: Draw, dungeon: boolean, pots = false): void {
   for (const [mark, words] of [["chest", "chest"], ["skulltula", "Skulltula"], ...(pots ? [["pot", "pot"]] as const : []), ["other", "other"]] as const)
     items.push([(x) => { shape(d, mark, x, y, 5, null, "$muted"); if (mark === "other") d.circle({ x, y, r: PIN_R, fill: "$muted" }); }, words]);
   const states = items.length;
-  items.push([(x) => shape(d, "other", x, y, 5, IN_LOGIC, null), "in logic"],
+  items.push([(x) => shape(d, "other", x, y, 5, IN_LOGIC, IN_EDGE), "in logic"],
     [(x) => shape(d, "other", x, y, 5, "#00000080", "$ink"), "not yet"],
     [(x) => d.circle({ x, y, r: 3.5, fill: "$muted" }), "done"]);
   if (dungeon) items.push([(x) => shape(d, "other", x, y, 5, null, "$border"), "another floor"]);
@@ -1321,6 +1324,8 @@ function AreaMapTab({ version }: { version: number }): UiNode {
       {marks}
     </Box>;
   }, [shown, pic, pickedId, estimateHeight, linkAt, linkFloor, version, offCount]);
+  // (a floor without a check: nothing of another floor's check under it; the check stays chosen)
+  const onFloor = checks.length ? picked : null;
   const pickedOff = !!picked && map.off.some((c) => c.id === picked.id);
   return (
     <>
@@ -1353,16 +1358,16 @@ function AreaMapTab({ version }: { version: number }): UiNode {
             : why === "loading" ? "Map picture being made... (the checks' places meanwhile)" : dungeon ? "All checks · north up" : "Where the checks are, north up (the game has no map picture of this place)"}</Text>}
           <Box style={s.mapBody}>
             <Box style={s.mapLeft}>
-              {checks.length ? <MapChecks checks={checks} at={at} lit={focusIn === "checks"} version={version} onFocusIn={() => setFocusIn(() => "checks")} onPick={pickCheck} />
+              {checks.length ? <MapChecks view={area.name + ":" + (level?.name ?? "")} checks={checks} at={at} lit={focusIn === "checks"} version={version} onFocusIn={() => setFocusIn(() => "checks")} onPick={pickCheck} />
                 : <Box style={s.mapRows}><Text style={s.muted}>{NOTHING_HERE}</Text></Box>}
-              {picked ? <Way c={picked} /> : null}
+              {onFloor ? <Way c={onFloor} /> : null}
             </Box>
             <Box style={s.mapSide}>
               <Canvas style={s.mapLegend} onDraw={(d) => drawLegend(d, estimateHeight, checks.some(isPotCheck))} onPointer={canvasTaking()} />
               {mapCanvas}
             </Box>
           </Box>
-          {picked ? <Detail c={picked} holds={holdsWords(picked.id)} version={version} redraw={() => setTick((n) => n + 1)} wayApart side={side} floors={!!levels?.length} /> : null}
+          {onFloor ? <Detail c={onFloor} holds={holdsWords(onFloor.id)} version={version} redraw={() => setTick((n) => n + 1)} wayApart side={side} floors={!!levels?.length} /> : null}
         </Box>
       </Box>
       <HelpBar />
@@ -1376,10 +1381,12 @@ const RANGE_SPARE = 4;
 /** What a row of the Map tab's list has beside its name: its edges, paddings and mark, and the scroll bar's room */
 const ROW_BESIDE = BAR + 4 + 16 + 26 + 10;
 
-/** The Map tab's list of checks. One longer than its room is as high as its whole rows, so none is cut where it opens,
+/** A new list per area and floor. Longshot remembers the last clicked row while the initial selection is the same,
+ *  so reusing the list can swallow a click on the same row number on a different map (bug 1287).
+ *  One longer than its room is as high as its whole rows, so none is cut where it opens,
  *  with a mark under it while more follow (bug 1107): the List's own scroll bar shows for the mouse alone. For the frame in
  *  which its room has shrunk and the rows are not counted anew yet it gives way, so nothing stands over the box's edge. */
-function MapChecks({ checks, at, lit, onFocusIn, onPick }: { checks: Check[]; at: number; lit: boolean; version: number;
+function MapChecks({ view, checks, at, lit, onFocusIn, onPick }: { view: string; checks: Check[]; at: number; lit: boolean; version: number;
     onFocusIn: () => void; onPick: (id: string) => void }): UiNode {
   const [room, setRoom] = useState({ width: 0, height: 0 });
   const [, setEnd] = useState(0);
@@ -1395,8 +1402,10 @@ function MapChecks({ checks, at, lit, onFocusIn, onPick }: { checks: Check[]; at
   // (at -1, the check chosen on another floor: a List made anew. The old one keeps the row last stepped to with none
   //  told: it would press that row at a click on its blank or at Enter, and tell no change when it is clicked. The new
   //  one takes the cursor, once, if the old one had it)
-  const none = useRef({ was: false, lists: 0, focus: false });
-  if (at < 0 && !none.current.was) none.current = { was: true, lists: none.current.lists + 1, focus: lit && askingFor === null };
+  const none = useRef({ view, was: false, lists: 0, focus: false });
+  if (view !== none.current.view || (at < 0 && !none.current.was)) {
+    none.current = { view, was: true, lists: none.current.lists + 1, focus: lit && askingFor === null };
+  }
   none.current.was = at < 0;
   useEffect(() => { none.current.focus = false; }, [none.current.lists]);
   return (
@@ -1424,7 +1433,7 @@ function MapRow({ c, on, alt, room, lit = true }: { c: Check; on: boolean; alt: 
   return (
     <Box style={[s.line, s.rowBox, alt ? s.lineAlt : null, on ? MARK_STYLE[rowMark(true, lit)!] : null]}>
       {st === "done" ? <Box style={s.state}><Icon name="check" style={s.good} /></Box>
-        : st === "in" ? <Box style={s.state}><Text style={[s.stateGlyph, s.warn]}>{"◆"}</Text></Box>
+        : st === "in" ? <Box style={s.state}><Text style={[s.stateGlyph, s.inLogic]}>{"◆"}</Text></Box>
           : <Box style={s.state}><Icon name="lock" style={s.muted} /></Box>}
       <Text style={[s.lineName, width <= room ? null : width * LINE_MID / TEXT < room ? s.lineMid : s.lineSmall, st === "done" ? s.muted : null]} maxLines={2}>{name}</Text>
     </Box>

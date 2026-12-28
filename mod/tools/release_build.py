@@ -45,6 +45,7 @@ log show, src/fixed.ts BUILD_VERSION what the tracker's title and the mod's own 
 and every build is held to having the same in both, so that a report names its build.
 """
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import ast
 import fnmatch
 import hashlib
@@ -1091,20 +1092,156 @@ def check_builds(R, m, cfg):
 TEST_FILES = 128   # Longshot's mod test reads this many test files and says nothing of the others
 
 
-def count_test_files(folder):
+def mod_test_files(folder):
     """The test files in a mod's folder as Longshot looks for them (tools/way2.py test_files says the same)."""
-    count = 0
+    found = []
     for top in ("test", "tests", "src"):
-        for _, dirs, files in os.walk(os.path.join(folder, top)):
+        for at, dirs, files in os.walk(os.path.join(folder, top)):
             dirs[:] = [d for d in dirs if not d.startswith(".") and d != "node_modules"]
-            count += sum(1 for f in files if not f.startswith(".") and re.search(r"\.test\.(tsx?|mts|m?js)$", f))
-    return count
+            found += [os.path.relpath(os.path.join(at, f), folder).replace(os.sep, "/") for f in files
+                      if not f.startswith(".") and re.search(r"\.test\.(tsx?|mts|m?js)$", f)]
+    return sorted(found)
 
 
-def mod_checks(cfg, R, co, prep, leaned=False):
+def count_test_files(folder):
+    return len(mod_test_files(folder))
+
+
+WAY_OUT = re.compile(r"\[skip\] no ")   # a test logs this and returns: it counts as passed and has not run
+
+
+def early_ways_out(folder, files):
+    """One line: the test files whose tests may pass without having run, counted in the files themselves."""
+    found = {}
+    for f in files:
+        with open(os.path.join(folder, *f.split("/")), encoding="utf-8", errors="replace") as t:
+            n = len(WAY_OUT.findall(t.read()))
+        if n:
+            found[f] = n
+    if not found:
+        return "0 test files hold a way out for missing data"
+    return ('%d test files hold a way out for missing data ("[skip] no ...", %d places): their tests may pass here '
+            "without having run, and only a run with the data proves them: %s" % (len(found), sum(found.values()), ", ".join(found)))
+
+
+REAL_GAME = "real game only"   # Longshot's word for a test it skips outside the game
+
+
+def real_game_tests(co):
+    """The tests the commit's own baseline has as skipped, "file: name": there they were skipped with all the data."""
+    try:
+        with open(os.path.join(co, "tools", "test-baseline.json"), encoding="utf-8") as f:
+            return {k for k, v in json.load(f)["tests"].items() if v == "skipped"}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return set()
+
+
+def part_answer(text):
+    """(the tests, the totals) of a part's own output (mod test --output json), or None: no whole answer."""
+    try:
+        doc = json.loads(text.lstrip("\ufeff"))
+        body = doc.get("result", doc)
+        tests, totals = body["tests"], [body[k] for k in ("passed", "failed", "skipped")]
+        if not all(type(n) is int for n in totals) or not all(isinstance(t["file"], str) and isinstance(t["name"], str)
+                                                              for t in tests):
+            return None
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return None
+    return tests, totals
+
+
+def parts_proof(path, files, commit, folder, start, known, skips=()):
+    """What a mod test run in parts proves, read here and not taken from what the command says of itself:
+    (what is wrong, [] when every one of `files` ran and nothing failed; one line of what ran; the skipped tests).
+    The file at `path`: {"commit", "folder" (the mod folder), "began", "ended" (time.time()), "parts": [{"files": the
+    test files in that part's copy, "claims": those it answers for (a file that another one loads runs in more parts than
+    one, and counts in one), "exit": the tool's, "output": what the tool wrote, unchanged}]}. `known`: the real-game
+    tests; `skips`: other tests that may be skipped, each (file, name, reason): the config's "mod_test_skips"."""
+    if not os.path.isfile(path):
+        return ["the run in parts left no result file"], "", []
+    try:
+        with open(path, encoding="utf-8") as f:
+            doc = json.load(f)
+        parts = doc["parts"]
+        if not isinstance(parts, list) or not all(isinstance(p, dict) and all(
+                isinstance(p.get(k), list) and all(isinstance(x, str) for x in p[k]) for k in ("files", "claims"))
+                for p in parts):
+            raise ValueError("its parts are not a list of parts")
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        return ["the result file of the run in parts cannot be read: %s: %s" % (type(e).__name__, e)], "", []
+    wrong = []
+    where = lambda p: os.path.normcase(os.path.realpath(p))
+    number = lambda n: type(n) in (int, float)
+    if not number(doc.get("began")) or not doc["began"] >= start:
+        wrong.append("its result was made before this build began the check")
+    elif not number(doc.get("ended")) or not doc["ended"] >= doc["began"]:
+        wrong.append("its result ended before it began")
+    if not commit or doc.get("commit") != commit:
+        wrong.append("its result is of another commit: %s" % doc.get("commit"))
+    if not isinstance(doc.get("folder"), str) or where(doc["folder"]) != where(folder):
+        wrong.append("its result is of another folder: %s" % doc.get("folder"))
+    if not parts:
+        wrong.append("no part in its result")
+    want, unknown, proven, claimed, twice = set(files), set(), set(), set(), set()
+    failed, skipped, odd, ran_once = set(), {}, set(), set()
+    for i, part in enumerate(parts, 1):
+        held = set(part["files"])
+        unknown |= (held | set(part["claims"])) - want
+        if len(part["files"]) > TEST_FILES:
+            wrong.append("part %d holds %d test files, and mod test reads %d" % (i, len(part["files"]), TEST_FILES))
+        if type(part.get("exit")) is not int or part["exit"] != 0:
+            wrong.append("part %d exited %s" % (i, part.get("exit")))
+        answer = part_answer(part.get("output"))
+        tests, totals = answer or ([], [0, 0, 0])
+        if answer is None:
+            wrong.append("part %d has no result of its own" % i)
+        seen, saw, count = set(), set(), {"passed": 0, "failed": 0, "skipped": 0}
+        for t in tests:
+            key = "%s: %s" % (t["file"], t["name"])
+            if t["file"] not in want:
+                unknown.add(t["file"])
+            elif t["file"] not in held:
+                wrong.append("part %d did not hold %s" % (i, t["file"]))
+            if key in seen:
+                wrong.append("a test twice in part %d: %s" % (i, key))
+            seen.add(key)
+            saw.add(t["file"])
+            state = t.get("status")
+            if state == "skipped" and t.get("ok", True):
+                why = str(t.get("error"))
+                skipped[key] = why
+                if not (key in known and why == REAL_GAME) and (t["file"], t["name"], why) not in skips:
+                    odd.add("%s (%s)" % (key, why))
+            elif state == "passed" and t.get("ok", True):
+                ran_once.add(key)
+            else:
+                state = "failed"
+                failed.add(key)
+            count[state] += 1
+        if totals != [count[k] for k in ("passed", "failed", "skipped")]:
+            wrong.append("part %d's totals %s are not its tests'" % (i, totals))
+        for f in part["claims"]:
+            (twice if f in claimed else claimed).add(f)
+            if f in saw and f in held:   # (claimed with no test of it in this part's own answer: nothing is proven)
+                proven.add(f)
+    for word, names in (("not proven run", want - proven), ("unknown", unknown), ("counted twice", twice),
+                        ("failed", failed), ("skipped", odd)):
+        if names:
+            wrong.append("%s: %s%s" % (word, ", ".join(sorted(names)[:8]),
+                                       ", ... (%d in all)" % len(names) if len(names) > 8 else ""))
+    named = sum(1 for k, why in skipped.items() if not (k in known and why == REAL_GAME))
+    said = "%d test files in %d parts, each proven by name; %d tests passed, %d skipped (%d real game only, %d named in " \
+           "the config)" % (len(want), len(parts), len(ran_once), len(skipped), len(skipped) - named, named)
+    return wrong, said, ["%s (%s)" % x for x in sorted(skipped.items())]
+
+
+def mod_checks(cfg, R, co, prep, leaned=False, commit=None, scan_done=None):
     """Longshot's own checks of the mod, as its submitting guide asks (config "mod_checks": the commands, run in the
     checkout's mod folder with the prepared files in place: mod check --types, mod test). `leaned`: the folder's scripts
-    (src/, the test drivers too; not test/) are leaned first as the package's are, so what is checked is what ships."""
+    (src/, the test drivers too; not test/) are leaned first as the package's are, so what is checked is what ships.
+    More test files than one mod test reads: refused, unless the config marks the command ("mod_test_parts": its place in
+    mod_checks, from 0) as one that runs them in parts. It is given --proof <file> --commit <commit> and writes there
+    what each part ran; parts_proof compares that with the files of the checkout."""
     cmds = cfg.get("mod_checks")
     words = [" ".join(c) for c in cmds or []]
     if not any("mod check" in w and "--types" in w for w in words) or not any("mod test" in w for w in words) or \
@@ -1126,12 +1263,30 @@ def mod_checks(cfg, R, co, prep, leaned=False):
             if b != whole[p]:
                 with open(os.path.join(folder, *p.split("/")), "wb") as f:
                     f.write(b)
-    tests = count_test_files(folder)
-    for c in cmds:
+    files = mod_test_files(folder)
+    tests = len(files)
+    marks, skips = cfg.get("mod_test_parts") or [], cfg.get("mod_test_skips") or []
+    if not isinstance(marks, list) or not all(type(i) is int and 0 <= i < len(cmds) and "mod test" in words[i]
+                                              for i in marks):
+        R.fail("the config's mod_test_parts", "not a list of places of mod test in mod_checks: %s" % marks)
+        marks = []
+    if not isinstance(skips, list) or not all(isinstance(x, list) and len(x) == 3 and all(isinstance(y, str) and y for y in x)
+                                              for x in skips):
+        R.fail("the config's mod_test_skips", "not a list of [file, test name, reason]")
+        skips = []
+    for at, c in enumerate(cmds):
         name = "Longshot's %s" % " ".join(c[1:])
-        if tests > TEST_FILES and "mod test" in " ".join(c):   # (its "passed" would leave files out)
+        proof = None
+        if at in marks:
+            proof = os.path.join(tempfile.mkdtemp(prefix="mod-test-parts-", dir=os.path.dirname(os.path.abspath(co))),
+                                 "result.json")
+            c = [*c, "--proof", proof, "--commit", str(commit)]
+            if scan_done is not None:
+                c += ["--scan-done", scan_done]
+        elif tests > TEST_FILES and "mod test" in " ".join(c):   # (its "passed" would leave files out)
             R.fail(name, "%d test files, and mod test reads %d without a word of the others" % (tests, TEST_FILES))
             continue
+        start = time.time()
         try:
             r = subprocess.run(queued(cfg, "release-mod-check", c), cwd=folder, capture_output=True, text=True,
                                encoding="utf-8", errors="replace", timeout=cfg.get("mod_check_timeout", 3600))
@@ -1145,6 +1300,12 @@ def mod_checks(cfg, R, co, prep, leaned=False):
         # (mod check says so and passes when the type checker is missing)
         missing = next((x for x in said if "--types:" in x and "not installed" in x), None)
         R.check(r.returncode == 0 and not missing, name, missing or " / ".join(said[-2:])[:300])
+        if proof:
+            wrong, ran, skipped = parts_proof(proof, files, commit, folder, start, real_game_tests(co),
+                                              {tuple(x) for x in skips})
+            R.check(not wrong, "every test file of the checkout run, by name", "; ".join(wrong) or ran)
+            print("mod tests that may leave early: %s" % early_ways_out(folder, files), flush=True)
+            print("mod tests skipped: %d%s" % (len(skipped), "".join("\n    " + x for x in skipped)), flush=True)
 
 
 def check_manifest(R, toml_bytes, fixed_ts, mod_id):
@@ -1612,7 +1773,12 @@ def release(cfg, a):
     R.check(bool(gv), "game version recorded", gv or "give --game-version")
     R.check(bool(gb and re.fullmatch(r"[0-9a-f]{8,64}", gb)), "game build id recorded", gb or "give --game-build-id")
 
-    mod_checks(cfg, R, co, {p: b for p, b in prep.items() if p not in pbad}, a.lean)
+    checked_files = {p: b for p, b in prep.items() if p not in pbad}
+    # Opt in only with a split runner that accepts --scan-done and waits for
+    # this file before starting its clock-sensitive tests. Older runners stay serial.
+    overlap = cfg.get("parallel_scan") is True and bool(cfg.get("mod_test_parts"))
+    if not overlap:
+        mod_checks(cfg, R, co, checked_files, a.lean, full)
 
     # scans and limits
     files = walk(stage)
@@ -1631,6 +1797,9 @@ def release(cfg, a):
     extra += scan_excludes(files)
     # (the names reviewed for a patch's stored bytes, owner 12-20, names: the pinned commit's own list, as make_fixes.py wrote with)
     names = os.path.join(co, "mod", "tools", PATCH_NAMES)
+    if overlap and os.path.isfile(names):
+        # The tests lean and prepare the checkout. Keep the scan on immutable inputs.
+        names = shutil.copyfile(names, os.path.join(work, PATCH_NAMES))
     if os.path.isfile(names):
         extra += ["--names", names]
     R.check(os.path.isfile(names), "the reviewed names list (mod/tools/%s)" % PATCH_NAMES,
@@ -1639,7 +1808,26 @@ def release(cfg, a):
         extra += ["--alias", "%s=%s" % EPONA_ALIAS]
     if isinstance(fixes, dict) and fixes.get("triforceAlias") is True:   # (src/content.ts declares this alias then)
         extra += ["--alias", "%s=%s" % TRIFORCE_ALIAS]
-    scan = run_scanner(cfg, R, "scan_shipped (bytes, text, patch rules)", stage, work, extra, gate=gate)
+    def scan_export():
+        return run_scanner(cfg, R, "scan_shipped (bytes, text, patch rules)", stage, work, extra, gate=gate)
+
+    if overlap:
+        # Each command still uses its own queue slot. Never share a mutable
+        # report with the scanner (its output filenames use the row count).
+        checks = Report(R.mode)
+        done = os.path.join(work, "scan.done")
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            job = pool.submit(mod_checks, cfg, checks, co, checked_files, a.lean, full, scan_done=done)
+            try:
+                scan = scan_export()
+            finally:
+                with open(done, "x", encoding="ascii") as signal:
+                    signal.write("finished")
+            job.result()
+        R.rows.extend(checks.rows)
+        R.facts.update(checks.facts)
+    else:
+        scan = scan_export()
     if scan:
         for g, s in sorted((scan["patches"] if isinstance(scan.get("patches"), dict) else {}).items()):
             s = s if isinstance(s, dict) else {}

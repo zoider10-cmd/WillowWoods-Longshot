@@ -224,30 +224,47 @@ export type FormulaSet = readonly [number, readonly (readonly Part[])[]];
 
 interface Byml { u8: Uint8Array; d: DataView; keys: string[]; fields(at: number): Map<string, [number, number]>; items(at: number): [number, number][] }
 
+// Check the whole node before using its count as a loop bound, including the lazy per-flag lookup.
+function count(bytes: Uint8Array, at: number, kind: 0xc0 | 0xc1 | 0xc2): number {
+  const n = (bytes[at + 1] << 16) | (bytes[at + 2] << 8) | bytes[at + 3];
+  const length = kind === 0xc1 ? 8 * n : kind === 0xc0 ? ((n + 3) & ~3) + 4 * n : 4 * (n + 1);
+  if (bytes[at] !== kind || at + 4 + length > bytes.length) {
+    const what = kind === 0xc1 ? "dictionary" : kind === 0xc0 ? "array" : "key table";
+    throw new Error(`the flag list has a bad ${what} at ${at}`);
+  }
+  return n;
+}
+
 function byml(bytes: ArrayBuffer): Byml {
   const d = new DataView(bytes), u8 = new Uint8Array(bytes);
   if (u8[0] !== 0x42 || u8[1] !== 0x59) throw new Error("the flag list is not a big-endian BYML");
-  const count = (at: number): number => (u8[at + 1] << 16) | (u8[at + 2] << 8) | u8[at + 3];
+  if (u8.length < 16) throw new Error("the flag list has a short header");
   const keyAt = d.getUint32(4), keys: string[] = [];
-  for (let k = 0; k < count(keyAt); k++) {
-    let at = keyAt + d.getUint32(keyAt + 4 + 4 * k), s = "";
-    while (u8[at] !== 0) s += String.fromCharCode(u8[at++]);
+  const size = count(u8, keyAt, 0xc2);
+  // The key table stores one extra offset, the end of the last name. Never borrow a zero from the next name.
+  let start = keyAt + d.getUint32(keyAt + 4);
+  if (start < keyAt + 8 + 4 * size || start > u8.length) throw new Error("the flag list has a bad key table offset");
+  for (let k = 0; k < size; k++) {
+    const end = keyAt + d.getUint32(keyAt + 8 + 4 * k);
+    if (end <= start || end > u8.length) throw new Error(`the flag list has a bad offset for key ${k}`);
+    let at = start, s = "";
+    while (at < end && u8[at] !== 0) s += String.fromCharCode(u8[at++]);
+    if (at === end) throw new Error(`the flag list has no end for key ${k}`);
     keys.push(s);
+    start = end;
   }
   return {
     u8, d, keys,
     fields(at) {
-      if (u8[at] !== 0xc1) throw new Error(`no dictionary at ${at}`);
-      const out = new Map<string, [number, number]>();
-      for (let k = 0; k < count(at); k++) {
+      const n = count(u8, at, 0xc1), out = new Map<string, [number, number]>();
+      for (let k = 0; k < n; k++) {
         const e = at + 4 + 8 * k;
         out.set(keys[(u8[e] << 16) | (u8[e + 1] << 8) | u8[e + 2]] ?? "", [u8[e + 3], d.getUint32(e + 4)]);
       }
       return out;
     },
     items(at) {
-      if (u8[at] !== 0xc0) throw new Error(`no array at ${at}`);
-      const n = count(at), values = at + 4 + ((n + 3) & ~3), out: [number, number][] = [];
+      const n = count(u8, at, 0xc0), values = at + 4 + ((n + 3) & ~3), out: [number, number][] = [];
       for (let i = 0; i < n; i++) out.push([u8[at + 4 + i], d.getUint32(values + 4 * i)]);
       return out;
     },
@@ -272,8 +289,7 @@ function entries(b: Byml, kind: string): List {
   const list = b.fields(data[1]).get(kind);
   if (!list || list[0] !== 0xc0) throw new Error(`the flag list has no Data.${kind}`);
   const top = list[1], u8 = b.u8, d = b.d;
-  if (u8[top] !== 0xc0) throw new Error(`Data.${kind} is not an array`);
-  const n = (u8[top + 1] << 16) | (u8[top + 2] << 8) | u8[top + 3], values = top + 4 + ((n + 3) & ~3);
+  const n = count(u8, top, 0xc0), values = top + 4 + ((n + 3) & ~3);
   const keyIx = new Map(b.keys.map((k, i) => [k, i] as const));
   return {
     n,
@@ -281,7 +297,7 @@ function entries(b: Byml, kind: string): List {
     field(at, key) {
       const want = keyIx.get(key);
       if (want === undefined || !at) return null;
-      const c = (u8[at + 1] << 16) | (u8[at + 2] << 8) | u8[at + 3];
+      const c = count(u8, at, 0xc1);
       for (let k = 0; k < c; k++) {
         const e = at + 4 + 8 * k;
         if (((u8[e] << 16) | (u8[e + 1] << 8) | u8[e + 2]) === want) return [u8[e + 3], d.getUint32(e + 4)];

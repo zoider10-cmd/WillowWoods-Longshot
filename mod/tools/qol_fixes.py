@@ -139,7 +139,7 @@ CUT_TOLD = "EventNorifyCutChangeForGraphics"   # (the game's own spelling)
 VIEW_STEPS = ("EventMoveToTargetPosCamera", "EventMoveCameraAnimationInstructionsForFlowchart")
 
 
-def with_view(R, data, short, step, values):
+def with_view(R, data, short, step, values, emerald=False):
     """`short` (the scene `data` shortened) with the camera step `step` back in its own fork, first, and `values` written
     over its own. In the game's scene its branch may tell the graphics of the cut first (CUT_TOLD): passed over, as every such
     step of a shortened scene. ValueError: not a camera step that ends its branch of one fork, or not the values known"""
@@ -153,11 +153,20 @@ def with_view(R, data, short, step, values):
     fork, out = forks[0], bytearray(short)
     count = struct.unpack_from("<H", short, fork["at"] + 0x0a)[0]
     left = [struct.unpack_from("<H", short, p)[0] for p in fork["forks"][:count]]
-    if step in left or head in left or count >= len(fork["forks"]):
+    # The held frame of the forest gift also needs the Emerald's own non-waiting pose.
+    # Its earlier two poses wait until the film catches up. Leave them out.
+    if emerald:
+        pose = 80
+        if (step != 81 or pose not in (u16(p) for p in fork["forks"]) or pose in left
+                or steps[pose].get("as") != ("Item_Stone_Forest", "C08")
+                or u16(steps[pose]["next"]) != 0xFFFF):
+            raise ValueError("unexpected Emerald pose at the gift")
+        left.insert(0, pose)
+    if step in left or head in left or len(left) >= len(fork["forks"]):
         raise ValueError("step %d's fork has no place for it" % step)
     for place, to in zip(fork["forks"], [step, *left]):
         struct.pack_into("<H", out, place, to)
-    struct.pack_into("<H", out, fork["at"] + 0x0a, count + 1)
+    struct.pack_into("<H", out, fork["at"] + 0x0a, len(left) + 1)
     text = lambda at: bytes(data[at + 2:at + 2 + u16(at)]).decode("utf-8")
     params = u64(steps[step]["at"] + 0x10)
     keys, names = u64(params + 8), u16(params + 2)
@@ -226,7 +235,7 @@ def quiet_scenes(R):
             if after is None:
                 raise ValueError(f"{name}: expected presentation steps")
             for step, values in GIFT_VIEWS.get(name, {}).items():
-                after = with_view(R, data, after, step, values)
+                after = with_view(R, data, after, step, values, emerald=name == "Dm_Kokiri_0130")
             changed[path] = after
         return changed
 

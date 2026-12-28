@@ -1,3 +1,7 @@
+import { inPlay } from "./pickwindow.test.ts";
+import { startPickSwaps } from "../src/pickswap.ts";
+import { isDone as checkDone } from "../src/checkspage.tsx";
+import { meterCount, meterChange } from "../src/meter.ts";
 // A Gold Skulltula's or a lying piece's item is paid by one event, `granted`; a boss's container's by `checked`. Longshot
 // makes no call of a mod's whose 50 ms of the frame are spent, and tells the event no second time: the stand-in stayed in
 // the pouch and the seed's item was lost until the save was loaded again (paidchecks.ts pays it then). The game marks the
@@ -62,7 +66,46 @@ function list(unheard?: (id: string) => boolean) {
   return { done, pending, lost, p, run, forget: () => { store = []; p.loaded(); } };
 }
 
+// Keep the listeners and the direct tracker queries in the same module instance.
+async function replayStart(game: FakeGame, item: string): Promise<void> {
+  await inPlay(game);
+  startPickSwaps([item], [HAMMER], [{ id: LOOK, look: 0, folder: FOLDER, at: [0, 0, 0] }],
+    String(SEED), undefined, () => {}, undefined, [SKULLS[0]!]);
+  await arrive(game);
+  game.saveGame(2); await game.frames(5);
+}
+
 export default {
+  "bug 1211: replayed loose and spider rewards count in this save only": {
+    fake: true, timeout: 60000, run: async (game, assert) => {
+      await replayStart(game, ITEMS[0]!);
+      const done = (id: string) => checkDone({ id, name: "Pickup" } as Parameters<typeof checkDone>[0]);
+      const state = () => [SKULLS[0]!, SKULLS[1]!, LOOK, LOOK2].map(done);
+      game.saveGame(0); await game.frames(5);
+      game.takeItem(pickupGameName(0), 1, "pickedUp"); await game.frames(400);
+      await hand(game, 0);
+      assert.ok(paid(game, skullKey(0)).length && paid(game, lookKey).length, words(game));
+      game.loadSlot(0); await arrive(game);
+      assert.deepEqual(state(), [true, false, true, false]);
+      game.saveGame(0); await game.frames(5);
+      game.loadSlot(2); await arrive(game);
+      assert.deepEqual(state(), [false, false, false, false]);
+      game.loadSlot(0); await arrive(game);
+      assert.deepEqual(state(), [true, false, true, false]);
+    },
+  },
+  "bug 1212: a replayed first magic pickup corrects the double meter": {
+    fake: true, timeout: 60000, run: async (game, assert) => {
+      await replayStart(game, "Item_FairyBless_MPDouble");
+      game.saveGame(0); await game.frames(5);
+      game.takeItem(pickupGameName(0), 1, "pickedUp"); await game.frames(400);
+      game.loadSlot(0); await arrive(game);
+      const checks = SKULLS.slice(0, 2).map(id => ({ id, name: "Pickup", magic: true }));
+      const n = meterCount([], checks, c => checkDone(c as Parameters<typeof checkDone>[0]));
+      assert.ok(paid(game, skullKey(0)).includes("Item_FairyBless_MPDouble"), words(game));
+      assert.equal(meterChange(480, n), 240);
+    },
+  },
   "look again: pure: a check done in play that nobody told of is handed on once; told, waiting or paid ones never": (_game, assert) => {
     const l = list(() => true);
     for (const x of ["a", "b", "c"]) l.done.add(x);

@@ -386,25 +386,38 @@ export function sarcFile(bytes: ArrayBuffer | Uint8Array, name: string): Uint8Ar
 /** msbt_labels (10839): a text file's labels, in the file's own order (its LBL1 groups, each group's labels) */
 export function msbtLabels(u8: Uint8Array): string[] {
   const d = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  if (u8.length < 0x20) throw new Error("a short message file header");
   const out: string[] = [];
   let at = 0x20;
   for (let s = d.getUint16(0x0e, true); s > 0; s--) {
-    const kind = String.fromCharCode(u8[at], u8[at + 1], u8[at + 2], u8[at + 3]), size = d.getUint32(at + 4, true), body = at + 0x10;
+    const body = at + 0x10;
+    if (body > u8.length) throw new Error("a short message section header");
+    const kind = String.fromCharCode(u8[at], u8[at + 1], u8[at + 2], u8[at + 3]), size = d.getUint32(at + 4, true);
+    const end = body + size;
+    if (end > u8.length) throw new Error("a message section past the end of the file");
     if (kind === "LBL1") {
-      const groups = d.getUint32(body, true);
+      if (size < 4) throw new Error("a short label table");
+      const groups = d.getUint32(body, true), first = body + 4 + 8 * groups;
+      if (first > end) throw new Error("a short label group table");
+      // Count each label against the section too, so repeated group offsets cannot multiply the work.
+      let left = end - first;
       for (let g = 0; g < groups; g++) {
         const n = d.getUint32(body + 4 + 8 * g, true);
         let p = body + d.getUint32(body + 8 + 8 * g, true);
+        if (n && (p < first || p + 5 * n > end || 5 * n > left)) throw new Error("a label group outside its section");
         for (let k = 0; k < n; k++) {
+          if (p >= end) throw new Error("a missing label");
           const ln = u8[p];
+          if (p + 5 + ln > end || 5 + ln > left) throw new Error("a short label or its index");
           let label = "";
           for (let c = 0; c < ln; c++) label += String.fromCharCode(u8[p + 1 + c]);   // (the game's labels are ASCII)
           out.push(label);
-          p += 1 + ln + 4;
+          p += 5 + ln;
+          left -= 5 + ln;
         }
       }
     }
-    at = body + ((size + 15) & ~15);
+    at = body + 16 * Math.ceil(size / 16);
   }
   return out;
 }

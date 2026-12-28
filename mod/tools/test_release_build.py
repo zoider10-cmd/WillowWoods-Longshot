@@ -69,6 +69,21 @@ def quiet():
         yield out
 
 
+@contextlib.contextmanager
+def fixture_env(values):
+    """Restore only the fixture keys. Clearing all of os.environ loses empty Git config values on Windows."""
+    before = {key: os.environ.get(key) for key in values}
+    try:
+        os.environ.update(values)
+        yield
+    finally:
+        for key, old in before.items():
+            if old is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = old
+
+
 class Base(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="rbtest-")
@@ -408,6 +423,36 @@ class Release(Base):
         write(self.src, {"mod/NOTES.md": "ours\n"})
         commit_all(self.src)
         self.assertNotEqual(self.release()[0], 0)
+
+    def test_release_scan_overlaps_split_checks_and_keeps_both_failures(self):
+        import threading
+        test_started, scanning = threading.Event(), threading.Event()
+        seen, snapshot, signals = [], [], []
+
+        def checks(cfg, report, co, prepared, *a, **kw):
+            signals.append(kw.get("scan_done"))
+            test_started.set()
+            seen.append(scanning.wait(2))
+            report.fail("test command failed")
+
+        def scan(cfg, report, step, shipped, work, extra, gate):
+            scanning.set()
+            self.assertTrue(test_started.wait(3))
+            self.assertTrue(Path(shipped, "mod.toml").is_file())
+            names = Path(extra[extra.index("--names") + 1])
+            self.assertEqual(names.read_text(), "# none\n")
+            snapshot.append(not names.is_relative_to(Path(work, "checkout-a")))
+            report.fail("fixture scanner failed")
+
+        with mock.patch.object(RB, "mod_checks", checks), mock.patch.object(RB, "run_scanner", scan):
+            code, staging = self.release("--dry-run", parallel_scan=True, mod_test_parts=[1])
+        self.assertEqual(seen, [True], "mod checks finished before the scanner started")
+        self.assertNotEqual(code, 0)
+        self.assertEqual(snapshot, [True])
+        self.assertEqual(Path(signals[0]).read_text(), "finished")
+        self.assertIn("test command failed", self.out)
+        self.assertIn("fixture scanner failed", self.out)
+        self.assertFalse(list(Path(staging).rglob("*.lsmod")))
 
     def test_the_scanner_gets_the_pinned_commits_names_list(self):
         """owner 12-20, names: the names reviewed for a patch's stored bytes are the pinned commit's own, as make_fixes.py used"""
@@ -846,6 +891,17 @@ class Release(Base):
         commit_all(self.src)
         self.refused("129 test files", mod_checks=checks)
         self.assertIn("reads 128", self.out)
+        # in parts that prove every file by name, for this very commit: built (class TestParts has the refusals)
+        script = os.path.join(self.tmp, "parts.py")
+        Path(script).write_text(TestParts.PARTS.replace('os.walk("test")', '(w for t in ("test", "tests", "src") '
+                                                        'for w in os.walk(t) if "node_modules" not in w[0])')
+                                .replace('f.endswith(".test.ts")', '".test." in f and f[0] != "."')
+                                .replace("None, real)", "None)"))
+        checks[1] = [PY, "-I", script, "builder", "mod", "test", "."]
+        with fixture_env({"PARTS_REAL": "null"}):
+            code, _ = self.release("--dry-run", mod_checks=checks, mod_test_parts=[1])
+        self.assertEqual(code, 0, self.out)
+        self.assertIn("129 test files in 2 parts, each proven by name", self.out)
 
     # ---- the package's scripts without their whole-line comments and blank lines (sync_port.py's lean)
 
@@ -974,6 +1030,215 @@ class Release(Base):
                          "--staging", os.path.join(self.src, "stage"))
         self.assertEqual(code, 2)
 
+
+
+class TestParts(unittest.TestCase):
+    """More test files than one mod test reads: a command marked in the config ("mod_test_parts") runs them in parts and
+    writes down what ran; the builder compares the names itself. Nothing here starts Longshot."""
+
+    COMMIT = "c" * 40
+    REAL = {"file": "test/a.test.ts", "name": "real game: a", "status": "skipped", "error": "real game only", "ms": 0}
+    # the stand-in for the run in parts: a right answer, then what the case changes in it (`doc`, `parts`, `said`)
+    PARTS = textwrap.dedent('''
+        import json, os, sys, time
+        a = sys.argv[1:]
+        proof, commit = a[a.index("--proof") + 1], a[a.index("--commit") + 1]
+        real = json.loads(os.environ["PARTS_REAL"])
+        names = sorted(os.path.relpath(os.path.join(t, f), ".").replace(os.sep, "/")
+                       for t, _, fs in os.walk("test") for f in fs if f.endswith(".test.ts"))
+        def said(files, *more):
+            tests = [{"file": f, "name": "works", "status": "passed", "error": None, "ms": 1} for f in files] + list(more)
+            n = lambda s: sum(1 for t in tests if t["status"] == s)
+            return json.dumps({"ok": True, "result": {"passed": n("passed"), "failed": n("failed"),
+                                                      "skipped": n("skipped"), "tests": tests}})
+        def part(files, claims=None, *more):
+            return {"files": files, "claims": claims or files, "exit": 0, "output": said(files, *more)}
+        now = time.time()
+        half = len(names) // 2
+        # (the first file is loaded by the second part's too: it runs there as well and counts for the first alone)
+        parts = [part(names[:half], None, real), part(names[:1] + names[half:], names[half:])]
+        doc = {"schema": 1, "commit": commit, "folder": os.getcwd(), "began": now, "ended": now, "parts": parts}
+        exit = 0
+        exec(os.environ.get("PARTS_CASE", ""))
+        if doc is not None:
+            open(proof, "w", encoding="utf-8").write(doc if isinstance(doc, str) else json.dumps(doc))
+        print("all fine, every file was run")
+        sys.exit(exit)
+    ''')
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="rbparts-")
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.co = os.path.join(self.tmp, "co")
+        write(self.co, {"mod/test/%s.test.ts" % n: "test\n" for n in ["a"] + ["n%03d" % i for i in range(139)]})
+        self.baseline({"test/a.test.ts: real game: a": "skipped", "test/n000.test.ts: works": "passed"})
+        self.script = os.path.join(self.tmp, "parts.py")
+        Path(self.script).write_text(self.PARTS)
+        self.whole = [PY, "-I", self.script, "builder", "mod", "test", "."]
+
+    def baseline(self, tests):
+        write(self.co, {"tools/test-baseline.json": json.dumps({"schema": 1, "tests": tests})})
+
+    def checks(self, case="", scan_done=None, **cfg):
+        c = {"mod_checks": [[PY, "-c", "pass", "mod check", "--types"], self.whole], "mod_test_parts": [1], **cfg}
+        self.R = RB.Report("test")
+        env = {"PARTS_CASE": textwrap.dedent(case), "PARTS_REAL": json.dumps(self.REAL)}
+        with fixture_env(env), quiet() as out:
+            RB.mod_checks(c, self.R, self.co, {}, commit=self.COMMIT, scan_done=scan_done)
+        self.out = out.getvalue()
+        return self.R.failed
+
+    def refused(self, line, case="", **cfg):
+        self.assertTrue(self.checks(case, **cfg), self.out)
+        self.assertIn(line, self.out)
+
+    def test_only_split_commands_get_the_scan_signal(self):
+        signal = os.path.join(self.tmp, "scan.done")
+        self.assertFalse(self.checks("assert a[-2:] == ['--scan-done', %r]" % signal, scan_done=signal), self.out)
+        self.assertFalse(self.checks("assert '--scan-done' not in a"), self.out)
+
+    def test_every_file_proven_by_name_passes(self):
+        self.assertFalse(self.checks(), self.out)
+        self.assertIn("140 test files in 2 parts, each proven by name", self.out)
+        self.assertIn("test/a.test.ts: real game: a", self.out)   # (a skipped test is named)
+
+    def test_the_files_whose_tests_may_leave_early_are_counted(self):
+        # (a test that only logs it and returns counts as passed: here nothing says it ran)
+        self.assertFalse(self.checks(), self.out)
+        self.assertIn("0 test files hold a way out for missing data", self.out)
+        way = 'if (!world) { log.info("[skip] no %s on this PC"); return; }\n'
+        write(self.co, {"mod/test/n001.test.ts": way % "local data" + way % "reference world",
+                        "mod/test/n002.test.ts": way % "prepared data",
+                        "mod/test/n003.test.ts": 'log.info("[skip] this Longshot fills no preset in itself");\n'})
+        self.assertFalse(self.checks(), self.out)
+        self.assertIn('2 test files hold a way out for missing data ("[skip] no ...", 3 places): their tests may pass here '
+                      'without having run, and only a run with the data proves them: test/n001.test.ts, test/n002.test.ts',
+                      self.out)
+
+    def test_an_unmarked_command_over_the_limit_stays_refused(self):
+        self.refused("140 test files, and mod test reads 128 without a word of the others", mod_test_parts=[])
+        self.refused("140 test files, and mod test reads 128 without a word of the others", mod_test_parts=None)
+        # (a mark on another command marks nothing here, and a mark that names no whole mod test is no mark)
+        self.refused("140 test files, and mod test reads 128 without a word of the others", mod_test_parts=[0])
+        self.refused("mod_test_parts", mod_test_parts=[0])
+        for wrong in ([2], [True], ["1"], 1, True):
+            self.refused("mod_test_parts", mod_test_parts=wrong)
+
+    def test_a_marked_command_is_read_under_the_limit_too(self):
+        for i in range(60, 139):
+            os.unlink(os.path.join(self.co, "mod", "test", "n%03d.test.ts" % i))
+        self.assertFalse(self.checks(), self.out)
+        self.refused("no result file", "doc = None")
+
+    def test_the_names_are_compared_not_a_count(self):
+        # one file's tests never ran, another name stands in its place: the count is right
+        self.refused("not proven run: test/n138.test.ts", """
+            gone = lambda f: "test/zz.test.ts" if f == "test/n138.test.ts" else f
+            f = [gone(x) for x in parts[1]["files"]]
+            parts[1] = part(f, f[1:])""")
+        self.assertIn("unknown: test/zz.test.ts", self.out)
+        # left out altogether, though the command says all is fine
+        self.refused("not proven run: test/n138.test.ts",
+                     "f = parts[1]['files'][:-1]; parts[1] = part(f, f[1:])")
+        # named, and no test of it in the tool's own answer
+        self.refused("not proven run: test/n138.test.ts", "parts[1]['output'] = said(parts[1]['files'][:-1])")
+        # run, and no part answers for it
+        self.refused("not proven run: test/n138.test.ts", "parts[1]['claims'] = parts[1]['claims'][:-1]")
+
+    def test_a_file_counts_once(self):
+        self.refused("counted twice: test/a.test.ts", "parts[1]['claims'] = parts[1]['files']")
+        self.refused("counted twice: test/n000.test.ts", "parts[0]['claims'] = names[:half] + ['test/n000.test.ts']")
+        self.refused("twice in part 2: test/n138.test.ts: works",
+                     "parts[1]['output'] = said(parts[1]['files'] + ['test/n138.test.ts'])")
+
+    def test_an_unknown_file_is_refused(self):
+        self.refused("unknown: test/zz.test.ts", "parts[1]['output'] = said(parts[1]['files'] + ['test/zz.test.ts'])")
+        self.refused("unknown: test/zz.test.ts", "parts[1]['files'].append('test/zz.test.ts')")
+        self.refused("unknown: test/zz.test.ts", "parts[1]['claims'] = parts[1]['claims'] + ['test/zz.test.ts']")
+        # a file of the mod that this part did not hold
+        self.refused("part 2 did not hold test/n000.test.ts",
+                     "parts[1]['output'] = said(parts[1]['files'] + ['test/n000.test.ts'])")
+
+    def test_a_part_over_the_limit_is_refused(self):
+        self.refused("part 1 holds 140 test files", "parts[:] = [part(names, None, real)]")
+        self.refused("part 1 holds 129 test files",
+                     "parts[:] = [part(names[:129], None, real), part(names[129:])]")
+        self.assertFalse(self.checks("parts[:] = [part(names[:128], None, real), part(names[128:])]"), self.out)
+
+    def test_a_part_that_did_not_end_by_itself_is_refused(self):
+        self.refused("part 2 exited 1", "parts[1]['exit'] = 1")
+        self.refused("part 2 exited None", "parts[1]['exit'] = None")
+        self.refused("part 2 exited False", "parts[1]['exit'] = False")
+        self.refused("part 2 has no result of its own", "parts[1]['output'] = parts[1]['output'][:-20]")
+        self.refused("part 2 has no result of its own", "parts[1]['output'] = ''")
+        self.refused("part 2 has no result of its own", "del parts[1]['output']")
+        # the tool's own totals are missing, or say another number than its list
+        self.refused("part 2 has no result of its own",
+                     "o = json.loads(parts[1]['output']); del o['result']['passed']; parts[1]['output'] = json.dumps(o)")
+        self.refused("part 2's totals", "o = json.loads(parts[1]['output']); o['result']['passed'] += 1; "
+                                        "parts[1]['output'] = json.dumps(o)")
+
+    def test_a_failed_test_is_refused(self):
+        bad = "{'file': 'test/a.test.ts', 'name': 'b', 'status': 'failed', 'error': 'x', 'ms': 1}"
+        self.refused("failed: test/a.test.ts: b", "parts[0] = part(names[:half], None, real, %s)" % bad)
+        # in the copy that another part answers for, too
+        self.refused("failed: test/a.test.ts: b", "parts[1] = part(names[:1] + names[half:], names[half:], %s)" % bad)
+        # a state nobody knows is no pass, nor is one the tool calls passed and not ok
+        odd = bad.replace("'failed'", "'cut short'")
+        self.refused("failed: test/a.test.ts: b", "parts[0] = part(names[:half], None, real, %s)" % odd)
+        self.refused("failed: test/a.test.ts: b", "parts[0] = part(names[:half], None, real, %s)"
+                     % bad.replace("'failed'", "'passed', 'ok': False"))
+
+    def test_only_the_known_real_game_tests_may_be_skipped(self):
+        skip = lambda f, n, why: ("parts[0] = part(names[:half], None, real, {'file': %r, 'name': %r, 'status': 'skipped', "
+                                  "'error': %r, 'ms': 0})" % (f, n, why))
+        self.refused("skipped: test/n001.test.ts: b (no data)", skip("test/n001.test.ts", "b", "no data"))
+        # the reason alone is not enough, nor is a known name with another reason
+        self.refused("skipped: test/n001.test.ts: b (real game only)", skip("test/n001.test.ts", "b", "real game only"))
+        self.refused("skipped: test/a.test.ts: real game: a (no data)", "real['error'] = 'no data'; "
+                                                                       "parts[0] = part(names[:half], None, real)")
+        # known as passed: skipped now
+        self.refused("skipped: test/n000.test.ts: works (real game only)",
+                     skip("test/n000.test.ts", "works", "real game only"))
+        os.unlink(os.path.join(self.co, "tools", "test-baseline.json"))
+        self.refused("skipped: test/a.test.ts: real game: a")
+
+    def test_a_test_named_in_the_config_may_be_skipped_for_its_own_reason_alone(self):
+        case = lambda why: ("parts[0] = part(names[:half], None, real, {'file': 'test/n001.test.ts', 'name': 'b', "
+                            "'status': 'skipped', 'error': %r, 'ms': 0})" % why)
+        named = [["test/n001.test.ts", "b", "no data here"], ["test/n002.test.ts", "works", "no data here"]]
+        # (the second one named did run: nothing wrong with that)
+        self.assertFalse(self.checks(case("no data here"), mod_test_skips=named), self.out)
+        self.assertIn("2 skipped (1 real game only, 1 named in the config)", self.out)
+        self.assertIn("mod tests skipped: 2", self.out)
+        self.assertIn("test/n001.test.ts: b (no data here)", self.out)
+        self.refused("skipped: test/n001.test.ts: b (no data)", case("no data"), mod_test_skips=named)
+        self.refused("skipped: test/n001.test.ts: b (real game only)", case("real game only"), mod_test_skips=named)
+        self.refused("skipped: test/n001.test.ts: b (no data here)", case("no data here"),
+                     mod_test_skips=[["test/n001.test.ts", "c", "no data here"], ["test/n003.test.ts", "b", "no data here"]])
+        for wrong in ({"test/n001.test.ts": "b"}, [["test/n001.test.ts", "b"]], ["abc"], [["test/n001.test.ts", "b", ""]]):
+            self.refused("mod_test_skips", case("no data here"), mod_test_skips=wrong)
+
+    def test_a_result_file_that_is_missing_cut_or_old_is_refused(self):
+        self.refused("no result file", "doc = None")
+        self.refused("cannot be read", "doc = json.dumps(doc)[:-30]")
+        self.refused("cannot be read", "doc = ''")
+        self.refused("cannot be read", "doc = '[]'")
+        self.refused("cannot be read", "doc = '{}'")
+        self.refused("cannot be read", "doc['parts'] = 'two'")
+        self.refused("cannot be read", "doc['parts'] = [1, 2]")
+        self.refused("no part", "doc['parts'] = []")
+        self.refused("made before this build", "doc['began'] -= 3600")
+        self.refused("made before this build", "doc['began'] = None")
+        self.refused("ended before it began", "doc['ended'] -= 3600")
+        self.refused("another commit", "doc['commit'] = 'd' * 40")
+        self.refused("another commit", "del doc['commit']")
+        self.refused("another folder", "doc['folder'] = os.path.dirname(os.getcwd())")
+        self.refused("another folder", "doc['folder'] = None")
+
+    def test_the_commands_own_end_still_counts(self):
+        self.refused("FAIL   Longshot's", "exit = 1")
+        self.refused("timed out", "time.sleep(30)", mod_check_timeout=2)
 
 
 class KeyShapes(unittest.TestCase):

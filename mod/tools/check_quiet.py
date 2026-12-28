@@ -149,8 +149,17 @@ for name, looks in SHOWN.items():
                 unseen.append(f"{name}: camera step {cam} does not show Link's face at the gift's words: {why or at}")
 assert not unseen, "\n  ".join(["Link is out of the picture as his gift is told:", *unseen])
 
+# Bug 1279. Showing Link alone is insufficient. Restore the stone's own final pose alongside the
+# camera without bringing back the earlier timed shots or making the gift wait on the animation.
+emerald = out[f"{R.SCENE_FLOWS}/Dm_Kokiri_0130.bfevfl.zs"]
+steps, _, _ = R.scene_steps(emerald)
+branches = [struct.unpack_from("<H", emerald, p)[0] for p in steps[23]["forks"]]
+assert 81 in branches and 80 in branches, ("Emerald missing from the gift shot", branches)
+assert steps[80]["as"] == ("Item_Stone_Forest", "C08")
+assert scene_views.events_of(R, emerald)[0][80].data.params.data["IsWaitEnd"] is False
+
 # ... and nothing else of any scene changes for it: without the views the scenes are as they were (every wait, press, gift
-# and flag), and with them one branch of one fork more, the camera's, and that step's own still picture.
+# and flag), and with them only the still camera and the Emerald's simultaneous pose return.
 views = dict(getattr(maker.qol(), "GIFT_VIEWS", {}))
 if views:
     assert set(views) == set(SHOWN), "a view kept that is not looked at above, or the other way round"
@@ -174,7 +183,8 @@ if views:
             before = [index(bare[path], p) for p in a.get("forks", [])]
             after = [index(out[path], p) for p in b.get("forks", [])]
             if before != after:
-                assert after[0] in kept and after[1:] == before, (path, i, before, after)
+                pose = [80] if name == "Dm_Kokiri_0130" and i == 23 else []
+                assert after[0] in kept and after[1:] == pose + before, (path, i, before, after)
                 used.append(after[0])
         assert sorted(used) == sorted(kept), (path, "each view is in one fork, once", used)
         params = lambda data: [(type(e.data).__name__, dict(e.data.params.data) if getattr(e.data, "params", None) else {})

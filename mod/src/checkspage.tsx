@@ -1,3 +1,4 @@
+import { pickupReceived } from "./pickmarks.ts";
 // The Checks page and the spoiler (plan step 7), in this mod's page of the Mods tab: the seed's checks by area, each
 // done or not and in or out of logic, and the spoiler behind a question. Made from the small text files the worker's
 // makeSeed writes for the seed (checks.ts readChecks: the willow-woods mod's seed_to_mod.py read_seed, the same
@@ -278,6 +279,7 @@ export function isDone(c: Check): boolean {
   if (isGift(c) && c.gift) return giftsDone.has(c.id);
   const flag = chestFlag(c);
   if (flag !== null) { const v = readFlag(flag); if (v !== null) return v === 1; }
+  if (pickupReceived(c.id)) return true;
   try { return flags.placement(c.id) === true; } catch { return false; }
 }
 
@@ -292,7 +294,7 @@ function readPlaces(): void {
   placesRead += part.length;
   let marks: (boolean | null)[] | null = null;
   try { marks = flags.placements(part.map((c) => c.id)); } catch { marks = null; }
-  part.forEach((c, i) => mark(c, marks ? marks[i] === true : isDone(c)));
+  part.forEach((c, i) => mark(c, marks ? marks[i] === true || pickupReceived(c.id) : isDone(c)));
 }
 
 const look = (c: Check): void => mark(c, isDone(c));

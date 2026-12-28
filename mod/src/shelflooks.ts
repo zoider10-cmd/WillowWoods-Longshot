@@ -28,12 +28,23 @@ function shown(s: ShelfPlan, info: { ModelProjectName: string; FmdbName: string 
  *  object where no shelf shows one. */
 export function shownShelves(plan: Pick<Plan, "sh" | "dk" | "tf">, own: boolean): ShopPlan | undefined {
   const sh = plan.sh;
-  if (!sh || !own) return sh;
-  const keys = shelfModels(plan);
+  if (!sh) return sh;
+  const keys = own ? shelfModels(plan) : null;
   const S = sh.S.map((s) => {
+    // Bug 1275. Apply these at display time so existing seeds also benefit. The game's Slingshot
+    // pose stands it up. The old extra turn for the bare model would tip it back onto its edge.
+    if (s.item === "Item_Range_SlingShot") {
+      const { turn: _turn, ...rest } = s;
+      return { ...rest, lift: 0.22 };
+    }
+    if (s.item === "Item_StickBag_Large") {
+      const scale = 0.64;
+      return { ...s, scale, ...(s.m ? { m: { ...s.m, DebugModelScale: { X: scale, Y: scale, Z: scale } } } : {}) };
+    }
+    if (!keys) return s;
     const key = keys.get(s.id);
     if (key) return shown(s, modelInfo(key.model), plainOf(key.item) === SMALL_KEY ? SHELF_LOOKS.ring : SHELF_LOOKS.boss);
     return s.tp && plan.tf ? shown(s, pickupInfo(TRIFORCE_ITEM)!, SHELF_LOOKS.piece) : s;
   });
-  return S.some((s) => s.o) ? { ...sh, S } : sh;
+  return S.some((s, i) => s !== sh.S[i]) ? { ...sh, S } : sh;
 }

@@ -29,9 +29,10 @@ The mod builds the seed on your own PC, from your own copy of the game.
 
 - **Your own legally obtained copy of the game**, set up in Longshot.
 - **The Longshot launcher, 2.3.0 or newer.**
-- **Longshot Nightly 1992.** In the launcher: **Versions → Add version → Earlier release**. Newer nightlies are
-  untested with this build, and older ones won't work. The first normal release that will do is 4.4.0, which is not out yet.
-- **The Willow Woods Randomizer mod.** Download `wollie.willow-woods_0.0.5.lsmod` from the [Releases page](../../releases),
+- **Longshot Nightly 1992.** In the launcher: **Versions → Add version → Earlier release**.
+  We also tested Nightlies 2012 and 2047. Other newer nightlies are untested, and older ones won't work. The first normal release that will do is 4.4.0,
+  which is not out yet.
+- **The Willow Woods Randomizer mod.** Download `wollie.willow-woods_0.0.6.lsmod` from the [Releases page](../../releases),
   not the source code. This repository holds the mod's source, which can't be played as it is.
 
 We have played on Windows only. Linux and Steam Deck are untried.
@@ -41,7 +42,7 @@ The mod holds no game files. It only holds changes, which Longshot applies to yo
 **To install it:**
 
 1. Make a **new launcher profile** for Willow Woods. Use no other randomizer in it: only one can be turned on at a time.
-   Check that this profile uses Nightly 1992.
+   Check that this profile uses Nightly 1992, 2012 or 2047.
 2. Choose **Mods → Add mods → Add a file**, and pick the `.lsmod` file.
 3. The launcher asks for permissions. The mod gives and takes items, changes the world, pauses play and reads the
    game's files. It doesn't use the network. It can't run without them, so accept them if you agree.

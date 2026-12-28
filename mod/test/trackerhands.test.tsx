@@ -102,6 +102,42 @@ const MAP = 1, CHECKS = 0;
 const TREE = 1;
 
 export default {
+  "tracker hands: a click on the same row number in another area picks the new check (bug 1287)": {
+    fake: true, timeout: 60000, run: async (game, assert) => {
+      const rows = (name: string, area: string, start: number) => Array.from({ length: 6 }, (_, i) =>
+        [name, "Chest, " + (start + i), area, i + ".0 0.0 0.0", "-"]);
+      await mixed(game, "KokiriForest_Child", [...rows("Kakariko Village", "KakarikoVillage", 30), ...rows("Graveyard", "Graveyard", 40)]);
+      await turn(game, MAP);
+      const list = () => game.ui.find({ focusKey: "map:checks" });
+      const click = async (key: string, name: string): Promise<void> => {
+        const within = game.ui.find({ focusKey: key });
+        const row = game.ui.findAll({ text: name }, { within })[0];
+        assert.ok(row, name);
+        game.ui.click(row);
+        await game.frames(12);
+      };
+      for (const [area, name] of [["Kakariko Village", "Chest, 34"], ["Graveyard", "Chest, 44"], ["Kakariko Village", "Chest, 34"]]) {
+        await click("map:areas", area);
+        assert.equal(list().props?.selected, 0, area);
+        await click("map:checks", name);
+        assert.ok(String(game.ui.find({ focusKey: "warp" }).props?.label).includes(name), area + " should show " + name);
+      }
+    },
+  },
+  "tracker hands: a repeated row click after changing floors picks that floor's check (bug 1287)": {
+    fake: true, timeout: 60000, run: async (game, assert) => {
+      await mixed(game, "InsideTheDekuTree");
+      await turn(game, MAP);
+      for (const [floor, name] of [["1F", "Chest (locked), 5"], ["2F", "Chest, 8"]]) {
+        await press(game, "floor:" + floor);
+        const within = game.ui.find({ focusKey: "map:checks" });
+        assert.equal(within.props?.selected, 0, floor);
+        game.ui.click(game.ui.findAll({ text: name }, { within })[0]);
+        await game.frames(12);
+        assert.ok(String(game.ui.find({ focusKey: "warp" }).props?.label).includes(name), floor + " should show " + name);
+      }
+    },
+  },
   "tracker hands: the check chosen in one tab is the one the other shows, and the area too (bug 1189)": {
     fake: true, timeout: 60000, run: async (game, assert) => {
       await mixed(game);
@@ -408,24 +444,28 @@ export default {
       await turn(game, MAP);
       const links = drawn("link");
       assert.equal(floor(), "1F · 2 checks");
-      // his floor, none chosen: his mark, a line for the list, and the same check in full as on the Checks tab
+      // his floor, none chosen: his mark, a line for the list, no check in full
       await walk(201);
       assert.deepEqual([floor(), drawn("link"), drawn("ring")], ["3F · 0 checks", links, 0]);
       assert.ok(game.ui.query({ text: NOTHING }), "the list says so");
-      const name = await full(game);
+      // (no other floor's check under the empty list: the owner, 2026-12-28)
+      const boxed = (): number => game.ui.findAll({ focusKey: "warp" }).length;
+      assert.equal(boxed(), 0, "no check in full on a floor without one");
       await turn(game, CHECKS);
-      assert.equal(await full(game), name, "the same check on both tabs");
       // a check chosen on another floor stays, as ever
       await walk(1);
       await pick(game, "checks", 1);
       await turn(game, MAP);
       assert.deepEqual([floor(), await full(game), drawn("ring") > 0], ["1F · 2 checks", "Chest, 6", true], "its own floor");
       await walk(201);
-      assert.deepEqual([floor(), await full(game), drawn("ring")], ["3F · 0 checks", "Chest, 6", 0]);
+      assert.deepEqual([floor(), boxed(), drawn("ring")], ["3F · 0 checks", 0, 0]);
       // (pressed: the choice is left as it was)
       await walk(101);
       await press(game, "floor:3F");
-      assert.deepEqual([floor(), await full(game)], ["3F · 0 checks", "Chest, 6"]);
+      assert.deepEqual([floor(), boxed()], ["3F · 0 checks", 0]);
+      await turn(game, CHECKS);
+      assert.equal(await full(game), "Chest, 6", "the one chosen stays chosen");
+      await turn(game, MAP);
       await press(game, "floor:1F");
       assert.ok(floor().startsWith("1F") && !game.ui.query({ text: NOTHING }));
       // the cursor in the list as its rows go: it is on something, and the list is there again after
